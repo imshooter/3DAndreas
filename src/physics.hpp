@@ -42,6 +42,12 @@ constexpr int InvalidObject = 0xFFFF;
 constexpr float StandardGravity = 9.81f;
 
 /**
+ * @brief      The interior of the map pieces the game shows in every interior, its area 13, as
+ *             the arcades of downtown Los Santos.
+ */
+constexpr int EveryInterior = 13;
+
+/**
  * @brief      Metres per second in one unit of the velocity the game syncs, and the longest a player
  *             or a vehicle is carried on by its velocity when no new position arrives.
  */

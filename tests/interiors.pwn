@@ -144,6 +144,9 @@ public OnGameModeInit() {
     Check(!A3D_FindGround(1700.0, -2500.0, 20.0, z, .flags = A3D_COLLIDE_MAP, .depth = 20.0, .interiorid = 6), "exterior map absent from interior");
     Check(A3D_FindGround(772.0, -4.0, 1005.0, z, .flags = A3D_COLLIDE_MAP, .depth = 20.0, .interiorid = 5), "gym map in IPL interior");
     Check(!A3D_FindGround(772.0, -4.0, 1005.0, z, .flags = A3D_COLLIDE_MAP, .depth = 20.0, .interiorid = 0), "gym map absent from exterior");
+    Check(A3D_FindGround(1739.0699, -1647.8047, 14.5469, z, .flags = A3D_COLLIDE_MAP, .depth = 5.0, .interiorid = 0) && floatabs(z - 12.546) < 0.05, "area 13 arcade floor in the exterior");
+    Check(A3D_FindGround(1739.0699, -1647.8047, 14.5469, z, .flags = A3D_COLLIDE_MAP, .depth = 5.0, .interiorid = 6), "area 13 arcade floor in another interior");
+    Check(!A3D_IsPointInsideMap(1739.0699, -1647.8047, 13.5469, .interiorid = 0), "under an area 13 arcade is not inside the map");
     Check(A3D_RemoveBuilding(-1, 0.0, 0.0, 0.0, 20000.0, 7, 5) > 0, "remove interior placements in one world");
     Check(!A3D_FindGround(772.0, -4.0, 1005.0, z, .worldid = 7, .flags = A3D_COLLIDE_MAP, .depth = 20.0, .interiorid = 5), "removed interior absent in its world");
     Check(A3D_FindGround(772.0, -4.0, 1005.0, z, .worldid = 8, .flags = A3D_COLLIDE_MAP, .depth = 20.0, .interiorid = 5), "removal leaves another world intact");

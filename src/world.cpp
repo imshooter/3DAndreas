@@ -456,7 +456,8 @@ JPH::BodyID addBody(const JPH::BodyCreationSettings& settings, int world, int in
 
 bool mapMatches(uint32_t placement, const Context& context) {
 	const State& s = state();
-	return (s.colAndreas || context.interior < 0 || s.placements[placement].interior == context.interior)
+	const int interior = s.placements[placement].interior;
+	return (s.colAndreas || context.interior < 0 || interior == context.interior || interior == EveryInterior)
 		&& !mapHidden(placement, context.world);
 }
 
