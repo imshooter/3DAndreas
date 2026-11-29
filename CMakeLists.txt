@@ -196,7 +196,11 @@ target_link_libraries(navbuild PRIVATE
 )
 
 if(NOT MSVC)
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_package(Threads REQUIRED)
+
     foreach(target 3DAndreas phydb routebench linetest navbuild)
+        target_link_libraries(${target} PRIVATE Threads::Threads)
         target_link_options(${target} PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL)
     endforeach()
 endif()
