@@ -114,7 +114,7 @@ target_compile_definitions(3DAndreas PRIVATE
 
 # Ensure RTTI is enabled when compiling the plugin
 if(NOT MSVC)
-    target_compile_options(3DAndreas PRIVATE -frtti)
+    target_compile_options(3DAndreas PRIVATE -frtti -fvisibility=hidden -fvisibility-inlines-hidden)
 endif()
 
 if(WIN32)
@@ -194,3 +194,9 @@ target_link_libraries(navbuild PRIVATE
     Recast
     Detour
 )
+
+if(NOT MSVC)
+    foreach(target 3DAndreas phydb routebench linetest navbuild)
+        target_link_options(${target} PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL)
+    endforeach()
+endif()

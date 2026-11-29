@@ -17,67 +17,166 @@ jobs:
   build-linux:
     name: Linux x86 32-bit
     runs-on: ubuntu-24.04
+    container: ubuntu:20.04
 
     steps:
+      - name: Install build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y software-properties-common curl git ninja-build file binutils
+          add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          apt-get update
+          apt-get install -y gcc-14 g++-14 g++-14-multilib
+          curl -sSL https://github.com/Kitware/CMake/releases/download/v3.30.5/cmake-3.30.5-linux-x86_64.tar.gz | tar -xz -C /opt
+          echo /opt/cmake-3.30.5-linux-x86_64/bin >> "$GITHUB_PATH"
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            gcc-multilib \
-            g++-multilib \
-            libc6-dev-i386 \
-            cmake \
-            ninja-build \
-            git
-
       - name: Configure CMake
         run: |
-          rm -rf build
           cmake -S . -B build \
             -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc-14 \
+            -DCMAKE_CXX_COMPILER=g++-14 \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
             -DCMAKE_C_FLAGS=-m32 \
             -DCMAKE_CXX_FLAGS=-m32 \
             -DCMAKE_SHARED_LINKER_FLAGS=-m32 \
             -DCMAKE_EXE_LINKER_FLAGS=-m32
 
-      - name: Build 3DAndreas and tools
+      - name: Build 3DAndreas and its tools
         run: |
           cmake --build build \
             --target 3DAndreas phydb navbuild routebench linetest \
             --parallel 2
 
-      - name: Prepare Linux artifacts
+      - name: Check the library
         run: |
-          mkdir -p dist
-
-          find build -type f \
-            \( -name '3DAndreas.so' \
-            -o -name 'phydb' \
-            -o -name 'navbuild' \
-            -o -name 'routebench' \
-            -o -name 'linetest' \) \
-            -exec cp {} dist/ \;
-
-          if [ ! -f dist/3DAndreas.so ]; then
-            echo "ERROR: 3DAndreas.so was not produced."
-            find build -type f
+          file build/3DAndreas.so
+          echo "Newest glibc it needs: $(objdump -T build/3DAndreas.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+          if objdump -T build/3DAndreas.so | grep -q 'GLIBCXX\|CXXABI'; then
+            echo "ERROR: 3DAndreas.so needs the libstdc++ of the system."
             exit 1
           fi
 
-          echo "Build output:"
-          file dist/3DAndreas.so
-          readelf -h dist/3DAndreas.so | grep Class
+      - name: Prepare the Linux build
+        run: |
+          mkdir -p dist/components dist/qawno/include dist/tools
+          cp build/3DAndreas.so dist/components/
+          cp include/3DAndreas.inc dist/qawno/include/
+          cp build/phydb build/navbuild build/routebench build/linetest dist/tools/
+          cp LICENSE dist/LICENSE.txt
+          cp build/_deps/jolt-src/LICENSE dist/LICENSE-Jolt.txt
+          cp build/_deps/recast-src/License.txt dist/LICENSE-Recast.txt
 
-      - name: Upload Linux build
+      - name: Upload the Linux build
         uses: actions/upload-artifact@v4
         with:
           name: 3DAndreas-linux-x86
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+  test-linux:
+    name: Test on ${{ matrix.system }}
+    needs: build-linux
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.system }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        system:
+          - ubuntu:20.04
+          - debian:12
+          - ubuntu:24.04
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install the libraries of the server
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          dpkg --add-architecture i386
+          apt-get update
+          apt-get install -y curl ca-certificates unzip libc6:i386 libatomic1:i386 libstdc++6:i386
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download the Linux build
+        uses: actions/download-artifact@v4
+        with:
+          name: 3DAndreas-linux-x86
+          path: dist
+
+      - name: Download open.mp, the Pawn compiler and the databases of the last release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -sSL -o omp.tar.gz https://github.com/openmultiplayer/open.mp/releases/download/v1.6.7.3218/open.mp-linux-x86.tar.gz
+          mkdir omp
+          tar -xzf omp.tar.gz -C omp
+          curl -sSL -o pawnc.tar.gz https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-linux.tar.gz
+          mkdir pawnc
+          tar -xzf pawnc.tar.gz -C pawnc
+          url=$(curl -sSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/${{ github.repository }}/releases/latest" | grep -o '"browser_download_url": *"[^"]*linux-x86.zip"' | grep -o 'https://[^"]*')
+          echo "Databases from $url"
+          curl -sSL -o release.zip "$url"
+          unzip -q release.zip 'scriptfiles/*' -d release
+
+      - name: Run the tests
+        run: |
+          set +e +o pipefail
+          server=$(cd "$(dirname "$(find omp -name omp-server -type f | head -1)")" && pwd)
+          pawncc=$(find pawnc -name pawncc -type f | head -1)
+          includes=$(dirname "$(find omp -name open.mp.inc | head -1)")
+          export LD_LIBRARY_PATH="$(dirname "$(find pawnc -name 'libpawnc.so' | head -1)")"
+          mkdir -p "$server/gamemodes" "$server/scriptfiles" logs
+          cp dist/components/3DAndreas.so "$server/components/"
+          cp -r release/scriptfiles/3dandreas "$server/scriptfiles/"
+          chmod +x "$server/omp-server"
+
+          failed=0
+          for name in issues extras finite moving wake water interiors; do
+            "$pawncc" "$PWD/tests/$name.pwn" -iinclude "-i$includes" '-;+' '-(+' -d2 "-o$server/gamemodes/$name.amx" > "logs/$name-build.txt" 2>&1
+            if [ ! -f "$server/gamemodes/$name.amx" ]; then
+              echo "COMPILE FAILED: $name"
+              cat "logs/$name-build.txt"
+              failed=1
+              continue
+            fi
+
+            cat > "$server/config.json" <<EOF
+          {
+              "announce": false,
+              "enable_query": false,
+              "max_bots": 4,
+              "max_players": 8,
+              "name": "3DAndreas test",
+              "network": { "bind": "127.0.0.1", "port": 7777 },
+              "pawn": { "legacy_plugins": [], "main_scripts": ["$name"], "side_scripts": [] },
+              "rcon": { "enable": false, "password": "3dandreas-test" },
+              "logging": { "use_prefix": false, "use_timestamp": false },
+              "3dandreas": { "threads": 2 }
+          }
+          EOF
+
+            (cd "$server" && timeout 300 ./omp-server) > "logs/$name.txt" 2>&1
+            echo "::group::$name, exit $?"
+            grep -av "Loading component\|Successfully loaded" "logs/$name.txt"
+            echo "::endgroup::"
+            if ! grep -qa "\] DONE checks [0-9]* failures 0" "logs/$name.txt"; then
+              echo "FAILED: $name"
+              failed=1
+            fi
+          done
+
+          exit $failed
