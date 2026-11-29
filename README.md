@@ -101,10 +101,10 @@ The numbers change by about a fifth from one session to another on the same comp
 ## Installation
 
 1. Download the latest release from [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. Extract it into the folder of the server. It holds `components/3DAndreas.dll`, `qawno/include/3DAndreas.inc`, `scriptfiles/3dandreas/world.db`, `scriptfiles/3dandreas/models.json` and `scriptfiles/3dandreas/navmesh.db`. The navigation mesh is optional and takes about 65 MB of memory, and the routes about 30 MB.
+2. Extract the `windows-x86` or the `linux-x86` zip into the folder of the server. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, `scriptfiles/3dandreas/world.db`, `scriptfiles/3dandreas/models.json` and `scriptfiles/3dandreas/navmesh.db`. The navigation mesh is optional and takes about 65 MB of memory, and the routes about 30 MB.
 3. Add `#include <3DAndreas>` to the scripts that use it, after `streamer.inc` when the script shows physics objects with streamer objects.
 
-Tested with open.mp 1.6.7 on Windows. The Linux build comes from the workflow of the repository and has not been tested on a server here yet.
+Tested with open.mp 1.6.7 on Windows, Ubuntu 20.04, Debian 12 and Ubuntu 24.04. The Linux build needs glibc 2.27 or later and carries its own C++ library.
 
 ## Usage
 
@@ -258,18 +258,27 @@ Other open.mp components can check lines of sight, cast rays (the first hit or a
 
 ## Building
 
-Windows with Visual Studio 2022 or its Build Tools, and CMake 3.19 or later. CMake fetches the open.mp SDK, the Pawn headers, Jolt Physics, and Recast and Detour.
+CMake 3.19 or later fetches the open.mp SDK, the Pawn headers, Jolt Physics, and Recast and Detour. The server is 32 bit, so the component must be too.
+
+On Windows, with Visual Studio 2022 or its Build Tools:
 
 ```
 cmake -S . -B build -A Win32
 cmake --build build --config Release
 ```
 
-The component is written to `build/Release/3DAndreas.dll`, the database builder to `build/Release/phydb.exe` and the builder of the navigation mesh to `build/Release/navbuild.exe`. `routebench.exe` checks the hierarchies against A* and times them without a server, and `linetest.exe` checks how the line of a route is drawn. The server is 32 bit, so the component must be too.
+On Linux, with GCC 13 or later and its 32 bit libraries:
+
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32 -DCMAKE_SHARED_LINKER_FLAGS=-m32 -DCMAKE_EXE_LINKER_FLAGS=-m32
+cmake --build build
+```
+
+The component is written to `build/Release/3DAndreas.dll` or `build/3DAndreas.so`, the database builder to `phydb` and the builder of the navigation mesh to `navbuild` beside it. `routebench` checks the hierarchies against A* and times them without a server, and `linetest` checks how the line of a route is drawn. The Linux release is built on Ubuntu 20.04, as [`.github/workflows/main.yml`](.github/workflows/main.yml) does.
 
 ## Tests
 
-The scripts in [`tests`](tests) run as the main script, print what they check and shut the server down. They work on the Los Santos airport, and the ones that use bots need the NPC component of open.mp with `max_bots` set to three or more.
+The scripts in [`tests`](tests) run as the main script, print what they check and shut the server down. They work on the Los Santos airport, and the ones that use bots need the NPC component of open.mp with `max_bots` set to three or more. GitHub Actions runs `issues`, `extras`, `finite`, `moving`, `wake`, `water` and `interiors` on open.mp for Linux at every push, on Ubuntu 20.04, Debian 12 and Ubuntu 24.04.
 
 | Script | What it checks |
 | --- | --- |
@@ -323,6 +332,7 @@ SERVER=/c/path/to/server tests/compare.sh water wake features
 - [@Pottus](https://github.com/Pottus) and the contributors of [ColAndreas](https://github.com/Pottus/ColAndreas), whose database the component still reads.
 - [@AbyssMorgan](https://github.com/AbyssMorgan) for 3DTryg, whose functions inspired the probes, the offsets and the screen natives.
 - [@memononen](https://github.com/memononen) and the contributors of [Recast and Detour](https://github.com/recastnavigation/recastnavigation), which build the navigation mesh and find walks on it.
+- [@d-3fault](https://github.com/d-3fault) for the first Linux build of the component and its workflow.
 
 ## License
 
