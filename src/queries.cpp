@@ -1,14 +1,6 @@
 #include "physics.hpp"
 
-#include <Jolt/Physics/Body/BodyLock.h>
-#include <Jolt/Physics/Collision/CastResult.h>
-#include <Jolt/Physics/Collision/CollideShape.h>
-#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
-#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
-#include <Jolt/Physics/Collision/RayCast.h>
-#include <Jolt/Physics/Collision/Shape/BoxShape.h>
-#include <Jolt/Physics/Collision/Shape/SphereShape.h>
-#include <Jolt/Physics/Collision/ShapeCast.h>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -19,114 +11,64 @@ namespace physics {
 
 namespace {
 
-constexpr float RefineDistance = 50.0f;
-constexpr float RefineMargin = 1.0f;
 constexpr float DegreesToRadians = 3.14159265f / 180.0f;
 
-uint32_t bitOf(Kind kind) {
-	switch (kind) {
-	case Kind::Map:
-		return CollideMap;
-	case Kind::Object:
-		return CollideObjects;
-	case Kind::Static:
-		return CollideStatic;
-	case Kind::Player:
-		return CollidePlayers;
-	case Kind::Vehicle:
-		return CollideVehicles;
-	case Kind::Actor:
-		return CollideActors;
-	case Kind::Zone:
-		return 0;
-	}
-	return 0;
-}
-
-Hit hitOf(Kind kind) {
-	switch (kind) {
-	case Kind::Object:
-		return Hit::Object;
-	case Kind::Static:
-		return Hit::Static;
-	case Kind::Player:
-		return Hit::Player;
-	case Kind::Vehicle:
-		return Hit::Vehicle;
-	case Kind::Actor:
-		return Hit::Actor;
-	default:
-		return Hit::Map;
-	}
-}
+/**
+ * @brief      Room for the bodies an overlap finds on its first try; more are asked for again.
+ */
+constexpr uint32_t OverlapRoom = 64;
 
 cell floatCell(float value) {
 	return amx_ftoc(value);
 }
 
-void describe(const JPH::BodyID& id, QueryHit& hit) {
-	uint64_t data = recalledData(id);
-	hit.type = hitOf(kindOf(data));
-	hit.id = indexOf(data);
+void describe(const RustSide& side, QueryHit& hit) {
+	hit.type = hitOf(Kind(side.kind));
+	hit.id = numberOf(side);
 }
 
-void inspect(const JPH::BodyID& id, const JPH::SubShapeID& part, JPH::Vec3Arg direction, bool normal, QueryHit& hit) {
+void describe(const RustHit& found, QueryHit& hit) {
+	describe(found.side, hit);
+	hit.point = Vector3(found.point[0], found.point[1], found.point[2]);
+	hit.normal = Vector3(found.normal[0], found.normal[1], found.normal[2]);
+	hit.material = found.surface;
+}
+
+/**
+ * @brief      A hit on the surface of the water, a share of the way along a segment.
+ */
+void waterHit(Vector3 from, Vector3 direction, float share, QueryHit& hit) {
+	hit.point = from + direction * share;
+	hit.normal = direction.z > 0.0f ? Vector3(0.0f, 0.0f, -1.0f) : Vector3(0.0f, 0.0f, 1.0f);
+	hit.type = Hit::Water;
+	hit.id = 0;
+	hit.material = 0;
+}
+
+std::vector<RustSide> overlapping(RustShape shape, Vector3 position, const glm::quat& rotation, int world, uint32_t flags, int interior) {
 	State& s = state();
-	JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), id);
-	if (!lock.Succeeded()) {
-		return;
+	RustReach reach = reachOf(world, flags, interior);
+	std::array<float, 4> turn = quaternionOf(rotation);
+	std::vector<RustSide> found(OverlapRoom);
+	uint32_t count = a3d_rust_overlap_shape(s.engine, shape, glm::value_ptr(position), turn.data(), &reach, found.data(), OverlapRoom);
+	if (count > OverlapRoom) {
+		found.resize(count);
+		count = a3d_rust_overlap_shape(s.engine, shape, glm::value_ptr(position), turn.data(), &reach, found.data(), count);
 	}
-	const JPH::Body& body = lock.GetBody();
-	hit.material = surfaceOf(body, part);
-	if (!normal) {
-		return;
-	}
-	hit.normal = body.GetWorldSpaceSurfaceNormal(part, hit.point);
-	if (hit.normal.Dot(direction) > 0.0f) {
-		hit.normal = -hit.normal;
-	}
-}
-
-JPH::RayCastSettings raySettings() {
-	JPH::RayCastSettings settings;
-	settings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
-	settings.mBackFaceModeConvex = JPH::EBackFaceMode::IgnoreBackFaces;
-	settings.mTreatConvexAsSolid = false;
-	return settings;
-}
-
-bool rounded(const JPH::BodyID& id, const JPH::SubShapeID& part) {
-	State& s = state();
-	JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), id);
-	if (!lock.Succeeded()) {
-		return false;
-	}
-	JPH::SubShapeID remainder;
-	const JPH::Shape* leaf = lock.GetBody().GetShape()->GetLeafShape(part, remainder);
-	if (leaf == nullptr) {
-		return false;
-	}
-	JPH::EShapeSubType type = leaf->GetSubType();
-	return type == JPH::EShapeSubType::Sphere || type == JPH::EShapeSubType::Capsule || type == JPH::EShapeSubType::TaperedCapsule || type == JPH::EShapeSubType::Cylinder;
-}
-
-std::vector<JPH::BodyID> overlapping(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior) {
-	State& s = state();
-	JPH::CollideShapeSettings settings;
-	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
-	JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
-	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), transform, settings, transform.GetTranslation(), collector, {}, {}, filter);
-	std::vector<JPH::BodyID> found;
-	for (const JPH::CollideShapeResult& result : collector.mHits) {
-		if (std::find(found.begin(), found.end(), result.mBodyID2) == found.end()) {
-			found.push_back(result.mBodyID2);
-		}
-	}
+	found.resize(std::min<size_t>(count, found.size()));
 	return found;
 }
 
-cell writeOverlaps(AMX* amx, const std::vector<JPH::BodyID>& found, cell typesAddress, cell idsAddress, cell size) {
+/**
+ * @brief      What a shape made for one query overlaps; the shape goes once it is asked.
+ */
+std::vector<RustSide> overlappingOwn(RustShape shape, Vector3 position, const glm::quat& rotation, int world, uint32_t flags, int interior) {
+	std::vector<RustSide> found = overlapping(shape, position, rotation, world, flags, interior);
+	a3d_rust_forget_shape(state().engine, shape);
+	return found;
+}
+
+cell writeOverlaps(AMX* amx, const std::vector<RustSide>& found, cell typesAddress, cell idsAddress, cell size) {
 	cell* types = addressOf(amx, typesAddress);
 	cell* ids = addressOf(amx, idsAddress);
 	if (types == nullptr || ids == nullptr) {
@@ -160,134 +102,66 @@ bool inCone(Vector3 apex, Vector3 direction, float cosine, float range, Vector3 
 
 }
 
-QueryFilter::QueryFilter(int world, uint32_t flags, int interior, JPH::BodyID first, JPH::BodyID second) :
-	context_{ world, interior },
-	flags_(flags),
-	first_(first),
-	second_(second) {
-}
-
-bool QueryFilter::ShouldCollideLocked(const JPH::Body& body) const {
-	if (body.IsSensor() || body.GetID() == first_ || body.GetID() == second_) {
-		return false;
-	}
-	if ((flags_ & bitOf(kindOf(body.GetUserData()))) == 0) {
-		return false;
-	}
-	if (context_.world < 0 && context_.interior < 0) {
-		return true;
-	}
-	JPH::CollisionGroup::GroupID group = body.GetCollisionGroup().GetGroupID();
-	if ((group & MapGroup) != 0) {
-		return mapMatches(group & ~MapGroup, context_);
-	}
-	return context_.matches(state().bodyContexts[group]);
-}
-
-JPH::RVec3 toJoltPoint(Vector3 point) {
-	return JPH::RVec3(point.x, point.y, point.z);
-}
-
-Vector3 toPoint(JPH::RVec3Arg point) {
-	return Vector3(float(point.GetX()), float(point.GetY()), float(point.GetZ()));
-}
-
-bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, QueryHit& hit, int interior, JPH::BodyID first, JPH::BodyID second) {
+bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, QueryHit& hit, int interior, RustBody first, RustBody second) {
 	State& s = state();
-	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (direction.IsNearZero()) {
+	Vector3 direction = to - from;
+	if (nearZero(direction)) {
 		return false;
 	}
-	JPH::RRayCast ray(toJoltPoint(from), direction);
-	JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
-	QueryFilter filter(world, flags, interior, first, second);
-	s.system->GetNarrowPhaseQuery().CastRay(ray, raySettings(), collector, {}, {}, filter);
+	RustReach reach = reachOf(world, flags, interior, first, second);
+	RustHit found{};
+	bool met = a3d_rust_cast_ray(s.engine, glm::value_ptr(from), glm::value_ptr(to), &reach, &found);
 	float water;
-	if ((flags & CollideWater) != 0 && waterAlong(from, to, water) && (!collector.HadHit() || water < collector.mHit.mFraction)) {
-		hit.point = ray.GetPointOnRay(water);
-		hit.normal = direction.GetZ() > 0.0f ? -JPH::Vec3::sAxisZ() : JPH::Vec3::sAxisZ();
-		hit.type = Hit::Water;
-		hit.id = 0;
-		hit.material = 0;
+	if ((flags & CollideWater) != 0 && waterAlong(from, to, water) && (!met || water < found.fraction)) {
+		waterHit(from, direction, water, hit);
 		return true;
 	}
-	if (!collector.HadHit()) {
+	if (!met) {
 		return false;
 	}
-	JPH::RayCastResult result = collector.mHit;
-	hit.point = ray.GetPointOnRay(result.mFraction);
-	float length = direction.Length();
-	if (result.mFraction * length > RefineDistance && rounded(result.mBodyID, result.mSubShapeID2)) {
-		JPH::Vec3 unit = direction / length;
-		JPH::RRayCast close(hit.point - unit * RefineMargin, unit * (2.0f * RefineMargin));
-		JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> refined;
-		s.system->GetNarrowPhaseQuery().CastRay(close, raySettings(), refined, {}, {}, filter);
-		if (refined.HadHit()) {
-			result = refined.mHit;
-			hit.point = close.GetPointOnRay(result.mFraction);
-		}
-	}
-	describe(result.mBodyID, hit);
-	inspect(result.mBodyID, result.mSubShapeID2, direction, normal, hit);
+	describe(found, hit);
 	return true;
 }
 
 bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior) {
-	State& s = state();
-	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (direction.IsNearZero()) {
+	if (nearZero(to - from)) {
 		return false;
 	}
 	float water;
 	if ((flags & CollideWater) != 0 && waterAlong(from, to, water)) {
 		return true;
 	}
-	JPH::AnyHitCollisionCollector<JPH::CastRayCollector> collector;
-	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CastRay(JPH::RRayCast(toJoltPoint(from), direction), raySettings(), collector, {}, {}, filter);
-	return collector.HadHit();
+	RustReach reach = reachOf(world, flags, interior);
+	RustHit found{};
+	return a3d_rust_cast_ray(state().engine, glm::value_ptr(from), glm::value_ptr(to), &reach, &found);
 }
 
 bool sweepSphere(float radius, Vector3 from, Vector3 to, int world, uint32_t flags, QueryHit& hit, int interior) {
 	State& s = state();
-	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (radius <= 0.0f || direction.IsNearZero()) {
+	Vector3 direction = to - from;
+	if (radius <= 0.0f || nearZero(direction)) {
 		return false;
 	}
-	JPH::SphereShape sphere(radius);
-	sphere.SetEmbedded();
-	JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(&sphere, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sTranslation(toJoltPoint(from)), direction);
-	JPH::ShapeCastSettings settings;
-	settings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
-	JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector;
-	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CastShape(cast, settings, toJoltPoint(from), collector, {}, {}, filter);
+	RustReach reach = reachOf(world, flags, interior);
+	RustHit found{};
+	bool met = a3d_rust_sweep_sphere(s.engine, radius, glm::value_ptr(from), glm::value_ptr(to), &reach, &found);
 	float water;
-	if ((flags & CollideWater) != 0 && waterAlong(from, to, water, radius) && (!collector.HadHit() || water < collector.mHit.mFraction)) {
-		hit.point = cast.GetPointOnRay(water);
-		hit.normal = direction.GetZ() > 0.0f ? -JPH::Vec3::sAxisZ() : JPH::Vec3::sAxisZ();
-		hit.type = Hit::Water;
-		hit.id = 0;
-		hit.material = 0;
+	if ((flags & CollideWater) != 0 && waterAlong(from, to, water, radius) && (!met || water < found.fraction)) {
+		waterHit(from, direction, water, hit);
 		return true;
 	}
-	if (!collector.HadHit()) {
+	if (!met) {
 		return false;
 	}
-	hit.point = cast.GetPointOnRay(collector.mHit.mFraction);
-	describe(collector.mHit.mBodyID2, hit);
-	inspect(collector.mHit.mBodyID2, collector.mHit.mSubShapeID2, direction, false, hit);
+	describe(found, hit);
+	hit.point = from + direction * found.fraction;
 	return true;
 }
 
-bool touching(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior) {
-	State& s = state();
-	JPH::CollideShapeSettings settings;
-	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
-	JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> collector;
-	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), transform, settings, transform.GetTranslation(), collector, {}, {}, filter);
-	return collector.HadHit();
+bool touching(RustShape shape, Vector3 position, const glm::quat& rotation, int world, uint32_t flags, int interior) {
+	RustReach reach = reachOf(world, flags, interior);
+	std::array<float, 4> turn = quaternionOf(rotation);
+	return a3d_rust_overlap_shape(state().engine, shape, glm::value_ptr(position), turn.data(), &reach, nullptr, 0) > 0;
 }
 
 cell writeNearest(AMX* amx, std::vector<std::pair<float, int>>& found, cell address, cell size) {
@@ -312,11 +186,11 @@ bool mapBetween(Vector3 from, Vector3 to, int world) {
 	return blocked(from, to, world, CollideMap);
 }
 
-void ownBodies(IPlayer& player, JPH::BodyID& own, JPH::BodyID& ride) {
+void ownBodies(IPlayer& player, RustBody& own, RustBody& ride) {
 	State& s = state();
 	int playerid = player.getID();
-	own = playerid < int(s.playerBodies.size()) ? s.playerBodies[playerid] : JPH::BodyID();
-	ride = JPH::BodyID();
+	own = playerid < int(s.playerBodies.size()) ? s.playerBodies[playerid] : NoBody;
+	ride = NoBody;
 	IPlayerVehicleData* data = queryExtension<IPlayerVehicleData>(player);
 	IVehicle* vehicle = data != nullptr ? data->getVehicle() : nullptr;
 	if (vehicle != nullptr && vehicle->getID() < int(s.vehicleBodies.size())) {
@@ -328,10 +202,10 @@ namespace {
 
 cell AMX_NATIVE_CALL A3D_RayCast(AMX* amx, const cell* params) {
 	QueryHit hit;
-	if (!castRay(readVector(params, 1), readVector(params, 4), params[13], uint32_t(params[14]), false, hit, optional(params, 15, -1))) {
+	if (!castRay(readVector(params, 1), readVector(params, 4), params[13], uint32_t(params[14]), hit, optional(params, 15, -1))) {
 		return false;
 	}
-	writeVector(amx, params, 7, toPoint(hit.point));
+	writeVector(amx, params, 7, hit.point);
 	writeCell(amx, params[10], cell(hit.type));
 	writeCell(amx, params[11], hit.id);
 	writeCell(amx, params[12], hit.material);
@@ -340,11 +214,11 @@ cell AMX_NATIVE_CALL A3D_RayCast(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_RayCastNormal(AMX* amx, const cell* params) {
 	QueryHit hit;
-	if (!castRay(readVector(params, 1), readVector(params, 4), params[16], uint32_t(params[17]), true, hit, optional(params, 18, -1))) {
+	if (!castRay(readVector(params, 1), readVector(params, 4), params[16], uint32_t(params[17]), hit, optional(params, 18, -1))) {
 		return false;
 	}
-	writeVector(amx, params, 7, toPoint(hit.point));
-	writeVector(amx, params, 10, Vector3(hit.normal.GetX(), hit.normal.GetY(), hit.normal.GetZ()));
+	writeVector(amx, params, 7, hit.point);
+	writeVector(amx, params, 10, hit.normal);
 	writeCell(amx, params[13], cell(hit.type));
 	writeCell(amx, params[14], hit.id);
 	writeCell(amx, params[15], hit.material);
@@ -362,12 +236,12 @@ cell AMX_NATIVE_CALL A3D_RayCastAll(AMX* amx, const cell* params) {
 		return 0;
 	}
 	std::vector<QueryHit> hits(static_cast<size_t>(params[13]));
-	int count = castRayAll(readVector(params, 1), readVector(params, 4), params[14], uint32_t(params[15]), optional(params, 16, -1), false, hits.data(), int(params[13]));
+	int count = castRayAll(readVector(params, 1), readVector(params, 4), params[14], uint32_t(params[15]), optional(params, 16, -1), hits.data(), int(params[13]));
 	for (int index = 0; index != count; ++index) {
 		const QueryHit& hit = hits[size_t(index)];
-		xs[index] = floatCell(float(hit.point.GetX()));
-		ys[index] = floatCell(float(hit.point.GetY()));
-		zs[index] = floatCell(float(hit.point.GetZ()));
+		xs[index] = floatCell(hit.point.x);
+		ys[index] = floatCell(hit.point.y);
+		zs[index] = floatCell(hit.point.z);
 		types[index] = cell(hit.type);
 		ids[index] = hit.id;
 		materials[index] = hit.material;
@@ -383,10 +257,10 @@ cell AMX_NATIVE_CALL A3D_FindGround(AMX* amx, const cell* params) {
 	Vector3 from = readVector(params, 1);
 	float depth = readFloat(params, 7);
 	QueryHit hit;
-	if (depth <= 0.0f || !castRay(from, Vector3(from.x, from.y, from.z - depth), params[5], uint32_t(params[6]), false, hit, optional(params, 8, -1))) {
+	if (depth <= 0.0f || !castRay(from, Vector3(from.x, from.y, from.z - depth), params[5], uint32_t(params[6]), hit, optional(params, 8, -1))) {
 		return false;
 	}
-	return writeFloat(amx, params[4], float(hit.point.GetZ()));
+	return writeFloat(amx, params[4], hit.point.z);
 }
 
 cell AMX_NATIVE_CALL A3D_SweepSphere(AMX* amx, const cell* params) {
@@ -396,7 +270,7 @@ cell AMX_NATIVE_CALL A3D_SweepSphere(AMX* amx, const cell* params) {
 		writeVector(amx, params, 8, to);
 		return false;
 	}
-	writeVector(amx, params, 8, toPoint(hit.point));
+	writeVector(amx, params, 8, hit.point);
 	writeCell(amx, params[11], cell(hit.type));
 	writeCell(amx, params[12], hit.id);
 	writeCell(amx, params[13], hit.material);
@@ -408,9 +282,7 @@ cell AMX_NATIVE_CALL A3D_OverlapSphere(AMX* amx, const cell* params) {
 	if (radius <= 0.0f) {
 		return 0;
 	}
-	JPH::SphereShape sphere(radius);
-	sphere.SetEmbedded();
-	std::vector<JPH::BodyID> found = overlapping(&sphere, JPH::RMat44::sTranslation(toJoltPoint(readVector(params, 1))), params[8], uint32_t(params[9]), optional(params, 10, -1));
+	std::vector<RustSide> found = overlappingOwn(sphereOf(radius), readVector(params, 1), NoTurn, params[8], uint32_t(params[9]), optional(params, 10, -1));
 	return writeOverlaps(amx, found, params[5], params[6], params[7]);
 }
 
@@ -419,30 +291,22 @@ cell AMX_NATIVE_CALL A3D_OverlapBox(AMX* amx, const cell* params) {
 	if (size.x <= 0.0f || size.y <= 0.0f || size.z <= 0.0f) {
 		return 0;
 	}
-	JPH::Vec3 half(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
-	JPH::BoxShape box(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()));
-	box.SetEmbedded();
-	JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(toJolt(readVector(params, 7)), toJoltPoint(readVector(params, 4)));
-	std::vector<JPH::BodyID> found = overlapping(&box, transform, params[13], uint32_t(params[14]), optional(params, 15, -1));
+	std::vector<RustSide> found = overlappingOwn(boxOf(size), readVector(params, 4), toQuat(readVector(params, 7)), params[13], uint32_t(params[14]), optional(params, 15, -1));
 	return writeOverlaps(amx, found, params[10], params[11], params[12]);
 }
 
-JPH::RMat44 modelTransform(const cell* params) {
-	return JPH::RMat44::sRotationTranslation(toJolt(readVector(params, 5)), toJoltPoint(readVector(params, 2)));
-}
-
 cell AMX_NATIVE_CALL A3D_OverlapModel(AMX* amx, const cell* params) {
-	JPH::ShapeRefC shape = dynamicShape(params[1]);
-	if (shape == nullptr) {
+	RustShape shape = dynamicShape(params[1]);
+	if (shape == NoShape) {
 		return 0;
 	}
-	std::vector<JPH::BodyID> found = overlapping(shape, modelTransform(params), params[11], uint32_t(params[12]), optional(params, 13, -1));
+	std::vector<RustSide> found = overlapping(shape, readVector(params, 2), toQuat(readVector(params, 5)), params[11], uint32_t(params[12]), optional(params, 13, -1));
 	return writeOverlaps(amx, found, params[8], params[9], params[10]);
 }
 
 cell AMX_NATIVE_CALL A3D_IsModelColliding(AMX* amx, const cell* params) {
-	JPH::ShapeRefC shape = dynamicShape(params[1]);
-	return shape != nullptr && touching(shape, modelTransform(params), params[8], uint32_t(params[9]), optional(params, 10, -1));
+	RustShape shape = dynamicShape(params[1]);
+	return shape != NoShape && touching(shape, readVector(params, 2), toQuat(readVector(params, 5)), params[8], uint32_t(params[9]), optional(params, 10, -1));
 }
 
 cell AMX_NATIVE_CALL A3D_GetPlayersInSphere(AMX* amx, const cell* params) {
@@ -591,20 +455,22 @@ cell AMX_NATIVE_CALL A3D_CreateExplosion(AMX* amx, const cell* params) {
 	if (!(radius > 0.0f) || !finite(radius) || !finite(centre) || !finite(force)) {
 		return 0;
 	}
-	JPH::SphereShape sphere(radius);
-	sphere.SetEmbedded();
-	std::vector<JPH::BodyID> found = overlapping(&sphere, JPH::RMat44::sTranslation(toJoltPoint(centre)), params[6], CollideObjects, optional(params, 7, -1));
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	std::vector<RustSide> found = overlappingOwn(sphereOf(radius), centre, NoTurn, params[6], CollideObjects, optional(params, 7, -1));
 	cell pushed = 0;
-	for (const JPH::BodyID& id : found) {
-		JPH::Vec3 offset = JPH::Vec3(bodies.GetCenterOfMassPosition(id) - toJoltPoint(centre));
-		float distance = offset.Length();
-		JPH::Vec3 direction = distance > 0.01f ? offset / distance : JPH::Vec3::sAxisZ();
+	for (const RustSide& side : found) {
+		Vector3 mass;
+		if (!a3d_rust_body_center_of_mass(s.engine, side.body, glm::value_ptr(mass))) {
+			continue;
+		}
+		Vector3 offset = mass - centre;
+		float distance = glm::length(offset);
+		Vector3 direction = distance > 0.01f ? offset / distance : Vector3(0.0f, 0.0f, 1.0f);
 		float share = 1.0f - distance / radius;
 		if (share <= 0.0f) {
 			continue;
 		}
-		bodies.AddImpulse(id, direction * force * share);
+		Vector3 impulse = direction * force * share;
+		a3d_rust_apply_impulse(s.engine, side.body, glm::value_ptr(impulse));
 		++pushed;
 	}
 	return pushed;
@@ -621,15 +487,15 @@ cell AMX_NATIVE_CALL A3D_GetPlayerTarget(AMX* amx, const cell* params) {
 	if (length <= 0.0f) {
 		return false;
 	}
-	JPH::BodyID own;
-	JPH::BodyID ride;
+	RustBody own;
+	RustBody ride;
 	ownBodies(*player, own, ride);
 	Vector3 end = aim.camPos + aim.camFrontVector / length * readFloat(params, 8);
 	QueryHit hit;
-	if (!castRay(aim.camPos, end, player->getVirtualWorld(), uint32_t(params[9]), false, hit, int(player->getInterior()), own, ride)) {
+	if (!castRay(aim.camPos, end, player->getVirtualWorld(), uint32_t(params[9]), hit, int(player->getInterior()), own, ride)) {
 		return false;
 	}
-	writeVector(amx, params, 2, toPoint(hit.point));
+	writeVector(amx, params, 2, hit.point);
 	writeCell(amx, params[5], cell(hit.type));
 	writeCell(amx, params[6], hit.id);
 	writeCell(amx, params[7], hit.material);
@@ -658,35 +524,27 @@ const AMX_NATIVE_INFO natives[] = {
 
 }
 
-int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, bool normal, QueryHit* hits, int size) {
+int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, QueryHit* hits, int size) {
 	State& s = state();
-	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (s.system == nullptr || hits == nullptr || size <= 0 || direction.IsNearZero()) {
+	Vector3 direction = to - from;
+	if (s.engine == nullptr || hits == nullptr || size <= 0 || nearZero(direction)) {
 		return 0;
 	}
-	JPH::RRayCast ray(toJoltPoint(from), direction);
-	JPH::AllHitCollisionCollector<JPH::CastRayCollector> collector;
-	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CastRay(ray, raySettings(), collector, {}, {}, filter);
-	collector.Sort();
+	RustReach reach = reachOf(world, flags, interior);
+	std::vector<RustHit> found(static_cast<size_t>(size));
+	uint32_t crossed = a3d_rust_cast_ray_all(s.engine, glm::value_ptr(from), glm::value_ptr(to), &reach, found.data(), uint32_t(size));
 	float water;
 	bool wet = (flags & CollideWater) != 0 && waterAlong(from, to, water);
-	int found = int(collector.mHits.size()) + (wet ? 1 : 0);
-	int count = std::min(found, size);
+	int count = std::min(int(crossed) + (wet ? 1 : 0), size);
 	size_t next = 0;
 	for (int index = 0; index != count; ++index) {
 		QueryHit& hit = hits[index];
 		hit = QueryHit();
-		if (wet && (next == collector.mHits.size() || water < collector.mHits[next].mFraction)) {
-			hit.point = ray.GetPointOnRay(water);
-			hit.normal = direction.GetZ() > 0.0f ? -JPH::Vec3::sAxisZ() : JPH::Vec3::sAxisZ();
-			hit.type = Hit::Water;
+		if (wet && (next == crossed || water < found[next].fraction)) {
+			waterHit(from, direction, water, hit);
 			wet = false;
 		} else {
-			const JPH::RayCastResult& result = collector.mHits[next++];
-			hit.point = ray.GetPointOnRay(result.mFraction);
-			describe(result.mBodyID, hit);
-			inspect(result.mBodyID, result.mSubShapeID2, direction, normal, hit);
+			describe(found[next++], hit);
 		}
 	}
 	return count;

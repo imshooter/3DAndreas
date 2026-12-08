@@ -1,8 +1,6 @@
 #include "physics.hpp"
 
-#include <Jolt/Physics/Body/BodyCreationSettings.h>
-#include <Jolt/Physics/Body/BodyLock.h>
-#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <Server/Components/Vehicles/vehicle_models.hpp>
 
@@ -17,29 +15,27 @@ constexpr float VehicleTeleport = 30.0f;
 constexpr float StillVehicle = 0.01f;
 constexpr float ThereSquared = 0.000001f;
 
-JPH::ShapeRefC vehicleShape(int model) {
+RustShape vehicleShape(int model) {
 	State& s = state();
 	auto found = s.vehicleShapes.find(model);
 	if (found != s.vehicleShapes.end()) {
 		return found->second;
 	}
 	Vector3 size;
-	JPH::ShapeRefC shape;
+	RustShape shape = NoShape;
 	if (Impl::getVehicleModelInfo(model, VehicleModelInfo_Size, size) && size.x > 0.0f && size.y > 0.0f && size.z > 0.0f) {
-		JPH::Vec3 half(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
-		shape = new JPH::BoxShape(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()), surfaceMaterial(SurfaceCar));
+		float centre[3]{ 0.0f, 0.0f, 0.0f };
+		shape = a3d_rust_box_shape(s.engine, glm::value_ptr(size), centre, SurfaceCar);
 	}
 	s.vehicleShapes.emplace(model, shape);
 	return shape;
 }
 
-void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector3 position, JPH::QuatArg rotation, int world, int interior) {
+void createVehicleBody(int vehicleid, RustShape shape, int model, Vector3 position, const glm::quat& rotation, int world, int interior) {
 	State& s = state();
-	JPH::BodyCreationSettings settings(shape, JPH::RVec3(position.x, position.y, position.z), rotation, JPH::EMotionType::Kinematic, playerLayer());
-	settings.mUserData = userData(Kind::Vehicle, vehicleid);
-	settings.mRestitution = 1.0f;
-	JPH::BodyID id = addBody(settings, world, interior, JPH::EActivation::DontActivate);
-	s.vehicleBodies[vehicleid] = id;
+	RustBodyFields fields = bodyFields(Kind::Vehicle, vehicleid, shape, Motion::Kinematic, Layer::Player, position, rotation, world, interior);
+	fields.restitution = 1.0f;
+	s.vehicleBodies[vehicleid] = a3d_rust_add_body(s.engine, &fields);
 	s.vehicleModels[vehicleid] = model;
 	s.vehicleWorlds[vehicleid] = world;
 	s.vehicleInteriors[vehicleid] = interior;
@@ -49,21 +45,20 @@ void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector
 
 }
 
-JPH::Quat vehicleRotation(const GTAQuat& rotation) {
-	JPH::Quat quat(-rotation.q.x, -rotation.q.y, -rotation.q.z, rotation.q.w);
-	return quat.LengthSq() > 0.0f ? quat.Normalized() : JPH::Quat::sIdentity();
+glm::quat vehicleRotation(const GTAQuat& rotation) {
+	glm::quat quat(rotation.q.w, -rotation.q.x, -rotation.q.y, -rotation.q.z);
+	return glm::dot(quat, quat) > 0.0f ? glm::normalize(quat) : NoTurn;
 }
 
-void updateVehicles(float elapsed) {
+void updateVehicles() {
 	State& s = state();
 	if (s.vehicles == nullptr || !s.settings.vehicles) {
 		return;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	for (IVehicle* vehicle : *s.vehicles) {
 		int vehicleid = vehicle->getID();
 		if (vehicleid >= int(s.vehicleBodies.size())) {
-			s.vehicleBodies.resize(vehicleid + 1);
+			s.vehicleBodies.resize(vehicleid + 1, NoBody);
 			s.vehicleModels.resize(vehicleid + 1, -1);
 			s.vehicleWorlds.resize(vehicleid + 1, -1);
 			s.vehicleInteriors.resize(vehicleid + 1, -1);
@@ -75,15 +70,15 @@ void updateVehicles(float elapsed) {
 		int model = vehicle->getModel();
 		int world = vehicle->getVirtualWorld();
 		int interior = vehicle->getInterior();
-		JPH::BodyID& id = s.vehicleBodies[vehicleid];
-		if (!id.IsInvalid() && (s.vehicleModels[vehicleid] != model || s.vehicleWorlds[vehicleid] != world || s.vehicleInteriors[vehicleid] != interior)) {
+		RustBody& id = s.vehicleBodies[vehicleid];
+		if (id != NoBody && (s.vehicleModels[vehicleid] != model || s.vehicleWorlds[vehicleid] != world || s.vehicleInteriors[vehicleid] != interior)) {
 			removeVehicle(vehicleid);
 		}
 		Vector3 position = vehicle->getPosition();
 		GTAQuat synced = vehicle->getRotation();
-		if (id.IsInvalid()) {
-			JPH::ShapeRefC shape = vehicleShape(model);
-			if (shape != nullptr) {
+		if (id == NoBody) {
+			RustShape shape = vehicleShape(model);
+			if (shape != NoShape) {
 				createVehicleBody(vehicleid, shape, model, position, vehicleRotation(synced), world, interior);
 				s.vehicleRotations[vehicleid] = synced.q;
 				s.vehicleSeenAt[vehicleid] = s.now;
@@ -98,37 +93,35 @@ void updateVehicles(float elapsed) {
 			s.vehicleSeenAt[vehicleid] = s.now;
 			if (distance > VehicleTeleport) {
 				s.vehicleMoving[vehicleid] = 0;
-				bodies.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z), vehicleRotation(synced), JPH::EActivation::DontActivate);
+				setBodyPose(id, position, vehicleRotation(synced), false);
 				continue;
 			}
 		}
 		double since = s.now - s.vehicleSeenAt[vehicleid];
 		Vector3 velocity = vehicle->getVelocity();
-		JPH::RVec3 target = carriedPosition(position, velocity, since);
+		Vector3 target = carriedPosition(position, velocity, since);
 		if (!fresh && (since >= SyncLead || glm::length(velocity) * GameVelocity < StillVehicle)) {
 			if (s.vehicleMoving[vehicleid] == 0) {
 				continue;
 			}
-			bool there = (bodies.GetPosition(id) - target).LengthSq() < ThereSquared;
-			bodies.MoveKinematic(id, target, vehicleRotation(synced), elapsed);
+			Vector3 away = bodyPosition(id) - target;
+			bool there = glm::dot(away, away) < ThereSquared;
+			moveKinematic(id, target, vehicleRotation(synced));
 			s.vehicleMoving[vehicleid] = there ? 0 : 1;
 			continue;
 		}
 		s.vehicleMoving[vehicleid] = 1;
-		bodies.MoveKinematic(id, target, vehicleRotation(synced), elapsed);
+		moveKinematic(id, target, vehicleRotation(synced));
 	}
 }
 
 void removeVehicle(int vehicleid) {
 	State& s = state();
-	if (vehicleid < 0 || vehicleid >= int(s.vehicleBodies.size()) || s.vehicleBodies[vehicleid].IsInvalid()) {
+	if (vehicleid < 0 || vehicleid >= int(s.vehicleBodies.size()) || s.vehicleBodies[vehicleid] == NoBody) {
 		return;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	bodies.RemoveBody(s.vehicleBodies[vehicleid]);
-	bodies.DestroyBody(s.vehicleBodies[vehicleid]);
-	rememberBody(s.vehicleBodies[vehicleid], 0);
-	s.vehicleBodies[vehicleid] = JPH::BodyID();
+	a3d_rust_remove_body(s.engine, s.vehicleBodies[vehicleid]);
+	s.vehicleBodies[vehicleid] = NoBody;
 	s.vehicleModels[vehicleid] = -1;
 	s.vehicleWorlds[vehicleid] = -1;
 	s.vehicleInteriors[vehicleid] = -1;

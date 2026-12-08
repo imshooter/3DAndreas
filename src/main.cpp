@@ -8,7 +8,6 @@ using namespace physics;
 
 namespace {
 
-constexpr int ExtraBodies = 20000;
 const char* const OwnDatabase = "scriptfiles/3dandreas/world.db";
 const char* const OwnModels = "scriptfiles/3dandreas/models.json";
 const char* const OwnNavmesh = "scriptfiles/3dandreas/navmesh.db";
@@ -57,18 +56,11 @@ public:
 		if (defaults || config.getType("3dandreas.navmesh") == ConfigOptionType_None) {
 			config.setString("3dandreas.navmesh", OwnNavmesh);
 		}
-		if (defaults || config.getType("3dandreas.threads") == ConfigOptionType_None) {
-			config.setInt("3dandreas.threads", 2);
-		}
 		defaultNumber(config, defaults, "3dandreas.rate", 60.0f);
 		defaultNumber(config, defaults, "3dandreas.sync_error", 0.1f);
 		defaultNumber(config, defaults, "3dandreas.sync_horizon", 0.3f);
 		defaultNumber(config, defaults, "3dandreas.collision_speed", 1.0f);
-		defaultNumber(config, defaults, "3dandreas.bounce_speed", 0.1f);
 		defaultNumber(config, defaults, "3dandreas.contact_distance", 0.02f);
-		if (defaults || config.getType("3dandreas.contact_cache") == ConfigOptionType_None) {
-			config.setBool("3dandreas.contact_cache", false);
-		}
 		defaultNumber(config, defaults, "3dandreas.draw_distance", 0.0f);
 		defaultNumber(config, defaults, "3dandreas.floor", -100.0f);
 		defaultNumber(config, defaults, "3dandreas.max_updates", 1000.0f);
@@ -95,18 +87,11 @@ public:
 		if (!navmesh.empty()) {
 			s.settings.navmesh = std::string(navmesh.data(), navmesh.size());
 		}
-		int* threads = config.getInt("3dandreas.threads");
-		if (threads != nullptr) {
-			s.settings.threads = *threads;
-		}
 		s.settings.rate = std::max(readNumber(config, "3dandreas.rate", 60.0f), 10.0f);
 		s.settings.syncError = readNumber(config, "3dandreas.sync_error", 0.1f);
 		s.settings.syncHorizon = std::max(readNumber(config, "3dandreas.sync_horizon", 0.3f), 0.05f);
 		s.settings.collisionSpeed = readNumber(config, "3dandreas.collision_speed", 1.0f);
-		s.settings.bounceSpeed = std::max(readNumber(config, "3dandreas.bounce_speed", 0.1f), 0.0f);
 		s.settings.contactDistance = std::max(readNumber(config, "3dandreas.contact_distance", 0.02f), 0.0005f);
-		bool* contactCache = config.getBool("3dandreas.contact_cache");
-		s.settings.contactCache = contactCache != nullptr && *contactCache;
 		s.settings.drawDistance = readNumber(config, "3dandreas.draw_distance", 0.0f);
 		s.settings.floor = readNumber(config, "3dandreas.floor", -100.0f);
 		s.settings.maxUpdates = std::max(readNumber(config, "3dandreas.max_updates", 1000.0f), 10.0f);
@@ -124,8 +109,7 @@ public:
 		start = std::chrono::steady_clock::now();
 		int described = loadModelSettings(s.settings.models);
 		double settings = since(start);
-		startWorld(int(s.placements.size()) + ExtraBodies);
-		listen();
+		startWorld();
 		start = std::chrono::steady_clock::now();
 		int built = loaded ? buildMap() : 0;
 		double map = since(start);
@@ -134,7 +118,7 @@ public:
 		if (!loaded) {
 			core->logLn(LogLevel::Warning, "[3DAndreas] %s could not be read, so bodies collide only with each other and with static bodies.", s.settings.database.c_str());
 		}
-		core->printLn("3DAndreas " A3D_VERSION ": %i map objects from %u models, %u water polygons and %u surfaces of %s, read in %.0f ms and built in %.0f ms, %i threads", built, unsigned(s.models.size()), unsigned(s.waters.size()), unsigned(s.surfaces.size()), s.settings.database.c_str(), read, map, s.settings.threads);
+		core->printLn("3DAndreas " A3D_VERSION ": %i map objects from %u models, %u water polygons and %u surfaces of %s, read in %.0f ms and built in %.0f ms", built, unsigned(s.models.size()), unsigned(s.waters.size()), unsigned(s.surfaces.size()), s.settings.database.c_str(), read, map);
 		if (described >= 0) {
 			core->printLn("3DAndreas " A3D_VERSION ": %i models described by %s, read in %.1f ms", described, s.settings.models.c_str(), settings);
 		}
@@ -181,7 +165,7 @@ public:
 
 	void onTick(Microseconds elapsed, TimePoint now) override {
 		State& s = state();
-		if (s.system != nullptr) {
+		if (s.engine != nullptr) {
 			step(double(elapsed.count()) / 1000000.0);
 		}
 		updateRoutes();
@@ -228,7 +212,7 @@ public:
 	}
 
 	bool isLineOfSight(Vector3 from, Vector3 to, int world, uint32_t flags) override {
-		if (state().system == nullptr) {
+		if (state().engine == nullptr) {
 			return true;
 		}
 		return !blocked(from, to, world, flags);
@@ -236,11 +220,11 @@ public:
 
 	bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, A3D::RayHit& hit) override {
 		QueryHit found;
-		if (state().system == nullptr || !physics::castRay(from, to, world, flags, true, found)) {
+		if (state().engine == nullptr || !physics::castRay(from, to, world, flags, found)) {
 			return false;
 		}
-		hit.point = toPoint(found.point);
-		hit.normal = Vector3(found.normal.GetX(), found.normal.GetY(), found.normal.GetZ());
+		hit.point = found.point;
+		hit.normal = found.normal;
 		hit.type = int(found.type);
 		hit.id = found.id;
 		hit.material = found.material;
@@ -249,10 +233,10 @@ public:
 
 	bool findGround(Vector3 point, float depth, int world, uint32_t flags, float& z) override {
 		QueryHit found;
-		if (state().system == nullptr || depth <= 0.0f || !physics::castRay(point, Vector3(point.x, point.y, point.z - depth), world, flags, false, found)) {
+		if (state().engine == nullptr || depth <= 0.0f || !physics::castRay(point, Vector3(point.x, point.y, point.z - depth), world, flags, found)) {
 			return false;
 		}
-		z = float(found.point.GetZ());
+		z = found.point.z;
 		return true;
 	}
 
@@ -275,11 +259,11 @@ public:
 			return 0;
 		}
 		std::vector<QueryHit> found(static_cast<size_t>(size));
-		int count = physics::castRayAll(from, to, world, flags, interior, true, found.data(), size);
+		int count = physics::castRayAll(from, to, world, flags, interior, found.data(), size);
 		for (int index = 0; index != count; ++index) {
 			const QueryHit& hit = found[size_t(index)];
-			hits[index].point = toPoint(hit.point);
-			hits[index].normal = Vector3(hit.normal.GetX(), hit.normal.GetY(), hit.normal.GetZ());
+			hits[index].point = hit.point;
+			hits[index].normal = hit.normal;
 			hits[index].type = int(hit.type);
 			hits[index].id = hit.id;
 			hits[index].material = hit.material;

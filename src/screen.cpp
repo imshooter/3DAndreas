@@ -101,15 +101,15 @@ cell AMX_NATIVE_CALL A3D_GetScreenTarget(AMX* amx, const cell* params) {
 	if (player == nullptr) {
 		return false;
 	}
-	JPH::BodyID own;
-	JPH::BodyID ride;
+	RustBody own;
+	RustBody ride;
 	ownBodies(*player, own, ride);
 	Vector3 end = view.position + throughScreen(view, readFloat(params, 2), readFloat(params, 3)) * readFloat(params, 10);
 	QueryHit hit;
-	if (!castRay(view.position, end, view.world, uint32_t(params[11]), false, hit, view.interior, own, ride)) {
+	if (!castRay(view.position, end, view.world, uint32_t(params[11]), hit, view.interior, own, ride)) {
 		return false;
 	}
-	writeVector(amx, params, 4, toPoint(hit.point));
+	writeVector(amx, params, 4, hit.point);
 	writeCell(amx, params[7], cell(hit.type));
 	writeCell(amx, params[8], hit.id);
 	writeCell(amx, params[9], hit.material);

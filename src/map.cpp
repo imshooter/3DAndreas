@@ -13,7 +13,7 @@ constexpr float GameFrames = 50.0f;
 bool nearPlacement(uint32_t index, int modelid, Vector3 centre, float radius, int interior) {
 	State& s = state();
 	const Placement& placement = s.placements[index];
-	if (s.placementBodies[index].IsInvalid() || (modelid != -1 && placement.modelid != modelid)) {
+	if (s.placementPlaced[index] == 0 || (modelid != -1 && placement.modelid != modelid)) {
 		return false;
 	}
 	if (!s.colAndreas && interior >= 0 && placement.interior != interior) {
@@ -21,6 +21,20 @@ bool nearPlacement(uint32_t index, int modelid, Vector3 centre, float radius, in
 	}
 	Vector3 offset(placement.x - centre.x, placement.y - centre.y, placement.z - centre.z);
 	return glm::dot(offset, offset) <= radius * radius;
+}
+
+/**
+ * @brief      Tell the core the worlds a placement is gone from, those its removals name.
+ */
+void hideWorlds(uint32_t index, const std::vector<Removal>& held) {
+	State& s = state();
+	std::vector<int32_t> worlds;
+	for (const Removal& removal : held) {
+		if (removal.world >= 0) {
+			worlds.push_back(removal.world);
+		}
+	}
+	a3d_rust_hide_piece(s.engine, index, worlds.data(), uint32_t(worlds.size()));
 }
 
 bool removeBuilding(uint32_t index, int world, AMX* owner) {
@@ -43,35 +57,30 @@ bool removeBuilding(uint32_t index, int world, AMX* owner) {
 	if (known) {
 		return false;
 	}
-	JPH::BodyID id = s.placementBodies[index];
-	wakeAround(id);
+	a3d_rust_wake_around_piece(s.engine, index);
 	if (world < 0) {
-		s.system->GetBodyInterface().RemoveBody(id);
+		a3d_rust_set_piece_enabled(s.engine, index, false);
 		s.placementRemoved[index] = 1;
 	} else {
-		s.placementHidden[index] = 1;
+		hideWorlds(index, held);
 	}
 	return true;
 }
 
 bool settleBuilding(uint32_t index, const std::vector<Removal>& held) {
 	State& s = state();
-	bool removed = false;
-	bool hidden = false;
-	for (const Removal& removal : held) {
-		removed = removed || removal.world < 0;
-		hidden = hidden || removal.world >= 0;
-	}
-	JPH::BodyID id = s.placementBodies[index];
+	bool removed = std::any_of(held.begin(), held.end(), [](const Removal& removal) {
+		return removal.world < 0;
+	});
 	if (s.placementRemoved[index] != 0 && !removed) {
-		s.system->GetBodyInterface().AddBody(id, JPH::EActivation::DontActivate);
+		a3d_rust_set_piece_enabled(s.engine, index, true);
 		s.placementRemoved[index] = 0;
 	}
-	s.placementHidden[index] = hidden ? 1 : 0;
+	hideWorlds(index, held);
 	if (s.placementRemoved[index] != 0) {
 		return false;
 	}
-	wakeAround(id);
+	a3d_rust_wake_around_piece(s.engine, index);
 	return true;
 }
 
@@ -106,7 +115,7 @@ cell AMX_NATIVE_CALL A3D_RemoveBuilding(AMX* amx, const cell* params) {
 	Vector3 centre = readVector(params, 2);
 	float radius = readFloat(params, 5);
 	cell count = 0;
-	for (uint32_t index = 0; index != uint32_t(s.placementBodies.size()); ++index) {
+	for (uint32_t index = 0; index != uint32_t(s.placementPlaced.size()); ++index) {
 		if (nearPlacement(index, params[1], centre, radius, optional(params, 7, -1)) && removeBuilding(index, params[6], amx)) {
 			++count;
 		}
@@ -119,7 +128,7 @@ cell AMX_NATIVE_CALL A3D_RestoreBuilding(AMX* amx, const cell* params) {
 	Vector3 centre = readVector(params, 2);
 	float radius = readFloat(params, 5);
 	cell count = 0;
-	for (uint32_t index = 0; index != uint32_t(s.placementBodies.size()); ++index) {
+	for (uint32_t index = 0; index != uint32_t(s.placementPlaced.size()); ++index) {
 		if (nearPlacement(index, params[1], centre, radius, optional(params, 7, -1)) && restoreBuilding(index, params[6])) {
 			++count;
 		}
@@ -152,16 +161,16 @@ cell AMX_NATIVE_CALL A3D_GetModelBoundingBox(AMX* amx, const cell* params) {
 		return false;
 	}
 	const Bounds& bounds = model->bounds;
-	JPH::Quat turn = toJolt(rotation);
-	JPH::Vec3 low = JPH::Vec3::sReplicate(1e30f);
-	JPH::Vec3 high = JPH::Vec3::sReplicate(-1e30f);
+	glm::quat turn = toQuat(rotation);
+	Vector3 low(1e30f);
+	Vector3 high(-1e30f);
 	for (int corner = 0; corner != 8; ++corner) {
-		JPH::Vec3 point = turn * JPH::Vec3((corner & 1) ? bounds.maxX : bounds.minX, (corner & 2) ? bounds.maxY : bounds.minY, (corner & 4) ? bounds.maxZ : bounds.minZ);
-		low = JPH::Vec3::sMin(low, point);
-		high = JPH::Vec3::sMax(high, point);
+		Vector3 point = turn * Vector3((corner & 1) ? bounds.maxX : bounds.minX, (corner & 2) ? bounds.maxY : bounds.minY, (corner & 4) ? bounds.maxZ : bounds.minZ);
+		low = glm::min(low, point);
+		high = glm::max(high, point);
 	}
-	writeVector(amx, params, 2, Vector3(low.GetX(), low.GetY(), low.GetZ()));
-	writeVector(amx, params, 5, Vector3(high.GetX(), high.GetY(), high.GetZ()));
+	writeVector(amx, params, 2, low);
+	writeVector(amx, params, 5, high);
 	return true;
 }
 
@@ -230,17 +239,6 @@ uint32_t materialFlags(int material) {
 bool modelMoves(int modelid) {
 	const Model* model = findModel(modelid);
 	return model != nullptr && (model->flags & ModelDynamic) != 0;
-}
-
-bool mapHidden(uint32_t placement, int world) {
-	State& s = state();
-	if (world < 0 || placement >= s.placementHidden.size() || s.placementHidden[placement] == 0) {
-		return false;
-	}
-	auto found = s.removals.find(placement);
-	return found != s.removals.end() && std::any_of(found->second.begin(), found->second.end(), [world](const Removal& removal) {
-		return removal.world == world;
-	});
 }
 
 void forgetRemovals(AMX* amx) {

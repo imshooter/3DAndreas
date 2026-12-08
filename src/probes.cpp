@@ -1,12 +1,6 @@
 #include "physics.hpp"
 
-#include <Jolt/Physics/Body/BodyLock.h>
-#include <Jolt/Physics/Collision/CastResult.h>
-#include <Jolt/Physics/Collision/CollidePointResult.h>
-#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
-#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
-#include <Jolt/Physics/Collision/RayCast.h>
-#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -23,45 +17,30 @@ constexpr float TrajectoryStep = 1.0f / 30.0f;
 constexpr float FullTurn = 6.28318531f;
 
 bool firstSurface(Vector3 from, float reach, int world, int interior, bool& behind, float& distance) {
-	State& s = state();
-	JPH::RRayCast ray(toJoltPoint(from), JPH::Vec3(0.0f, 0.0f, reach));
-	JPH::RayCastSettings settings;
-	settings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
-	settings.mBackFaceModeConvex = JPH::EBackFaceMode::IgnoreBackFaces;
-	settings.mTreatConvexAsSolid = false;
-	JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
-	QueryFilter filter(world, CollideMap, interior);
-	s.system->GetNarrowPhaseQuery().CastRay(ray, settings, collector, {}, {}, filter);
-	if (!collector.HadHit()) {
+	Vector3 to = from + Vector3(0.0f, 0.0f, reach);
+	RustReach map = reachOf(world, CollideMap, interior);
+	RustHit hit{};
+	if (!a3d_rust_cast_ray(state().engine, glm::value_ptr(from), glm::value_ptr(to), &map, &hit)) {
 		return false;
 	}
-	JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), collector.mHit.mBodyID);
-	if (!lock.Succeeded()) {
-		return false;
-	}
-	JPH::Vec3 normal = lock.GetBody().GetWorldSpaceSurfaceNormal(collector.mHit.mSubShapeID2, ray.GetPointOnRay(collector.mHit.mFraction));
-	behind = normal.GetZ() * reach > 0.0f;
-	distance = collector.mHit.mFraction * std::abs(reach);
+	behind = hit.back;
+	distance = hit.fraction * std::abs(reach);
 	return true;
 }
 
 bool inSolidPart(Vector3 point, int world, int interior) {
-	State& s = state();
-	JPH::AllHitCollisionCollector<JPH::CollidePointCollector> collector;
-	QueryFilter filter(world, CollideMap, interior);
-	s.system->GetNarrowPhaseQuery().CollidePoint(toJoltPoint(point), collector, {}, {}, filter);
-	for (const JPH::CollidePointResult& result : collector.mHits) {
-		JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), result.mBodyID);
-		if (!lock.Succeeded()) {
-			continue;
-		}
-		JPH::SubShapeID remainder;
-		const JPH::Shape* leaf = lock.GetBody().GetShape()->GetLeafShape(result.mSubShapeID2, remainder);
-		if (leaf != nullptr && leaf->GetSubType() != JPH::EShapeSubType::Mesh) {
-			return true;
-		}
-	}
-	return false;
+	RustReach map = reachOf(world, CollideMap, interior);
+	return a3d_rust_in_solid_map(state().engine, glm::value_ptr(point), &map);
+}
+
+/**
+ * @brief      Whether a sphere resting at a point touches anything.
+ */
+bool crowded(Vector3 centre, float radius, int world, int interior) {
+	RustShape sphere = sphereOf(radius);
+	bool touches = touching(sphere, centre, NoTurn, world, CollideAll, interior);
+	a3d_rust_forget_shape(state().engine, sphere);
+	return touches;
 }
 
 cell AMX_NATIVE_CALL A3D_IsPointInsideMap(AMX* amx, const cell* params) {
@@ -90,24 +69,19 @@ cell AMX_NATIVE_CALL A3D_FindRandomPoint(AMX* amx, const cell* params) {
 		float distance = radius * std::sqrt(unit(s.random));
 		Vector3 column(centre.x + std::cos(angle) * distance, centre.y + std::sin(angle) * distance, centre.z);
 		QueryHit hit;
-		if (!castRay(column + Vector3(0.0f, 0.0f, height), column - Vector3(0.0f, 0.0f, height), world, CollideMap | CollideStatic, true, hit, interior)) {
+		if (!castRay(column + Vector3(0.0f, 0.0f, height), column - Vector3(0.0f, 0.0f, height), world, CollideMap | CollideStatic, hit, interior)) {
 			continue;
 		}
-		if (hit.normal.GetZ() < MinimumUpright) {
+		if (hit.normal.z < MinimumUpright) {
 			continue;
 		}
-		Vector3 ground = toPoint(hit.point);
+		Vector3 ground = hit.point;
 		float level;
 		if (underWater(ground + Vector3(0.0f, 0.0f, SpotLift), level, world)) {
 			continue;
 		}
-		if (clearance > 0.0f) {
-			JPH::SphereShape sphere(clearance);
-			sphere.SetEmbedded();
-			JPH::RVec3 resting = hit.point + hit.normal * (clearance + SpotLift);
-			if (touching(&sphere, JPH::RMat44::sTranslation(resting), world, CollideAll, interior)) {
-				continue;
-			}
+		if (clearance > 0.0f && crowded(hit.point + hit.normal * (clearance + SpotLift), clearance, world, interior)) {
+			continue;
 		}
 		return writeVector(amx, params, 5, ground);
 	}
@@ -133,9 +107,9 @@ cell AMX_NATIVE_CALL A3D_PredictTrajectory(AMX* amx, const cell* params) {
 		float next = std::min(time + TrajectoryStep, duration);
 		Vector3 to = start + velocity * next - Vector3(0.0f, 0.0f, 0.5f * gravity * next * next);
 		QueryHit hit;
-		bool met = radius > 0.0f ? sweepSphere(radius, from, to, world, flags, hit, interior) : castRay(from, to, world, flags, false, hit, interior);
+		bool met = radius > 0.0f ? sweepSphere(radius, from, to, world, flags, hit, interior) : castRay(from, to, world, flags, hit, interior);
 		if (met) {
-			Vector3 point = toPoint(hit.point);
+			Vector3 point = hit.point;
 			float covered = glm::length(to - from);
 			float share = covered > 0.0f ? glm::length(point - from) / covered : 0.0f;
 			writeVector(amx, params, 7, point);
@@ -162,7 +136,7 @@ const AMX_NATIVE_INFO natives[] = {
 }
 
 bool insideMap(Vector3 point, int world, int interior, float& depth) {
-	if (state().system == nullptr) {
+	if (state().engine == nullptr) {
 		return false;
 	}
 	if (inSolidPart(point, world, interior)) {

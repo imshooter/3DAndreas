@@ -4,7 +4,6 @@ param(
     [ValidatePattern('^[a-zA-Z0-9-]+$')][string]$Test = 'interiors',
     [ValidatePattern('^[a-zA-Z0-9-]*$')][string]$Side = '',
     [switch]$Baseline,
-    [switch]$ContactCache,
     [switch]$LegacyInclude
 )
 
@@ -35,7 +34,6 @@ $config = @{
     network = @{ bind = '127.0.0.1'; port = 7819 }
     pawn = @{ main_scripts = @('interiors'); side_scripts = $sides; legacy_plugins = @() }
     rcon = @{ enable = $false; password = 'isolated-test-only' }
-    '3dandreas' = @{ threads = 2; contact_cache = $ContactCache.IsPresent }
 }
 $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $testRoot 'config.json') -Encoding ASCII
 $amx = Join-Path $testRoot 'gamemodes/interiors.amx'

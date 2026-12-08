@@ -140,8 +140,8 @@ Substance substanceOfSurface(int surface) {
 	return Substance::Unknown;
 }
 
-JPH::Vec3 vertexPoint(const Vertex& vertex) {
-	return JPH::Vec3(vertex.x, vertex.y, vertex.z) / VertexScale;
+Vector3 vertexPoint(const Vertex& vertex) {
+	return Vector3(vertex.x, vertex.y, vertex.z) / VertexScale;
 }
 
 Substance substanceOf(const Model& model) {
@@ -150,8 +150,8 @@ Substance substanceOf(const Model& model) {
 		if (face.a >= model.vertices.size() || face.b >= model.vertices.size() || face.c >= model.vertices.size()) {
 			continue;
 		}
-		JPH::Vec3 a = vertexPoint(model.vertices[face.a]);
-		area[face.material] += 0.5f * (vertexPoint(model.vertices[face.b]) - a).Cross(vertexPoint(model.vertices[face.c]) - a).Length();
+		Vector3 a = vertexPoint(model.vertices[face.a]);
+		area[face.material] += 0.5f * glm::length(glm::cross(vertexPoint(model.vertices[face.b]) - a, vertexPoint(model.vertices[face.c]) - a));
 	}
 	for (const Box& box : model.boxes) {
 		float x = std::abs(box.maxX - box.minX);
@@ -160,7 +160,7 @@ Substance substanceOf(const Model& model) {
 		area[box.material] += 2.0f * (x * y + y * z + z * x);
 	}
 	for (const Sphere& sphere : model.spheres) {
-		area[sphere.material] += 4.0f * JPH::JPH_PI * sphere.radius * sphere.radius;
+		area[sphere.material] += 4.0f * glm::pi<float>() * sphere.radius * sphere.radius;
 	}
 	std::array<float, size_t(Substance::Count)> share = {};
 	for (int surface = 0; surface != SurfaceCount; ++surface) {
@@ -177,7 +177,7 @@ float partsVolume(const Model& model) {
 		volume += std::abs((box.maxX - box.minX) * (box.maxY - box.minY) * (box.maxZ - box.minZ));
 	}
 	for (const Sphere& sphere : model.spheres) {
-		volume += 4.0f / 3.0f * JPH::JPH_PI * sphere.radius * sphere.radius * sphere.radius;
+		volume += 4.0f / 3.0f * glm::pi<float>() * sphere.radius * sphere.radius * sphere.radius;
 	}
 	return volume;
 }
@@ -712,7 +712,7 @@ const ModelSettings* findModelSettings(int modelid) {
 	return found == s.modelSettings.end() ? nullptr : &found->second;
 }
 
-const ModelSettings& modelValues(int modelid, const JPH::Shape& shape) {
+const ModelSettings& modelValues(int modelid, RustShape shape) {
 	State& s = state();
 	auto cached = s.modelValues.find(modelid);
 	if (cached != s.modelValues.end()) {
@@ -723,7 +723,7 @@ const ModelSettings& modelValues(int modelid, const JPH::Shape& shape) {
 	const Model* model = findModel(modelid);
 	Substance substance = model == nullptr ? Substance::Unknown : substanceOf(*model);
 	const SubstanceValues& estimate = Substances[size_t(substance)];
-	float volume = shape.GetVolume();
+	float volume = a3d_rust_measure_shape(s.engine, shape).volume;
 	if (values.shape == ModelShape::Collision && model != nullptr && model->faces.empty()) {
 		volume = std::min(volume, partsVolume(*model));
 	}

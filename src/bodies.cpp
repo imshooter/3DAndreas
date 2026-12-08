@@ -1,11 +1,6 @@
 #include "physics.hpp"
 
-#include <Jolt/Physics/Body/BodyActivationListener.h>
-#include <Jolt/Physics/Body/BodyCreationSettings.h>
-#include <Jolt/Physics/Body/BodyLock.h>
-#include <Jolt/Physics/Collision/ContactListener.h>
-#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
-#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -24,122 +19,54 @@ constexpr float PlayerMass = 80.0f;
 constexpr float PlayerCatchUp = 1.0f;
 constexpr float PlayerLag = 1.0f;
 
-bool hitOf(uint64_t data, Hit& hit, int& hitid) {
-	hitid = indexOf(data);
-	switch (kindOf(data)) {
-	case Kind::Map:
-		hit = Hit::Map;
-		return true;
-	case Kind::Object:
-		hit = Hit::Object;
-		return true;
-	case Kind::Static:
-		hit = Hit::Static;
-		return true;
-	case Kind::Player:
-		hit = Hit::Player;
-		return true;
-	case Kind::Vehicle:
-		hit = Hit::Vehicle;
-		return true;
-	case Kind::Actor:
-		hit = Hit::Actor;
-		return true;
-	case Kind::Zone:
-		return false;
-	}
-	return false;
-}
-
-void queueCollision(const JPH::Body& self, const JPH::Body& other, JPH::RVec3Arg point, float speed) {
-	if (kindOf(self.GetUserData()) != Kind::Object) {
+void queueCollision(const RustCollision& touch) {
+	if (Kind(touch.body.kind) != Kind::Object) {
 		return;
 	}
-	const Body* body = findBody(indexOf(self.GetUserData()));
-	if (body == nullptr || speed < body->collisionSpeed) {
+	const Body* body = findBody(int(touch.body.index));
+	if (body == nullptr || body->id != touch.body.body || touch.speed < body->collisionSpeed || Kind(touch.other.kind) == Kind::Zone) {
 		return;
 	}
 	Collision collision;
-	if (!hitOf(other.GetUserData(), collision.hit, collision.hitid)) {
-		return;
-	}
-	collision.phys = indexOf(self.GetUserData());
-	collision.id = self.GetID();
-	collision.point = Vector3(float(point.GetX()), float(point.GetY()), float(point.GetZ()));
-	collision.speed = speed;
-	State& s = state();
-	std::lock_guard<std::mutex> guard(s.eventLock);
-	s.collisions.push_back(collision);
+	collision.hit = hitOf(Kind(touch.other.kind));
+	collision.hitid = numberOf(touch.other);
+	collision.phys = int(touch.body.index);
+	collision.id = touch.body.body;
+	collision.point = Vector3(touch.point[0], touch.point[1], touch.point[2]);
+	collision.speed = touch.speed;
+	state().collisions.push_back(collision);
 }
 
-void queueCrossing(const JPH::BodyID& first, uint64_t firstData, const JPH::BodyID& second, uint64_t secondData, bool entered) {
-	if (kindOf(firstData) != Kind::Zone) {
-		if (kindOf(secondData) == Kind::Zone) {
-			queueCrossing(second, secondData, first, firstData, entered);
-		}
+void queueCrossing(const RustCrossing& crossing) {
+	if (Kind(crossing.body.kind) != Kind::Object) {
 		return;
 	}
-	if (kindOf(secondData) != Kind::Object) {
-		return;
-	}
-	State& s = state();
-	std::lock_guard<std::mutex> guard(s.eventLock);
-	s.crossings.push_back({ indexOf(firstData), first, indexOf(secondData), second, entered });
+	state().crossings.push_back({ int(crossing.zone.index), crossing.zone.body, int(crossing.body.index), crossing.body.body, crossing.entered });
 }
 
-class Contacts final : public JPH::ContactListener {
-public:
-	void OnContactAdded(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override {
-		if (first.IsSensor() || second.IsSensor()) {
-			queueCrossing(first.GetID(), first.GetUserData(), second.GetID(), second.GetUserData(), true);
-			return;
-		}
-		JPH::RVec3 point = manifold.GetWorldSpaceContactPointOn1(0);
-		float speed = (first.GetPointVelocity(point) - second.GetPointVelocity(point)).Dot(manifold.mWorldSpaceNormal);
-		queueCollision(first, second, point, speed);
-		queueCollision(second, first, point, speed);
+void queueEvents(const RustEvents& events) {
+	State& s = state();
+	for (uint32_t index = 0; index != events.collisionCount; ++index) {
+		queueCollision(events.collisions[index]);
 	}
-
-	void OnContactRemoved(const JPH::SubShapeIDPair& pair) override {
-		uint64_t first = recalledData(pair.GetBody1ID());
-		uint64_t second = recalledData(pair.GetBody2ID());
-		if (kindOf(first) == Kind::Zone || kindOf(second) == Kind::Zone) {
-			queueCrossing(pair.GetBody1ID(), first, pair.GetBody2ID(), second, false);
-		}
+	for (uint32_t index = 0; index != events.crossingCount; ++index) {
+		queueCrossing(events.crossings[index]);
 	}
-};
-
-class Activation final : public JPH::BodyActivationListener {
-public:
-	void OnBodyActivated(const JPH::BodyID& id, JPH::uint64 data) override {
+	for (uint32_t index = 0; index != events.stopCount; ++index) {
+		s.stops.push_back({ int(events.stops[index].index), events.stops[index].body });
 	}
-
-	void OnBodyDeactivated(const JPH::BodyID& id, JPH::uint64 data) override {
-		if (kindOf(data) != Kind::Object) {
-			return;
-		}
-		State& s = state();
-		std::lock_guard<std::mutex> guard(s.eventLock);
-		s.stops.push_back({ indexOf(data), id });
-	}
-};
-
-Contacts contacts;
-Activation activation;
+}
 
 void createPlayerBody(int playerid, Vector3 position, int world, int interior) {
 	State& s = state();
-	JPH::BodyCreationSettings settings(pedShape(), JPH::RVec3(position.x, position.y, position.z), JPH::Quat::sIdentity(), JPH::EMotionType::Dynamic, playerLayer());
-	settings.mUserData = userData(Kind::Player, playerid);
-	settings.mRestitution = 1.0f;
-	settings.mAllowedDOFs = JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY | JPH::EAllowedDOFs::TranslationZ;
-	settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-	settings.mMassPropertiesOverride.mMass = PlayerMass;
-	settings.mGravityFactor = 0.0f;
-	settings.mLinearDamping = 0.0f;
-	settings.mAllowSleeping = false;
-	JPH::BodyID id = addBody(settings, world, interior, JPH::EActivation::Activate);
-	s.playerBodies[playerid] = id;
+	RustBodyFields fields = bodyFields(Kind::Player, playerid, pedShape(), Motion::Dynamic, Layer::Player, position, NoTurn, world, interior);
+	fields.restitution = 1.0f;
+	fields.rotates = false;
+	fields.mass = PlayerMass;
+	fields.gravityScale = 0.0f;
+	fields.linearDamping = 0.0f;
+	fields.canSleep = false;
+	s.playerBodies[playerid] = a3d_rust_add_body(s.engine, &fields);
 	s.playerWorlds[playerid] = world;
 	s.playerInteriors[playerid] = interior;
 }
@@ -149,17 +76,16 @@ void updatePlayers(float elapsed) {
 	if (s.players == nullptr) {
 		return;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	for (IPlayer* player : s.players->entries()) {
 		int playerid = player->getID();
 		if (playerid >= int(s.playerBodies.size())) {
-			s.playerBodies.resize(playerid + 1);
+			s.playerBodies.resize(playerid + 1, NoBody);
 			s.playerWorlds.resize(playerid + 1, -1);
 			s.playerInteriors.resize(playerid + 1, -1);
 			s.playerSeen.resize(playerid + 1);
 			s.playerSeenAt.resize(playerid + 1, 0.0);
 		}
-		JPH::BodyID& id = s.playerBodies[playerid];
+		RustBody& id = s.playerBodies[playerid];
 		if (player->getState() != PlayerState_OnFoot) {
 			removePlayer(playerid);
 			continue;
@@ -167,105 +93,92 @@ void updatePlayers(float elapsed) {
 		Vector3 position = player->getPosition();
 		int world = player->getVirtualWorld();
 		int interior = int(player->getInterior());
-		if (!id.IsInvalid() && (s.playerWorlds[playerid] != world || s.playerInteriors[playerid] != interior)) {
+		if (id != NoBody && (s.playerWorlds[playerid] != world || s.playerInteriors[playerid] != interior)) {
 			removePlayer(playerid);
 		}
 		if (position != s.playerSeen[playerid]) {
 			s.playerSeen[playerid] = position;
 			s.playerSeenAt[playerid] = s.now;
 		}
-		if (id.IsInvalid()) {
+		if (id == NoBody) {
 			createPlayerBody(playerid, position, world, interior);
 			continue;
 		}
-		JPH::RVec3 target = carriedPosition(position, player->getVelocity(), s.now - s.playerSeenAt[playerid]);
-		JPH::RVec3 now = bodies.GetPosition(id);
-		if ((now - target).Length() > PlayerLag) {
-			bodies.SetPosition(id, target, JPH::EActivation::Activate);
-			bodies.SetLinearVelocity(id, JPH::Vec3::sZero());
+		Vector3 target = carriedPosition(position, player->getVelocity(), s.now - s.playerSeenAt[playerid]);
+		Vector3 now = bodyPosition(id);
+		if (glm::length(now - target) > PlayerLag) {
+			setBodyPosition(id, target, true);
+			setLinearVelocity(id, Vector3(0.0f));
 			continue;
 		}
-		JPH::Vec3 want = JPH::Vec3(target - now) / elapsed;
+		Vector3 want = (target - now) / elapsed;
 		float limit = glm::length(player->getVelocity()) * GameVelocity + PlayerCatchUp;
-		if (want.Length() > limit) {
-			want = want.Normalized() * limit;
+		if (glm::length(want) > limit) {
+			want = glm::normalize(want) * limit;
 		}
-		bodies.SetLinearVelocity(id, want);
+		setLinearVelocity(id, want);
 	}
 }
 
 void applyAccelerations() {
 	State& s = state();
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	for (int index : s.accelerated) {
 		const Body* body = findBody(index);
 		if (body != nullptr) {
-			bodies.AddForce(body->id, body->acceleration * body->mass);
+			Vector3 force = body->acceleration * body->mass;
+			a3d_rust_add_force(s.engine, body->id, glm::value_ptr(force));
 		}
 	}
 }
 
 void applyRollingFriction(float elapsed) {
 	State& s = state();
-	if (s.rolling.empty()) {
-		return;
-	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	for (int index : s.rolling) {
 		const Body* body = findBody(index);
-		if (body == nullptr || !bodies.IsActive(body->id)) {
+		if (body == nullptr || !a3d_rust_is_awake(s.engine, body->id)) {
 			continue;
 		}
-		const JPH::BodyID& id = body->id;
-		JPH::Vec3 linear;
-		JPH::Vec3 angular;
-		bodies.GetLinearAndAngularVelocity(id, linear, angular);
-		float flat = std::sqrt(linear.GetX() * linear.GetX() + linear.GetY() * linear.GetY());
+		Vector3 linear = linearVelocity(body->id);
+		float flat = std::sqrt(linear.x * linear.x + linear.y * linear.y);
 		if (flat <= 0.0f) {
 			continue;
 		}
 		float scale = std::max(flat - body->rollingFriction * elapsed, 0.0f) / flat;
-		linear.SetX(linear.GetX() * scale);
-		linear.SetY(linear.GetY() * scale);
-		bodies.SetLinearAndAngularVelocity(id, linear, angular * scale);
+		linear.x *= scale;
+		linear.y *= scale;
+		setVelocities(body->id, linear, angularVelocity(body->id) * scale);
 	}
 }
 
 void applyTravel(float elapsed) {
 	State& s = state();
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	for (int index : s.travelling) {
 		Body& body = s.bodies[index];
 		body.travelled = std::min(body.travelled + body.travelSpeed * elapsed, body.travelLength);
 		float part = body.travelled / body.travelLength;
-		JPH::RVec3 position = body.travelFrom + (body.travelTo - body.travelFrom) * part;
-		bodies.MoveKinematic(body.id, position, body.travelTurnFrom.SLERP(body.travelTurnTo, part).Normalized(), elapsed);
+		Vector3 position = body.travelFrom + (body.travelTo - body.travelFrom) * part;
+		moveKinematic(body.id, position, glm::normalize(glm::slerp(body.travelTurnFrom, body.travelTurnTo, part)));
 	}
 }
 
 void settleTravel(Body& body) {
-	JPH::BodyInterface& bodies = state().system->GetBodyInterface();
-	bodies.SetLinearAndAngularVelocity(body.id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+	setVelocities(body.id, Vector3(0.0f), Vector3(0.0f));
 	if (body.kind == Kind::Static) {
-		bodies.SetMotionType(body.id, JPH::EMotionType::Static, JPH::EActivation::DontActivate);
+		a3d_rust_set_body_motion(state().engine, body.id, uint8_t(Motion::Static));
 	}
 }
 
 void finishTravel() {
 	State& s = state();
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	for (auto at = s.travelling.begin(); at != s.travelling.end();) {
 		Body& body = s.bodies[*at];
 		if (body.travelled < body.travelLength) {
 			++at;
 			continue;
 		}
-		bodies.SetPositionAndRotation(body.id, body.travelTo, body.travelTurnTo, JPH::EActivation::DontActivate);
+		setBodyPose(body.id, body.travelTo, body.travelTurnTo, false);
 		settleTravel(body);
-		{
-			std::lock_guard<std::mutex> guard(s.eventLock);
-			s.arrivals.push_back({ *at, body.id });
-		}
+		s.arrivals.push_back({ *at, body.id });
 		at = s.travelling.erase(at);
 	}
 }
@@ -276,14 +189,10 @@ void dispatchEvents() {
 	std::vector<Stop> stops;
 	std::vector<Stop> arrivals;
 	std::vector<Crossing> crossings;
-	{
-		std::lock_guard<std::mutex> guard(s.eventLock);
-		collisions.swap(s.collisions);
-		stops.swap(s.stops);
-		arrivals.swap(s.arrivals);
-		crossings.swap(s.crossings);
-	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	collisions.swap(s.collisions);
+	stops.swap(s.stops);
+	arrivals.swap(s.arrivals);
+	crossings.swap(s.crossings);
 	for (const Crossing& crossing : crossings) {
 		Body* zone = findBody(crossing.zone);
 		Body* body = findBody(crossing.phys);
@@ -307,7 +216,7 @@ void dispatchEvents() {
 	}
 	for (const Stop& stop : stops) {
 		Body* body = findBody(stop.phys);
-		if (body == nullptr || body->id != stop.id || bodies.IsActive(body->id)) {
+		if (body == nullptr || body->id != stop.id || a3d_rust_is_awake(s.engine, body->id)) {
 			continue;
 		}
 		syncRest(*body);
@@ -315,11 +224,8 @@ void dispatchEvents() {
 		if (script == nullptr) {
 			continue;
 		}
-		JPH::RVec3 position = bodies.GetPosition(body->id);
-		float x = float(position.GetX());
-		float y = float(position.GetY());
-		float z = float(position.GetZ());
-		callPublic(*script, "A3D_OnStopped", { cell(stop.phys), amx_ftoc(x), amx_ftoc(y), amx_ftoc(z) });
+		Vector3 position = bodyPosition(body->id);
+		callPublic(*script, "A3D_OnStopped", { cell(stop.phys), amx_ftoc(position.x), amx_ftoc(position.y), amx_ftoc(position.z) });
 	}
 	for (const Collision& collision : collisions) {
 		Body* body = findBody(collision.phys);
@@ -340,18 +246,33 @@ void dispatchEvents() {
 
 }
 
-JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since) {
-	float lead = float(std::min(std::max(since, 0.0), SyncLead));
-	Vector3 ahead = position + velocity * (GameVelocity * lead);
-	return JPH::RVec3(ahead.x, ahead.y, ahead.z);
+RustBodyFields bodyFields(Kind kind, int index, RustShape shape, Motion motion, Layer layer, Vector3 position, const glm::quat& rotation, int world, int interior) {
+	RustBodyFields fields{};
+	std::array<float, 4> turn = quaternionOf(rotation);
+	fields.tag = tagOf(kind, index, CollideAll, world, interior);
+	fields.motion = uint8_t(motion);
+	fields.layer = uint8_t(layer);
+	std::copy(glm::value_ptr(position), glm::value_ptr(position) + 3, fields.position);
+	std::copy(turn.begin(), turn.end(), fields.rotation);
+	fields.shape = shape;
+	fields.friction = DefaultFriction;
+	fields.linearDamping = DefaultDamping;
+	fields.angularDamping = DefaultDamping;
+	fields.gravityScale = 1.0f;
+	fields.canSleep = true;
+	fields.rotates = true;
+	return fields;
 }
 
-JPH::ShapeRefC pedShape() {
+Vector3 carriedPosition(Vector3 position, Vector3 velocity, double since) {
+	float lead = float(std::min(std::max(since, 0.0), SyncLead));
+	return position + velocity * (GameVelocity * lead);
+}
+
+RustShape pedShape() {
 	State& s = state();
-	if (s.playerShape == nullptr) {
-		JPH::Ref<JPH::Shape> capsule = new JPH::CapsuleShape(PlayerHalfHeight, PlayerRadius, surfaceMaterial(SurfacePed));
-		JPH::RotatedTranslatedShapeSettings upright(JPH::Vec3::sZero(), JPH::Quat::sRotation(JPH::Vec3::sAxisX(), 0.5f * JPH::JPH_PI), capsule);
-		s.playerShape = upright.Create().Get();
+	if (s.playerShape == NoShape) {
+		s.playerShape = a3d_rust_capsule_shape(s.engine, PlayerHalfHeight, PlayerRadius, SurfacePed);
 	}
 	return s.playerShape;
 }
@@ -375,12 +296,6 @@ Script* ownerOf(const Body& body) {
 	return found == s.scripts.end() ? nullptr : &found->second;
 }
 
-void listen() {
-	State& s = state();
-	s.system->SetContactListener(&contacts);
-	s.system->SetBodyActivationListener(&activation);
-}
-
 Body* findBody(int index) {
 	State& s = state();
 	if (index < 0 || index >= int(s.bodies.size()) || !s.bodies[index].used) {
@@ -389,9 +304,9 @@ Body* findBody(int index) {
 	return &s.bodies[index];
 }
 
-int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 position, JPH::QuatArg rotation, float mass, int world, int interior, Kind kind, const ModelSettings* model) {
+int createBody(AMX* owner, RustShape shape, int modelid, Vector3 position, const glm::quat& rotation, float mass, int world, int interior, Kind kind, const ModelSettings* model) {
 	State& s = state();
-	if (!finite(position) || rotation.IsNaN() || !finite(mass)) {
+	if (shape == NoShape || !finite(position) || !finite(rotation) || !finite(mass)) {
 		return InvalidPhys;
 	}
 	int index;
@@ -407,22 +322,20 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	if (!dynamic) {
 		model = nullptr;
 	}
-	JPH::EMotionType motion = dynamic ? JPH::EMotionType::Dynamic : zone ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static;
-	JPH::BodyCreationSettings settings(shape, JPH::RVec3(position.x, position.y, position.z), rotation, motion, dynamic ? movingLayer() : staticLayer());
-	settings.mUserData = userData(kind, index);
-	settings.mFriction = model != nullptr ? model->friction.value_or(0.5f) : 0.5f;
-	settings.mRestitution = !dynamic ? 1.0f : model != nullptr ? model->bounce.value_or(0.3f) : 0.3f;
-	settings.mIsSensor = zone;
-	settings.mAllowDynamicOrKinematic = kind == Kind::Static;
+	Motion motion = dynamic ? Motion::Dynamic : zone ? Motion::Kinematic : Motion::Static;
+	RustBodyFields fields = bodyFields(kind, index, shape, motion, dynamic ? Layer::Moving : Layer::Static, position, rotation, world, interior);
+	fields.friction = model != nullptr ? model->friction.value_or(0.5f) : 0.5f;
+	fields.restitution = !dynamic ? 1.0f : model != nullptr ? model->bounce.value_or(0.3f) : 0.3f;
+	fields.sensor = zone;
+	fields.canSleep = !zone;
 	if (dynamic) {
-		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-		settings.mMassPropertiesOverride.mMass = mass > 0.0f ? mass : 1.0f;
-		settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
-		settings.mLinearDamping = model != nullptr ? model->linearDamping.value_or(0.1f) : 0.1f;
-		settings.mAngularDamping = model != nullptr ? model->angularDamping.value_or(0.3f) : 0.3f;
+		fields.mass = mass > 0.0f ? mass : 1.0f;
+		fields.ccd = true;
+		fields.linearDamping = model != nullptr ? model->linearDamping.value_or(0.1f) : 0.1f;
+		fields.angularDamping = model != nullptr ? model->angularDamping.value_or(0.3f) : 0.3f;
 	}
-	JPH::BodyID id = addBody(settings, world, interior, dynamic || zone ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
-	if (id.IsInvalid()) {
+	RustBody id = a3d_rust_add_body(s.engine, &fields);
+	if (id == NoBody) {
 		s.freeBodies.push_back(index);
 		return InvalidPhys;
 	}
@@ -435,14 +348,14 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	body.world = world;
 	body.interior = interior;
 	body.owner = owner;
-	body.mass = dynamic ? settings.mMassPropertiesOverride.mMass : 0.0f;
+	body.mass = dynamic ? fields.mass : 0.0f;
 	body.collisionSpeed = s.settings.collisionSpeed;
 	body.from = position;
 	body.to = position;
 	body.rotation = toEuler(rotation);
 	body.turnedFrom = body.rotation;
 	body.heading = rotation;
-	body.reach = std::max(shape->GetLocalBounds().GetExtent().Length(), MinimumReach);
+	body.reach = std::max(a3d_rust_measure_shape(s.engine, shape).reach, MinimumReach);
 	body.syncError = s.settings.syncError;
 	if (model != nullptr) {
 		body.rollingFriction = model->rollingFriction.value_or(0.0f);
@@ -464,13 +377,10 @@ bool destroyBody(int index) {
 	if (body == nullptr) {
 		return false;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	if (body->kind != Kind::Zone) {
 		wakeAround(body->id);
 	}
-	bodies.RemoveBody(body->id);
-	bodies.DestroyBody(body->id);
-	rememberBody(body->id, 0);
+	a3d_rust_remove_body(s.engine, body->id);
 	hideBody(*body);
 	*body = Body();
 	s.accelerated.erase(std::remove(s.accelerated.begin(), s.accelerated.end(), index), s.accelerated.end());
@@ -483,18 +393,12 @@ bool destroyBody(int index) {
 
 void regroupBody(Body& body) {
 	State& s = state();
-	{
-		JPH::BodyLockWrite lock(s.system->GetBodyLockInterface(), body.id);
-		if (lock.Succeeded()) {
-			s.bodyContexts[body.id.GetIndex()] = { body.world, body.interior };
-			lock.GetBody().SetCollisionGroup(bodyGroup(body.id, body.kind, body.collisions));
-		}
-	}
-	s.system->GetBodyInterface().InvalidateContactCache(body.id);
+	RustTagFields tag = tagOf(body.kind, int(&body - s.bodies.data()), body.collisions, body.world, body.interior);
+	a3d_rust_set_body_tag(s.engine, body.id, &tag);
 	wakeAround(body.id);
 }
 
-void setAcceleration(int index, JPH::Vec3Arg acceleration) {
+void setAcceleration(int index, Vector3 acceleration) {
 	State& s = state();
 	Body* body = findBody(index);
 	if (body == nullptr) {
@@ -502,40 +406,38 @@ void setAcceleration(int index, JPH::Vec3Arg acceleration) {
 	}
 	body->acceleration = acceleration;
 	s.accelerated.erase(std::remove(s.accelerated.begin(), s.accelerated.end(), index), s.accelerated.end());
-	if (!acceleration.IsNearZero()) {
+	if (glm::dot(acceleration, acceleration) > 1.0e-12f) {
 		s.accelerated.push_back(index);
 	}
 }
 
-cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation) {
+cell travel(int index, Vector3 target, float speed, const glm::quat& rotation) {
 	State& s = state();
 	stopTravel(index);
 	Body& body = s.bodies[index];
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	JPH::RVec3 position = bodies.GetPosition(body.id);
-	float length = float((target - position).Length());
+	Vector3 position = bodyPosition(body.id);
+	float length = glm::length(target - position);
 	bool pushes = body.kind != Kind::Zone;
 	if (pushes) {
 		wakeAround(body.id);
 	}
 	if (length < MinimumTravel) {
-		bodies.SetPositionAndRotation(body.id, target, rotation, JPH::EActivation::DontActivate);
+		setBodyPose(body.id, target, rotation, false);
 		if (pushes) {
 			wakeAround(body.id);
 		}
-		std::lock_guard<std::mutex> guard(s.eventLock);
 		s.arrivals.push_back({ index, body.id });
 		return 0;
 	}
 	body.travelFrom = position;
 	body.travelTo = target;
-	body.travelTurnFrom = bodies.GetRotation(body.id);
+	body.travelTurnFrom = bodyRotation(body.id);
 	body.travelTurnTo = rotation;
 	body.travelLength = length;
 	body.travelled = 0.0f;
 	body.travelSpeed = speed;
 	if (body.kind == Kind::Static) {
-		bodies.SetMotionType(body.id, JPH::EMotionType::Kinematic, JPH::EActivation::Activate);
+		a3d_rust_set_body_motion(s.engine, body.id, uint8_t(Motion::Kinematic));
 	}
 	s.travelling.push_back(index);
 	return cell(std::lround(length / speed * 1000.0f));
@@ -563,14 +465,11 @@ void forgetScript(AMX* amx) {
 
 void removePlayer(int playerid) {
 	State& s = state();
-	if (playerid < 0 || playerid >= int(s.playerBodies.size()) || s.playerBodies[playerid].IsInvalid()) {
+	if (playerid < 0 || playerid >= int(s.playerBodies.size()) || s.playerBodies[playerid] == NoBody) {
 		return;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	bodies.RemoveBody(s.playerBodies[playerid]);
-	bodies.DestroyBody(s.playerBodies[playerid]);
-	rememberBody(s.playerBodies[playerid], 0);
-	s.playerBodies[playerid] = JPH::BodyID();
+	a3d_rust_remove_body(s.engine, s.playerBodies[playerid]);
+	s.playerBodies[playerid] = NoBody;
 	s.playerWorlds[playerid] = -1;
 	s.playerInteriors[playerid] = -1;
 }
@@ -594,12 +493,14 @@ void step(double elapsed) {
 	auto start = std::chrono::steady_clock::now();
 	float delta = float(steps * interval);
 	updatePlayers(delta);
-	updateVehicles(delta);
-	updateActors(delta);
+	updateVehicles();
+	updateActors();
 	applyAccelerations();
 	applyBuoyancy(delta);
 	applyTravel(delta);
-	s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
+	RustEvents events{};
+	a3d_rust_step(s.engine, delta, &events);
+	queueEvents(events);
 	finishTravel();
 	applyRollingFriction(delta);
 	syncBodies();

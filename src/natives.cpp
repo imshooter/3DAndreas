@@ -1,10 +1,6 @@
 #include "physics.hpp"
 
-#include <Jolt/Physics/Body/BodyLock.h>
-#include <Jolt/Physics/Collision/Shape/BoxShape.h>
-#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
-#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
-#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +17,10 @@ bool finite(float value) {
 
 bool finite(Vector3 value) {
 	return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+
+bool finite(const glm::quat& value) {
+	return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) && std::isfinite(value.w);
 }
 
 cell optional(const cell* params, int index, cell fallback) {
@@ -71,13 +71,13 @@ Body* movingBody(const cell* params) {
 	return body != nullptr && body->kind == Kind::Object ? body : nullptr;
 }
 
-JPH::BodyInterface& bodies() {
-	return state().system->GetBodyInterface();
-}
-
-JPH::Ref<JPH::Shape> boxOf(Vector3 size) {
-	JPH::Vec3 half(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
-	return new JPH::BoxShape(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()));
+/**
+ * @brief      Create a body of a shape made for it alone; the body keeps the shape.
+ */
+cell createOwnShape(AMX* amx, RustShape shape, int modelid, Vector3 position, const glm::quat& rotation, float mass, int world, int interior, Kind kind) {
+	int phys = createBody(amx, shape, modelid, position, rotation, mass, world, interior, kind);
+	a3d_rust_forget_shape(state().engine, shape);
+	return phys;
 }
 
 bool positive(float value) {
@@ -89,16 +89,16 @@ bool positive(Vector3 size) {
 }
 
 cell AMX_NATIVE_CALL A3D_CreateObject(AMX* amx, const cell* params) {
-	JPH::ShapeRefC shape = dynamicShape(params[1]);
-	if (shape == nullptr) {
+	RustShape shape = dynamicShape(params[1]);
+	if (shape == NoShape) {
 		return InvalidPhys;
 	}
-	const ModelSettings& model = modelValues(params[1], *shape);
+	const ModelSettings& model = modelValues(params[1], shape);
 	float mass = readFloat(params, 8);
 	if (mass <= 0.0f) {
 		mass = model.mass.value_or(0.0f);
 	}
-	return createBody(amx, shape, params[1], readVector(params, 2), toJolt(readVector(params, 5)), mass, params[9], optional(params, 10, -1), Kind::Object, &model);
+	return createBody(amx, shape, params[1], readVector(params, 2), toQuat(readVector(params, 5)), mass, params[9], optional(params, 10, -1), Kind::Object, &model);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateSphere(AMX* amx, const cell* params) {
@@ -106,7 +106,7 @@ cell AMX_NATIVE_CALL A3D_CreateSphere(AMX* amx, const cell* params) {
 	if (!positive(radius)) {
 		return InvalidPhys;
 	}
-	return createBody(amx, new JPH::SphereShape(radius), params[1], readVector(params, 3), JPH::Quat::sIdentity(), readFloat(params, 6), params[7], optional(params, 8, -1), Kind::Object);
+	return createOwnShape(amx, sphereOf(radius), params[1], readVector(params, 3), NoTurn, readFloat(params, 6), params[7], optional(params, 8, -1), Kind::Object);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateBox(AMX* amx, const cell* params) {
@@ -114,15 +114,15 @@ cell AMX_NATIVE_CALL A3D_CreateBox(AMX* amx, const cell* params) {
 	if (!positive(size)) {
 		return InvalidPhys;
 	}
-	return createBody(amx, boxOf(size), params[1], readVector(params, 5), toJolt(readVector(params, 8)), readFloat(params, 11), params[12], optional(params, 13, -1), Kind::Object);
+	return createOwnShape(amx, boxOf(size), params[1], readVector(params, 5), toQuat(readVector(params, 8)), readFloat(params, 11), params[12], optional(params, 13, -1), Kind::Object);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateStaticObject(AMX* amx, const cell* params) {
-	JPH::ShapeRefC shape = staticShape(params[1]);
-	if (shape == nullptr) {
+	RustShape shape = staticShape(params[1]);
+	if (shape == NoShape) {
 		return InvalidPhys;
 	}
-	return createBody(amx, shape, params[1], readVector(params, 2), toJolt(readVector(params, 5)), 0.0f, params[8], optional(params, 9, -1), Kind::Static);
+	return createBody(amx, shape, params[1], readVector(params, 2), toQuat(readVector(params, 5)), 0.0f, params[8], optional(params, 9, -1), Kind::Static);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateStaticBox(AMX* amx, const cell* params) {
@@ -130,7 +130,7 @@ cell AMX_NATIVE_CALL A3D_CreateStaticBox(AMX* amx, const cell* params) {
 	if (!positive(size)) {
 		return InvalidPhys;
 	}
-	return createBody(amx, boxOf(size), -1, readVector(params, 4), toJolt(readVector(params, 7)), 0.0f, params[10], optional(params, 11, -1), Kind::Static);
+	return createOwnShape(amx, boxOf(size), -1, readVector(params, 4), toQuat(readVector(params, 7)), 0.0f, params[10], optional(params, 11, -1), Kind::Static);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateStaticCylinder(AMX* amx, const cell* params) {
@@ -139,13 +139,9 @@ cell AMX_NATIVE_CALL A3D_CreateStaticCylinder(AMX* amx, const cell* params) {
 	if (!positive(radius) || !positive(height)) {
 		return InvalidPhys;
 	}
-	JPH::Ref<JPH::Shape> cylinder = new JPH::CylinderShape(height * 0.5f, radius, std::min(JPH::cDefaultConvexRadius, std::min(radius, height * 0.5f)));
-	JPH::RotatedTranslatedShapeSettings upright(JPH::Vec3::sZero(), JPH::Quat::sRotation(JPH::Vec3::sAxisX(), 0.5f * JPH::JPH_PI), cylinder);
-	JPH::ShapeSettings::ShapeResult result = upright.Create();
-	if (!result.IsValid()) {
-		return InvalidPhys;
-	}
-	return createBody(amx, result.Get(), -1, readVector(params, 3), toJolt(readVector(params, 6)), 0.0f, params[9], optional(params, 10, -1), Kind::Static);
+	float centre[3]{ 0.0f, 0.0f, 0.0f };
+	RustShape cylinder = a3d_rust_cylinder_shape(state().engine, height * 0.5f, radius, 2, centre, 0);
+	return createOwnShape(amx, cylinder, -1, readVector(params, 3), toQuat(readVector(params, 6)), 0.0f, params[9], optional(params, 10, -1), Kind::Static);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateZone(AMX* amx, const cell* params) {
@@ -153,7 +149,7 @@ cell AMX_NATIVE_CALL A3D_CreateZone(AMX* amx, const cell* params) {
 	if (!positive(size)) {
 		return InvalidPhys;
 	}
-	return createBody(amx, boxOf(size), -1, readVector(params, 4), toJolt(readVector(params, 7)), 0.0f, params[10], optional(params, 11, -1), Kind::Zone);
+	return createOwnShape(amx, boxOf(size), -1, readVector(params, 4), toQuat(readVector(params, 7)), 0.0f, params[10], optional(params, 11, -1), Kind::Zone);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateZoneSphere(AMX* amx, const cell* params) {
@@ -161,7 +157,7 @@ cell AMX_NATIVE_CALL A3D_CreateZoneSphere(AMX* amx, const cell* params) {
 	if (!positive(radius)) {
 		return InvalidPhys;
 	}
-	return createBody(amx, new JPH::SphereShape(radius), -1, readVector(params, 2), JPH::Quat::sIdentity(), 0.0f, params[5], optional(params, 6, -1), Kind::Zone);
+	return createOwnShape(amx, sphereOf(radius), -1, readVector(params, 2), NoTurn, 0.0f, params[5], optional(params, 6, -1), Kind::Zone);
 }
 
 cell AMX_NATIVE_CALL A3D_DestroyObject(AMX* amx, const cell* params) {
@@ -178,8 +174,7 @@ cell AMX_NATIVE_CALL A3D_SetVelocity(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(velocity)) {
 		return false;
 	}
-	bodies().SetLinearVelocity(body->id, JPH::Vec3(velocity.x, velocity.y, velocity.z));
-	bodies().ActivateBody(body->id);
+	setLinearVelocity(body->id, velocity);
 	return true;
 }
 
@@ -188,13 +183,12 @@ cell AMX_NATIVE_CALL A3D_GetVelocity(AMX* amx, const cell* params) {
 	if (body == nullptr) {
 		return false;
 	}
-	JPH::Vec3 velocity = bodies().GetLinearVelocity(body->id);
-	return writeVector(amx, params, 2, Vector3(velocity.GetX(), velocity.GetY(), velocity.GetZ()));
+	return writeVector(amx, params, 2, linearVelocity(body->id));
 }
 
 cell AMX_NATIVE_CALL A3D_GetSpeed(AMX* amx, const cell* params) {
 	Body* body = movingBody(params);
-	float speed = body == nullptr ? 0.0f : bodies().GetLinearVelocity(body->id).Length();
+	float speed = body == nullptr ? 0.0f : glm::length(linearVelocity(body->id));
 	return amx_ftoc(speed);
 }
 
@@ -204,8 +198,8 @@ cell AMX_NATIVE_CALL A3D_GetMoveAngle(AMX* amx, const cell* params) {
 		float none = 0.0f;
 		return amx_ftoc(none);
 	}
-	JPH::Vec3 velocity = bodies().GetLinearVelocity(body->id);
-	float angle = std::atan2(-velocity.GetX(), velocity.GetY()) * 180.0f / JPH::JPH_PI;
+	Vector3 velocity = linearVelocity(body->id);
+	float angle = glm::degrees(std::atan2(-velocity.x, velocity.y));
 	if (angle < 0.0f) {
 		angle += 360.0f;
 	}
@@ -218,7 +212,7 @@ cell AMX_NATIVE_CALL A3D_ApplyImpulse(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(impulse)) {
 		return false;
 	}
-	bodies().AddImpulse(body->id, JPH::Vec3(impulse.x, impulse.y, impulse.z));
+	a3d_rust_apply_impulse(state().engine, body->id, glm::value_ptr(impulse));
 	return true;
 }
 
@@ -228,8 +222,8 @@ cell AMX_NATIVE_CALL A3D_SetAcceleration(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(acceleration)) {
 		return false;
 	}
-	setAcceleration(params[1], JPH::Vec3(acceleration.x, acceleration.y, acceleration.z));
-	bodies().ActivateBody(body->id);
+	setAcceleration(params[1], acceleration);
+	a3d_rust_wake_body(state().engine, body->id);
 	return true;
 }
 
@@ -239,11 +233,7 @@ cell AMX_NATIVE_CALL A3D_SetGravity(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(gravity)) {
 		return false;
 	}
-	JPH::BodyLockWrite lock(state().system->GetBodyLockInterface(), body->id);
-	if (!lock.Succeeded()) {
-		return false;
-	}
-	lock.GetBody().GetMotionProperties()->SetGravityFactor(gravity / StandardGravity);
+	a3d_rust_set_gravity_scale(state().engine, body->id, gravity / StandardGravity);
 	return true;
 }
 
@@ -267,15 +257,7 @@ cell AMX_NATIVE_CALL A3D_SetPlanar(AMX* amx, const cell* params) {
 	if (body == nullptr) {
 		return false;
 	}
-	JPH::BodyLockWrite lock(state().system->GetBodyLockInterface(), body->id);
-	if (!lock.Succeeded()) {
-		return false;
-	}
-	JPH::Body& locked = lock.GetBody();
-	JPH::EAllowedDOFs freedom = params[2] ? JPH::EAllowedDOFs(uint8_t(JPH::EAllowedDOFs::All) & ~uint8_t(JPH::EAllowedDOFs::TranslationZ)) : JPH::EAllowedDOFs::All;
-	JPH::MassProperties mass = locked.GetShape()->GetMassProperties();
-	mass.ScaleToMass(body->mass);
-	locked.GetMotionProperties()->SetMassProperties(freedom, mass);
+	a3d_rust_set_planar(state().engine, body->id, params[2] != 0);
 	return true;
 }
 
@@ -286,7 +268,7 @@ cell AMX_NATIVE_CALL A3D_SetCollisions(AMX* amx, const cell* params) {
 	}
 	body->collisions = uint32_t(params[2]) & CollideAll;
 	regroupBody(*body);
-	bodies().ActivateBody(body->id);
+	a3d_rust_wake_body(state().engine, body->id);
 	return true;
 }
 
@@ -313,7 +295,7 @@ cell AMX_NATIVE_CALL A3D_SetWorld(AMX* amx, const cell* params) {
 	body->world = params[2];
 	regroupBody(*body);
 	if (body->kind == Kind::Object) {
-		bodies().ActivateBody(body->id);
+		a3d_rust_wake_body(state().engine, body->id);
 	}
 	return true;
 }
@@ -331,7 +313,7 @@ cell AMX_NATIVE_CALL A3D_SetInterior(AMX* amx, const cell* params) {
 	body->interior = params[2];
 	regroupBody(*body);
 	if (body->kind == Kind::Object) {
-		bodies().ActivateBody(body->id);
+		a3d_rust_wake_body(state().engine, body->id);
 	}
 	return true;
 }
@@ -346,8 +328,7 @@ cell AMX_NATIVE_CALL A3D_GetPosition(AMX* amx, const cell* params) {
 	if (body == nullptr) {
 		return false;
 	}
-	JPH::RVec3 position = bodies().GetPosition(body->id);
-	return writeVector(amx, params, 2, Vector3(float(position.GetX()), float(position.GetY()), float(position.GetZ())));
+	return writeVector(amx, params, 2, bodyPosition(body->id));
 }
 
 cell AMX_NATIVE_CALL A3D_SetPosition(AMX* amx, const cell* params) {
@@ -360,7 +341,7 @@ cell AMX_NATIVE_CALL A3D_SetPosition(AMX* amx, const cell* params) {
 	if (body->kind != Kind::Zone) {
 		wakeAround(body->id);
 	}
-	bodies().SetPosition(body->id, JPH::RVec3(position.x, position.y, position.z), body->kind == Kind::Object ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+	setBodyPosition(body->id, position, body->kind == Kind::Object);
 	if (body->kind == Kind::Static) {
 		wakeAround(body->id);
 	}
@@ -373,7 +354,7 @@ cell AMX_NATIVE_CALL A3D_GetRotation(AMX* amx, const cell* params) {
 	if (body == nullptr) {
 		return false;
 	}
-	return writeVector(amx, params, 2, toEuler(bodies().GetRotation(body->id)));
+	return writeVector(amx, params, 2, toEuler(bodyRotation(body->id)));
 }
 
 cell AMX_NATIVE_CALL A3D_SetRotation(AMX* amx, const cell* params) {
@@ -386,7 +367,7 @@ cell AMX_NATIVE_CALL A3D_SetRotation(AMX* amx, const cell* params) {
 	if (body->kind != Kind::Zone) {
 		wakeAround(body->id);
 	}
-	bodies().SetRotation(body->id, toJolt(rotation), body->kind == Kind::Object ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+	setBodyRotation(body->id, toQuat(rotation), body->kind == Kind::Object);
 	if (body->kind == Kind::Static) {
 		wakeAround(body->id);
 	}
@@ -400,7 +381,7 @@ cell AMX_NATIVE_CALL A3D_SetFriction(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(friction)) {
 		return false;
 	}
-	bodies().SetFriction(body->id, friction);
+	a3d_rust_set_friction(state().engine, body->id, friction);
 	return true;
 }
 
@@ -410,7 +391,7 @@ cell AMX_NATIVE_CALL A3D_SetBounce(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(bounce)) {
 		return false;
 	}
-	bodies().SetRestitution(body->id, bounce);
+	a3d_rust_set_restitution(state().engine, body->id, bounce);
 	return true;
 }
 
@@ -421,13 +402,7 @@ cell AMX_NATIVE_CALL A3D_SetDamping(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(linear) || !finite(angular)) {
 		return false;
 	}
-	JPH::BodyLockWrite lock(state().system->GetBodyLockInterface(), body->id);
-	if (!lock.Succeeded()) {
-		return false;
-	}
-	JPH::MotionProperties* motion = lock.GetBody().GetMotionProperties();
-	motion->SetLinearDamping(linear);
-	motion->SetAngularDamping(angular);
+	a3d_rust_set_damping(state().engine, body->id, linear, angular);
 	return true;
 }
 
@@ -439,7 +414,7 @@ cell AMX_NATIVE_CALL A3D_SetBuoyancy(AMX* amx, const cell* params) {
 		return false;
 	}
 	setBuoyancy(params[1], buoyancy, drag);
-	bodies().ActivateBody(body->id);
+	a3d_rust_wake_body(state().engine, body->id);
 	return true;
 }
 
@@ -462,7 +437,7 @@ cell AMX_NATIVE_CALL A3D_IsMoving(AMX* amx, const cell* params) {
 	if (body->kind != Kind::Object) {
 		return std::find(s.travelling.begin(), s.travelling.end(), params[1]) != s.travelling.end();
 	}
-	return bodies().IsActive(body->id);
+	return a3d_rust_is_awake(s.engine, body->id);
 }
 
 cell AMX_NATIVE_CALL A3D_MoveObject(AMX* amx, const cell* params) {
@@ -473,13 +448,13 @@ cell AMX_NATIVE_CALL A3D_MoveObject(AMX* amx, const cell* params) {
 	if (body == nullptr || body->kind == Kind::Object || !finite(target) || !finite(speed) || speed <= 0.0f || !finite(rotation)) {
 		return 0;
 	}
-	Vector3 current = toEuler(bodies().GetRotation(body->id));
+	Vector3 current = toEuler(bodyRotation(body->id));
 	for (int axis = 0; axis != 3; ++axis) {
 		if (rotation[axis] == KeepRotation) {
 			rotation[axis] = current[axis];
 		}
 	}
-	return travel(params[1], JPH::RVec3(target.x, target.y, target.z), speed, toJolt(rotation));
+	return travel(params[1], target, speed, toQuat(rotation));
 }
 
 cell AMX_NATIVE_CALL A3D_StopObject(AMX* amx, const cell* params) {
@@ -599,10 +574,12 @@ cell AMX_NATIVE_CALL A3D_GetStats(AMX* amx, const cell* params) {
 	if (script == nullptr || script->GetAddr(params[1], &active) != AMX_ERR_NONE || script->GetAddr(params[2], &updates) != AMX_ERR_NONE) {
 		return false;
 	}
-	int players = int(std::count_if(s.playerBodies.begin(), s.playerBodies.end(), [](const JPH::BodyID& id) {
-		return !id.IsInvalid();
+	int players = int(std::count_if(s.playerBodies.begin(), s.playerBodies.end(), [](RustBody id) {
+		return id != NoBody;
 	}));
-	*active = cell(s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody)) - players;
+	RustBodies awake{};
+	a3d_rust_awake_bodies(s.engine, &awake);
+	*active = cell(awake.count) - players;
 	*updates = cell(s.updates);
 	return writeFloat(amx, params[3], float(s.milliseconds));
 }

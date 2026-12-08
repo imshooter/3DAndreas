@@ -46,8 +46,7 @@ cat > "$run/config.json" <<EOF
     "pawn": { "legacy_plugins": [], "main_scripts": ["$name"], "side_scripts": [] },
     "rcon": { "enable": false, "password": "a3d-test-local-only" },
     "logging": { "use_prefix": false, "use_timestamp": false },
-    "artwork": { "enable": true, "models_path": "models", "port": $port, "web_server_bind": "127.0.0.1", "cdn": "" },
-    "3dandreas": { "threads": 2 }
+    "artwork": { "enable": true, "models_path": "models", "port": $port, "web_server_bind": "127.0.0.1", "cdn": "" }
 }
 EOF
 

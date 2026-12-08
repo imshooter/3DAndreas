@@ -1,0 +1,19 @@
+[package]
+name = "a3d_core"
+version = "0.9.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[features]
+timing = ["rapier3d/profiler"]
+
+[dependencies]
+rapier3d = "0.36.1"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+panic = "abort"

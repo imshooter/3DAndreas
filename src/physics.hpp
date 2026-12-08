@@ -1,16 +1,9 @@
 #pragma once
 
-#include <Jolt/Jolt.h>
-#include <Jolt/Core/JobSystemThreadPool.h>
-#include <Jolt/Core/TempAllocator.h>
-#include <Jolt/Physics/Collision/GroupFilter.h>
-#include <Jolt/Physics/PhysicsSystem.h>
-
 #include <array>
 #include <chrono>
 #include <cstdint>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <random>
 #include <string>
@@ -26,18 +19,19 @@
 #include <Server/Components/Pawn/pawn.hpp>
 #include <Server/Components/Vehicles/vehicles.hpp>
 
+#include <glm/gtc/quaternion.hpp>
+
 #include "database.hpp"
 #include "routeline.hpp"
 #include "routing.hpp"
+#include "rust.hpp"
 #include "walkmesh.hpp"
-
-namespace JPH {
-class BodyCreationSettings;
-}
 
 namespace physics {
 
 constexpr int InvalidPhys = -1;
+constexpr RustBody NoBody = 0;
+constexpr RustShape NoShape = 0;
 constexpr int InvalidObject = 0xFFFF;
 constexpr float StandardGravity = 9.81f;
 
@@ -63,7 +57,7 @@ constexpr uint8_t SurfacePed = 62;
 constexpr uint8_t SurfaceCar = 63;
 
 /**
- * @brief      What a Jolt body stands for, kept in the high half of its user data.
+ * @brief      What a body stands for, numbered as the core numbers it.
  */
 enum class Kind : uint32_t {
 	Map = 1,
@@ -111,12 +105,6 @@ constexpr uint32_t CollideWater = 32;
 constexpr float ChestHeight = 0.5f;
 
 /**
- * @brief      The collision group of a map object holds this bit and the index of its placement, so
- *             a removal in one virtual world can be told apart from the rest.
- */
-constexpr uint32_t MapGroup = 0x80000000u;
-
-/**
  * @brief      Numbers a script may keep on each physics object with `A3D_SetExtra`.
  */
 constexpr int ExtraSlots = 8;
@@ -137,25 +125,11 @@ enum class Sync {
 };
 
 /**
- * `bodyContexts` uses Jolt body slots, so world and interior values need no packing or lookup.
- * It is sized before simulation starts and only changed between physics steps.
- */
-struct Context {
-	int world = -1;
-	int interior = -1;
-
-	bool matches(const Context& other) const {
-		return (world < 0 || other.world < 0 || world == other.world)
-			&& (interior < 0 || other.interior < 0 || interior == other.interior);
-	}
-};
-
-/**
  * @brief      A body created by a script: a moving object, a static object or a zone.
  *
  * `from`, `to`, `speed`, `sentAt` and `duration` describe the last move sent, and `turnedFrom` and
  * `rotation` the rotation it turns through, so what the client shows can be worked out at any time.
- * `heading` is `rotation` as a Jolt quaternion. `lastVelocity` is the velocity the last sync saw, at
+ * `heading` is `rotation` as a quaternion. `lastVelocity` is the velocity the last sync saw, at
  * `velocityAt`, which gives the acceleration of the body, and `braking` its horizontal part averaged
  * over the last syncs, which tells where a sliding body stops. `offset` is how far the client was from
  * the body when the last move went out, which the move takes away as it runs.
@@ -164,7 +138,7 @@ struct Context {
  * from `travelTurnFrom` to `travelTurnTo`, `travelled` of `travelLength` metres at `travelSpeed`.
  */
 struct Body {
-	JPH::BodyID id;
+	RustBody id = NoBody;
 	bool used = false;
 	Kind kind = Kind::Object;
 	int modelid = -1;
@@ -173,7 +147,7 @@ struct Body {
 	uint32_t collisions = CollideAll;
 	AMX* owner = nullptr;
 	float mass = 0.0f;
-	JPH::Vec3 acceleration = JPH::Vec3::sZero();
+	Vector3 acceleration = Vector3(0.0f);
 	float rollingFriction = 0.0f;
 	float collisionSpeed = 1.0f;
 	Sync sync = Sync::None;
@@ -182,9 +156,9 @@ struct Body {
 	Vector3 to = Vector3(0.0f);
 	Vector3 turnedFrom = Vector3(0.0f);
 	Vector3 rotation = Vector3(0.0f);
-	JPH::Quat heading = JPH::Quat::sIdentity();
-	JPH::Vec3 lastVelocity = JPH::Vec3::sZero();
-	JPH::Vec3 braking = JPH::Vec3::sZero();
+	glm::quat heading = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+	Vector3 lastVelocity = Vector3(0.0f);
+	Vector3 braking = Vector3(0.0f);
 	double velocityAt = -1.0;
 	float offset = 0.0f;
 	float reach = 0.5f;
@@ -196,10 +170,10 @@ struct Body {
 	float drag = 1.0f;
 	std::array<cell, ExtraSlots> extra = {};
 	std::unique_ptr<std::vector<std::pair<cell, cell>>> keyed;
-	JPH::RVec3 travelFrom = JPH::RVec3::sZero();
-	JPH::RVec3 travelTo = JPH::RVec3::sZero();
-	JPH::Quat travelTurnFrom = JPH::Quat::sIdentity();
-	JPH::Quat travelTurnTo = JPH::Quat::sIdentity();
+	Vector3 travelFrom = Vector3(0.0f);
+	Vector3 travelTo = Vector3(0.0f);
+	glm::quat travelTurnFrom = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+	glm::quat travelTurnTo = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 	float travelLength = 0.0f;
 	float travelled = 0.0f;
 	float travelSpeed = 0.0f;
@@ -207,7 +181,7 @@ struct Body {
 
 struct Collision {
 	int phys;
-	JPH::BodyID id;
+	RustBody id;
 	Hit hit;
 	int hitid;
 	Vector3 point;
@@ -216,7 +190,7 @@ struct Collision {
 
 struct Stop {
 	int phys;
-	JPH::BodyID id;
+	RustBody id;
 };
 
 /**
@@ -224,9 +198,9 @@ struct Stop {
  */
 struct Crossing {
 	int zone;
-	JPH::BodyID zoneId;
+	RustBody zoneId;
 	int phys;
-	JPH::BodyID physId;
+	RustBody physId;
 	bool entered;
 };
 
@@ -330,14 +304,11 @@ struct Settings {
 	std::string database = "scriptfiles/3dandreas/world.db";
 	std::string models = "scriptfiles/3dandreas/models.json";
 	std::string navmesh = "scriptfiles/3dandreas/navmesh.db";
-	int threads = 2;
 	float rate = 60.0f;
 	float syncError = 0.1f;
 	float syncHorizon = 0.3f;
 	float collisionSpeed = 1.0f;
-	float bounceSpeed = 0.1f;
 	float contactDistance = 0.02f;
-	bool contactCache = false;
 	float drawDistance = 0.0f;
 	float floor = -100.0f;
 	float maxUpdates = 1000.0f;
@@ -359,9 +330,8 @@ struct State {
 	std::unordered_map<int, ModelSettings> modelSettings;
 	std::unordered_map<int, ModelSettings> modelValues;
 	std::vector<Placement> placements;
-	std::vector<JPH::BodyID> placementBodies;
+	std::vector<uint8_t> placementPlaced;
 	std::vector<uint8_t> placementRemoved;
-	std::vector<uint8_t> placementHidden;
 	std::unordered_map<uint32_t, std::vector<Removal>> removals;
 	std::vector<Water> waters;
 	std::vector<Surface> surfaces;
@@ -371,15 +341,10 @@ struct State {
 	float waterMinY = 0.0f;
 	int waterColumns = 0;
 	int waterRows = 0;
-	std::unordered_map<int, JPH::ShapeRefC> staticShapes;
-	std::unordered_map<int, JPH::ShapeRefC> dynamicShapes;
-	JPH::ShapeRefC playerShape;
-	std::unique_ptr<JPH::TempAllocatorImpl> temp;
-	std::unique_ptr<JPH::JobSystemThreadPool> jobs;
-	std::unique_ptr<JPH::PhysicsSystem> system;
-	JPH::Ref<JPH::GroupFilter> worlds;
-	std::vector<uint64_t> userDataById;
-	std::vector<Context> bodyContexts;
+	std::unordered_map<int, RustShape> staticShapes;
+	std::unordered_map<int, RustShape> dynamicShapes;
+	RustShape playerShape = NoShape;
+	RustEngine* engine = nullptr;
 	std::vector<Body> bodies;
 	std::vector<int> freeBodies;
 	std::vector<int> accelerated;
@@ -389,13 +354,13 @@ struct State {
 	std::vector<int> objectBodies;
 	std::vector<int> orphans;
 	bool restarted = false;
-	std::vector<JPH::BodyID> playerBodies;
+	std::vector<RustBody> playerBodies;
 	std::vector<int> playerWorlds;
 	std::vector<int> playerInteriors;
 	std::vector<Vector3> playerSeen;
 	std::vector<double> playerSeenAt;
-	std::unordered_map<int, JPH::ShapeRefC> vehicleShapes;
-	std::vector<JPH::BodyID> vehicleBodies;
+	std::unordered_map<int, RustShape> vehicleShapes;
+	std::vector<RustBody> vehicleBodies;
 	std::vector<int> vehicleModels;
 	std::vector<int> vehicleWorlds;
 	std::vector<int> vehicleInteriors;
@@ -403,7 +368,7 @@ struct State {
 	std::vector<glm::quat> vehicleRotations;
 	std::vector<double> vehicleSeenAt;
 	std::vector<uint8_t> vehicleMoving;
-	std::vector<JPH::BodyID> actorBodies;
+	std::vector<RustBody> actorBodies;
 	std::vector<int> actorWorlds;
 	std::vector<Vector3> actorPositions;
 	std::vector<uint8_t> actorMoving;
@@ -417,7 +382,6 @@ struct State {
 	std::chrono::steady_clock::time_point routesStarted;
 	double routesUpdatedAt = 0.0;
 	bool routesAnnounced = true;
-	std::mutex eventLock;
 	std::vector<Collision> collisions;
 	std::vector<Stop> stops;
 	std::vector<Stop> arrivals;
@@ -437,17 +401,10 @@ struct State {
 State& state();
 
 /**
- * @brief      Start Jolt and create the physics system.
- *
- * @param      maxBodies  Room for map bodies, script bodies and players together.
+ * @brief      Start the physics world of the core.
  */
-void startWorld(int maxBodies);
+void startWorld();
 void stopWorld();
-
-/**
- * @brief      Hand the contact and activation listeners to the physics system.
- */
-void listen();
 
 /**
  * @brief      Read the collision of every model, the map placements, the surfaces and the water from
@@ -485,17 +442,7 @@ const ModelSettings* findModelSettings(int modelid);
  *
  * @param      shape  The shape the model moves with, from `dynamicShape`.
  */
-const ModelSettings& modelValues(int modelid, const JPH::Shape& shape);
-
-/**
- * @brief      The surface of the game a part of a body is made of, `0` for the default surface.
- */
-uint8_t surfaceOf(const JPH::Body& body, const JPH::SubShapeID& part);
-
-/**
- * @brief      The Jolt material of a surface of the game.
- */
-const JPH::PhysicsMaterial* surfaceMaterial(uint8_t surface);
+const ModelSettings& modelValues(int modelid, RustShape shape);
 
 /**
  * @brief      Sort the water polygons into cells, for `waterLevel`.
@@ -551,15 +498,6 @@ void setBuoyancy(int index, float buoyancy, float drag);
 int buildMap();
 
 /**
- * @brief      Whether a map object was removed in a virtual world by `A3D_RemoveBuilding`. A body of
- *             every world, `-1`, only misses the map objects removed for every world, which leave
- *             the physics system.
- */
-bool mapHidden(uint32_t placement, int world);
-
-bool mapMatches(uint32_t placement, const Context& context);
-
-/**
  * @brief      Bring back the map objects no other script removed, when a script unloads.
  */
 void forgetRemovals(AMX* amx);
@@ -579,7 +517,7 @@ const Model* findModel(int modelid);
  * @return     - the shape
  *             - `nullptr` the model has no collision
  */
-JPH::ShapeRefC staticShape(int modelid);
+RustShape staticShape(int modelid);
 
 /**
  * @brief      The shape a model collides with when it moves: the sphere, box or cylinder
@@ -588,46 +526,101 @@ JPH::ShapeRefC staticShape(int modelid);
  * @return     - the shape
  *             - `nullptr` the model has no collision and no shape in `models.json`
  */
-JPH::ShapeRefC dynamicShape(int modelid);
+RustShape dynamicShape(int modelid);
 
 /**
- * @brief      The collision group of a body: its context slot, what it is, and what it collides with.
- *
- * @param      id          Body whose world and interior are stored in `bodyContexts`.
- * @param      kind        What the body stands for.
- * @param      collisions  What it collides with, from `CollideMap` to `CollidePlayers`.
+ * @brief      Turn the rotation of a SA-MP object into the quaternion of a body.
  */
-JPH::CollisionGroup bodyGroup(const JPH::BodyID& id, Kind kind, uint32_t collisions);
-
-JPH::BodyID addBody(const JPH::BodyCreationSettings& settings, int world, int interior, JPH::EActivation activation);
+glm::quat toQuat(Vector3 euler);
 
 /**
- * @brief      Turn the rotation of a SA-MP object into a Jolt quaternion.
+ * @brief      Turn the quaternion of a body into the rotation of a SA-MP object.
  */
-JPH::Quat toJolt(Vector3 euler);
+Vector3 toEuler(const glm::quat& rotation);
 
 /**
- * @brief      Turn a Jolt quaternion into the rotation of a SA-MP object.
+ * @brief      How a body moves and which bodies it meets, numbered as the core numbers them: static
+ *             shapes and players meet only moving bodies, and moving bodies meet everything.
  */
-Vector3 toEuler(JPH::QuatArg rotation);
+enum class Motion : uint8_t {
+	Static,
+	Kinematic,
+	Dynamic
+};
 
-uint64_t userData(Kind kind, int index);
-Kind kindOf(uint64_t data);
-int indexOf(uint64_t data);
+enum class Layer : uint8_t {
+	Static,
+	Moving,
+	Player
+};
 
 /**
- * @brief      Keep the user data of a body by its id, so listeners can read it after the body is gone.
+ * @brief      The friction and damping of a body given none of its own, kept from the Jolt versions.
  */
-void rememberBody(const JPH::BodyID& id, uint64_t data);
+constexpr float DefaultFriction = 0.2f;
+constexpr float DefaultDamping = 0.05f;
 
 /**
- * @brief      The user data of a body by its id, or `0` when the id is unknown.
+ * @brief      What a body stands for in the core: its kind, its number, what it collides with, and
+ *             its world and interior, negative for every one.
  */
-uint64_t recalledData(const JPH::BodyID& id);
+RustTagFields tagOf(Kind kind, int index, uint32_t collisions, int world, int interior);
 
-JPH::ObjectLayer staticLayer();
-JPH::ObjectLayer movingLayer();
-JPH::ObjectLayer playerLayer();
+/**
+ * @brief      The fields of a body for the core, colliding with everything, with the default friction
+ *             and damping, no bounce, full gravity, a mass its shape decides, free to sleep and turn.
+ */
+RustBodyFields bodyFields(Kind kind, int index, RustShape shape, Motion motion, Layer layer, Vector3 position, const glm::quat& rotation, int world, int interior);
+
+/**
+ * @brief      Where a body is, how it is turned and how fast it moves and turns, read from the core;
+ *             zero for a body the core does not hold.
+ */
+Vector3 bodyPosition(RustBody body);
+glm::quat bodyRotation(RustBody body);
+Vector3 linearVelocity(RustBody body);
+Vector3 angularVelocity(RustBody body);
+
+/**
+ * @brief      Put a body somewhere, turn it or both, waking it when `wake` is set.
+ */
+void setBodyPosition(RustBody body, Vector3 position, bool wake);
+void setBodyRotation(RustBody body, const glm::quat& rotation, bool wake);
+void setBodyPose(RustBody body, Vector3 position, const glm::quat& rotation, bool wake);
+/**
+ * @brief      Set how fast a body moves, waking it, or how fast it moves and turns, leaving it as
+ *             awake or asleep as it was, so what slows a body down lets it come to rest.
+ */
+void setLinearVelocity(RustBody body, Vector3 velocity);
+void setVelocities(RustBody body, Vector3 linear, Vector3 angular);
+
+/**
+ * @brief      Where a kinematic body is to be at the end of the next step.
+ */
+void moveKinematic(RustBody body, Vector3 position, const glm::quat& rotation);
+
+/**
+ * @brief      A quaternion as the core takes it, x, y, z and w.
+ */
+std::array<float, 4> quaternionOf(const glm::quat& rotation);
+
+inline const glm::quat NoTurn(1.0f, 0.0f, 0.0f, 0.0f);
+
+bool nearZero(Vector3 value);
+
+/**
+ * @brief      What a hit of a kind of body is for scripts, and the number scripts know the body by:
+ *             the model of a map piece, the index of anything else.
+ */
+Hit hitOf(Kind kind);
+int numberOf(const RustSide& side);
+
+/**
+ * @brief      A sphere or a box centred on its body, of the default surface, kept in the core until
+ *             `a3d_rust_forget_shape` lets it go.
+ */
+RustShape sphereOf(float radius);
+RustShape boxOf(Vector3 size);
 
 /**
  * @brief      Create a body and, for a moving body with a model, the object players see.
@@ -639,7 +632,7 @@ JPH::ObjectLayer playerLayer();
  * @return     - the index of the body
  *             - `InvalidPhys` the world is full
  */
-int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 position, JPH::QuatArg rotation, float mass, int world, int interior, Kind kind, const ModelSettings* model = nullptr);
+int createBody(AMX* owner, RustShape shape, int modelid, Vector3 position, const glm::quat& rotation, float mass, int world, int interior, Kind kind, const ModelSettings* model = nullptr);
 
 /**
  * @brief      Remove a body and the object it moves.
@@ -656,12 +649,12 @@ Body* findBody(int index);
  */
 void regroupBody(Body& body);
 
-void wakeAround(const JPH::BodyID& id);
+void wakeAround(RustBody body);
 
 /**
  * @brief      Push a body by a constant acceleration on every step, or stop pushing it.
  */
-void setAcceleration(int index, JPH::Vec3Arg acceleration);
+void setAcceleration(int index, Vector3 acceleration);
 
 /**
  * @brief      Move a static object or zone in a straight line at a speed, turning it on the way so it
@@ -669,7 +662,7 @@ void setAcceleration(int index, JPH::Vec3Arg acceleration);
  *
  * @return     the milliseconds the move takes, `0` when it takes none and the body is there already
  */
-cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation);
+cell travel(int index, Vector3 target, float speed, const glm::quat& rotation);
 
 /**
  * @brief      End the move of a body where it is, as a static object again.
@@ -688,28 +681,24 @@ void removePlayer(int playerid);
 
 /**
  * @brief      Give every vehicle a kinematic box the size of its model, and move the boxes with
- *             the vehicles, so physics objects and queries meet them.
- *
- * @param      elapsed  Seconds the next step lasts.
+ *             the vehicles over the next step, so physics objects and queries meet them.
  */
-void updateVehicles(float elapsed);
+void updateVehicles();
 
 void removeVehicle(int vehicleid);
 
 /**
  * @brief      Give every actor an upright capsule like the one of a player, and move the capsules with
- *             the actors, so physics objects and queries meet them.
- *
- * @param      elapsed  Seconds the next step lasts.
+ *             the actors over the next step, so physics objects and queries meet them.
  */
-void updateActors(float elapsed);
+void updateActors();
 
 void removeActor(int actorid);
 
 /**
  * @brief      The upright capsule of a ped, shared by players and actors.
  */
-JPH::ShapeRefC pedShape();
+RustShape pedShape();
 
 /**
  * @brief      Where a player or a vehicle is now, from the last position its client sent, carried on
@@ -721,7 +710,7 @@ JPH::ShapeRefC pedShape();
  * @param      velocity  The velocity sent with it, in the units of the game.
  * @param      since     Seconds since that position arrived.
  */
-JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since);
+Vector3 carriedPosition(Vector3 position, Vector3 velocity, double since);
 
 /**
  * @brief      Advance the simulation by the time since the last tick, in fixed steps.
@@ -828,31 +817,19 @@ void registerGeometryNatives(IPawnScript& script);
  *             stands for, its id in Pawn and the surface of the part hit.
  */
 struct QueryHit {
-	JPH::RVec3 point;
-	JPH::Vec3 normal = JPH::Vec3::sAxisZ();
+	Vector3 point = Vector3(0.0f);
+	Vector3 normal = Vector3(0.0f, 0.0f, 1.0f);
 	Hit type = Hit::Map;
 	int id = 0;
 	int material = 0;
 };
 
 /**
- * @brief      Filter bodies by kind, world and interior, with a negative value matching every
- *             value of that dimension. Zones, removed map objects and excluded bodies never match.
+ * @brief      What a query meets: bodies of the kinds in `flags`, in a world and an interior, with a
+ *             negative value matching every value of that dimension, but neither of two bodies left
+ *             out. Zones and removed map objects are never met.
  */
-class QueryFilter final : public JPH::BodyFilter {
-public:
-	QueryFilter(int world, uint32_t flags, int interior = -1, JPH::BodyID first = JPH::BodyID(), JPH::BodyID second = JPH::BodyID());
-	bool ShouldCollideLocked(const JPH::Body& body) const override;
-
-private:
-	Context context_;
-	uint32_t flags_;
-	JPH::BodyID first_;
-	JPH::BodyID second_;
-};
-
-JPH::RVec3 toJoltPoint(Vector3 point);
-Vector3 toPoint(JPH::RVec3Arg point);
+RustReach reachOf(int world, uint32_t flags, int interior = -1, RustBody first = NoBody, RustBody second = NoBody);
 
 /**
  * @brief      The first thing a segment hits, the water too when `flags` has `CollideWater`.
@@ -860,7 +837,7 @@ Vector3 toPoint(JPH::RVec3Arg point);
  * Triangles are hit from both sides, as the collision of the game is one sided. A segment that
  * starts inside a box, a sphere or a ped passes out of it unseen.
  */
-bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, QueryHit& hit, int interior = -1, JPH::BodyID first = JPH::BodyID(), JPH::BodyID second = JPH::BodyID());
+bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, QueryHit& hit, int interior = -1, RustBody first = NoBody, RustBody second = NoBody);
 
 /**
  * @brief      Whether anything of the kinds asked for lies between two points.
@@ -873,7 +850,7 @@ bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior =
  *
  * @return     The hits written to `hits`, at most `size`
  */
-int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, bool normal, QueryHit* hits, int size);
+int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, QueryHit* hits, int size);
 
 /**
  * @brief      Whether a point lies inside the collision of the map, and how deep under its top.
@@ -897,9 +874,9 @@ bool modelMoves(int modelid);
 bool sweepSphere(float radius, Vector3 from, Vector3 to, int world, uint32_t flags, QueryHit& hit, int interior = -1);
 
 /**
- * @brief      Whether a shape placed at a transform touches anything of the kinds asked for.
+ * @brief      Whether a shape placed at a position and turned touches anything of the kinds asked for.
  */
-bool touching(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior = -1);
+bool touching(RustShape shape, Vector3 position, const glm::quat& rotation, int world, uint32_t flags, int interior = -1);
 
 /**
  * @brief      Write ids nearest first into a Pawn array, as many as fit.
@@ -917,12 +894,12 @@ bool present(IPlayer& player);
  * @brief      The capsule of a player and the box of the vehicle they are in, which a ray from their
  *             camera leaves out.
  */
-void ownBodies(IPlayer& player, JPH::BodyID& own, JPH::BodyID& ride);
+void ownBodies(IPlayer& player, RustBody& own, RustBody& ride);
 
 /**
- * @brief      The rotation of a vehicle for Jolt, the conjugate of the quaternion the game syncs.
+ * @brief      The rotation of the body of a vehicle, the conjugate of the quaternion the game syncs.
  */
-JPH::Quat vehicleRotation(const GTAQuat& rotation);
+glm::quat vehicleRotation(const GTAQuat& rotation);
 
 /**
  * @brief      Register the natives that probe the map around a point: whether it lies inside the
@@ -995,6 +972,7 @@ float readFloat(const cell* params, int index);
  */
 bool finite(float value);
 bool finite(Vector3 value);
+bool finite(const glm::quat& value);
 
 /**
  * @brief      An argument a script may leave out because an older include did not have it, or

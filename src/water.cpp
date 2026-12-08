@@ -1,6 +1,6 @@
 #include "physics.hpp"
 
-#include <Jolt/Physics/Body/BodyLock.h>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -263,42 +263,29 @@ void applyBuoyancy(float elapsed) {
 	if (s.floating.empty() || s.waterCells.empty()) {
 		return;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	JPH::Vec3 gravity = s.system->GetGravity();
 	for (int index : s.floating) {
 		const Body* body = findBody(index);
-		if (body == nullptr || !bodies.IsActive(body->id)) {
+		if (body == nullptr || !a3d_rust_is_awake(s.engine, body->id)) {
 			continue;
 		}
-		JPH::RVec3 centre;
-		float bottom;
-		{
-			JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), body->id);
-			if (!lock.Succeeded()) {
-				continue;
-			}
-			centre = lock.GetBody().GetCenterOfMassPosition();
-			bottom = lock.GetBody().GetWorldSpaceBounds().mMin.GetZ();
+		Vector3 point;
+		RustBounds bounds{};
+		if (!a3d_rust_body_center_of_mass(s.engine, body->id, glm::value_ptr(point)) || !a3d_rust_body_bounds(s.engine, body->id, &bounds)) {
+			continue;
 		}
-		Vector3 point(float(centre.GetX()), float(centre.GetY()), float(centre.GetZ()));
 		float level;
-		if (!waterLevel(point.x, point.y, level) || level < bottom) {
+		if (!waterLevel(point.x, point.y, level) || level < bounds.low[2]) {
 			continue;
 		}
 		if (level > point.z && mapBetween(Vector3(point.x, point.y, level), point, body->world)) {
 			continue;
 		}
-		JPH::BodyLockWrite lock(s.system->GetBodyLockInterface(), body->id);
-		if (!lock.Succeeded()) {
-			continue;
-		}
-		JPH::Body& floating = lock.GetBody();
-		if (!floating.ApplyBuoyancyImpulse(JPH::RVec3(point.x, point.y, level), JPH::Vec3::sAxisZ(), body->buoyancy, LinearDrag, AngularDrag, JPH::Vec3::sZero(), gravity, elapsed)) {
+		RustWater water{ level, body->buoyancy, LinearDrag, AngularDrag };
+		if (!a3d_rust_float_body(s.engine, body->id, &water, elapsed)) {
 			continue;
 		}
 		float keep = std::max(1.0f - body->drag * elapsed, 0.0f);
-		floating.SetLinearVelocityClamped(floating.GetLinearVelocity() * keep);
-		floating.SetAngularVelocityClamped(floating.GetAngularVelocity() * keep);
+		setVelocities(body->id, linearVelocity(body->id) * keep, angularVelocity(body->id) * keep);
 	}
 }
 

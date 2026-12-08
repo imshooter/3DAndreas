@@ -8,39 +8,6 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
 
-set(DOUBLE_PRECISION OFF CACHE BOOL "" FORCE)
-set(CROSS_PLATFORM_DETERMINISTIC OFF CACHE BOOL "" FORCE)
-set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
-set(GENERATE_DEBUG_SYMBOLS OFF CACHE BOOL "" FORCE)
-set(USE_STATIC_MSVC_RUNTIME_LIBRARY ON CACHE BOOL "" FORCE)
-set(USE_SSE4_1 ON CACHE BOOL "" FORCE)
-set(USE_SSE4_2 ON CACHE BOOL "" FORCE)
-set(USE_AVX OFF CACHE BOOL "" FORCE)
-set(USE_AVX2 OFF CACHE BOOL "" FORCE)
-set(USE_AVX512 OFF CACHE BOOL "" FORCE)
-set(USE_LZCNT OFF CACHE BOOL "" FORCE)
-set(USE_TZCNT OFF CACHE BOOL "" FORCE)
-set(USE_F16C OFF CACHE BOOL "" FORCE)
-set(USE_FMADD OFF CACHE BOOL "" FORCE)
-set(ENABLE_OBJECT_STREAM OFF CACHE BOOL "" FORCE)
-set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
-set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
-set(TARGET_PERFORMANCE_TEST OFF CACHE BOOL "" FORCE)
-set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
-set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
-set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
-set(JPH_USE_VK OFF CACHE BOOL "" FORCE)
-set(JPH_USE_MTL OFF CACHE BOOL "" FORCE)
-set(JPH_USE_CPU_COMPUTE OFF CACHE BOOL "" FORCE)
-set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
-set(PROFILER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
-set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
-set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF CACHE BOOL "" FORCE)
-set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-
-# Enable RTTI for Jolt Physics
-set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
-
 FetchContent_Declare(omp-sdk
     GIT_REPOSITORY https://github.com/openmultiplayer/open.mp-sdk.git
     GIT_TAG 08cc69a32d96c0eb8fe063d26c78259e54ca853f
@@ -49,13 +16,6 @@ FetchContent_Declare(omp-sdk
 FetchContent_Declare(pawn
     GIT_REPOSITORY https://github.com/openmultiplayer/compiler.git
     GIT_TAG 29f1a8c7fd2e01929807cd8c50353fbc93bbd651
-)
-
-FetchContent_Declare(jolt
-    GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
-    GIT_TAG v5.6.0
-    GIT_SHALLOW TRUE
-    SOURCE_SUBDIR Build
 )
 
 set(RECASTNAVIGATION_DEMO OFF CACHE BOOL "" FORCE)
@@ -69,13 +29,14 @@ FetchContent_Declare(recast
     GIT_SHALLOW TRUE
 )
 
-FetchContent_MakeAvailable(omp-sdk pawn jolt recast)
+FetchContent_MakeAvailable(omp-sdk pawn recast)
 
 add_library(3DAndreas SHARED
     src/actors.cpp
     src/bodies.cpp
     src/database.cpp
     src/discs.cpp
+    src/engine.cpp
     src/geometry.cpp
     src/main.cpp
     src/map.cpp
@@ -112,9 +73,8 @@ target_compile_definitions(3DAndreas PRIVATE
     A3D_VERSION="${PROJECT_VERSION}"
 )
 
-# Ensure RTTI is enabled when compiling the plugin
 if(NOT MSVC)
-    target_compile_options(3DAndreas PRIVATE -frtti -fvisibility=hidden -fvisibility-inlines-hidden)
+    target_compile_options(3DAndreas PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
 endif()
 
 if(WIN32)
@@ -130,10 +90,37 @@ if(MSVC)
     target_compile_options(3DAndreas PRIVATE /W3 /utf-8)
 endif()
 
+if(WIN32)
+    set(RUST_TARGET i686-pc-windows-msvc)
+    set(RUST_LIBRARY a3d_core.lib)
+    set(RUST_SYSTEM kernel32 ntdll userenv ws2_32 dbghelp synchronization)
+    set(RUST_FLAGS "-C target-feature=+sse4.2,+crt-static")
+else()
+    set(RUST_TARGET i686-unknown-linux-gnu)
+    set(RUST_LIBRARY liba3d_core.a)
+    set(RUST_SYSTEM util rt pthread m dl)
+    set(RUST_FLAGS "-C target-feature=+sse4.2")
+endif()
+
+file(GLOB_RECURSE RUST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rust/src/*.rs")
+set(RUST_DIR "${CMAKE_BINARY_DIR}/rust")
+set(RUST_OUTPUT "${RUST_DIR}/${RUST_TARGET}/release/${RUST_LIBRARY}")
+
+add_custom_command(
+    OUTPUT "${RUST_OUTPUT}"
+    COMMAND ${CMAKE_COMMAND} -E env "RUSTFLAGS=${RUST_FLAGS}" cargo build --release --target ${RUST_TARGET} --target-dir "${RUST_DIR}" -j 4
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/rust"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" ${RUST_SOURCES}
+    USES_TERMINAL
+)
+add_custom_target(a3d_core DEPENDS "${RUST_OUTPUT}")
+add_dependencies(3DAndreas a3d_core)
+
 target_link_libraries(3DAndreas PRIVATE
     OMP-SDK
-    Jolt
     Detour
+    "${RUST_OUTPUT}"
+    ${RUST_SYSTEM}
 )
 
 add_executable(phydb

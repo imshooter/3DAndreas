@@ -27,14 +27,6 @@ enum class Part : int {
 	MiddleRightWheel
 };
 
-JPH::Vec3 joltVector(Vector3 vector) {
-	return JPH::Vec3(vector.x, vector.y, vector.z);
-}
-
-Vector3 gameVector(JPH::Vec3Arg vector) {
-	return Vector3(vector.GetX(), vector.GetY(), vector.GetZ());
-}
-
 bool modelInfo(int model, VehicleModelInfoType type, Vector3& value) {
 	return Impl::getVehicleModelInfo(model, type, value) && (value.x != 0.0f || value.y != 0.0f || value.z != 0.0f);
 }
@@ -115,18 +107,18 @@ IVehicle* vehicleOf(cell vehicleid) {
 }
 
 cell AMX_NATIVE_CALL A3D_GetOffsetPosition(AMX* amx, const cell* params) {
-	JPH::Quat rotation = toJolt(readVector(params, 4));
-	return writeVector(amx, params, 10, readVector(params, 1) + gameVector(rotation * joltVector(readVector(params, 7))));
+	glm::quat rotation = toQuat(readVector(params, 4));
+	return writeVector(amx, params, 10, readVector(params, 1) + rotation * readVector(params, 7));
 }
 
 cell AMX_NATIVE_CALL A3D_GetPositionOffset(AMX* amx, const cell* params) {
-	JPH::Quat rotation = toJolt(readVector(params, 4));
-	return writeVector(amx, params, 10, gameVector(rotation.Conjugated() * joltVector(readVector(params, 7) - readVector(params, 1))));
+	glm::quat rotation = toQuat(readVector(params, 4));
+	return writeVector(amx, params, 10, glm::conjugate(rotation) * (readVector(params, 7) - readVector(params, 1)));
 }
 
 cell AMX_NATIVE_CALL A3D_GetOffsetRotation(AMX* amx, const cell* params) {
-	JPH::Quat rotation = toJolt(readVector(params, 1)) * toJolt(readVector(params, 4));
-	return writeVector(amx, params, 7, toEuler(rotation.Normalized()));
+	glm::quat rotation = toQuat(readVector(params, 1)) * toQuat(readVector(params, 4));
+	return writeVector(amx, params, 7, toEuler(glm::normalize(rotation)));
 }
 
 cell AMX_NATIVE_CALL A3D_GetLookRotation(AMX* amx, const cell* params) {
@@ -135,9 +127,9 @@ cell AMX_NATIVE_CALL A3D_GetLookRotation(AMX* amx, const cell* params) {
 	if (flat <= 0.0f && offset.z == 0.0f) {
 		return false;
 	}
-	JPH::Quat heading = JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), std::atan2(-offset.x, offset.y));
-	JPH::Quat pitch = JPH::Quat::sRotation(JPH::Vec3::sAxisX(), std::atan2(offset.z, flat));
-	return writeVector(amx, params, 7, toEuler((heading * pitch).Normalized()));
+	glm::quat heading = glm::angleAxis(std::atan2(-offset.x, offset.y), Vector3(0.0f, 0.0f, 1.0f));
+	glm::quat pitch = glm::angleAxis(std::atan2(offset.z, flat), Vector3(1.0f, 0.0f, 0.0f));
+	return writeVector(amx, params, 7, toEuler(glm::normalize(heading * pitch)));
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehicleOffsetPosition(AMX* amx, const cell* params) {
@@ -145,8 +137,8 @@ cell AMX_NATIVE_CALL A3D_GetVehicleOffsetPosition(AMX* amx, const cell* params) 
 	if (vehicle == nullptr) {
 		return false;
 	}
-	JPH::Quat rotation = vehicleRotation(vehicle->getRotation());
-	return writeVector(amx, params, 5, vehicle->getPosition() + gameVector(rotation * joltVector(readVector(params, 2))));
+	glm::quat rotation = vehicleRotation(vehicle->getRotation());
+	return writeVector(amx, params, 5, vehicle->getPosition() + rotation * readVector(params, 2));
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehiclePositionOffset(AMX* amx, const cell* params) {
@@ -154,8 +146,8 @@ cell AMX_NATIVE_CALL A3D_GetVehiclePositionOffset(AMX* amx, const cell* params) 
 	if (vehicle == nullptr) {
 		return false;
 	}
-	JPH::Quat rotation = vehicleRotation(vehicle->getRotation());
-	return writeVector(amx, params, 5, gameVector(rotation.Conjugated() * joltVector(readVector(params, 2) - vehicle->getPosition())));
+	glm::quat rotation = vehicleRotation(vehicle->getRotation());
+	return writeVector(amx, params, 5, glm::conjugate(rotation) * (readVector(params, 2) - vehicle->getPosition()));
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehiclePartPosition(AMX* amx, const cell* params) {
@@ -164,8 +156,8 @@ cell AMX_NATIVE_CALL A3D_GetVehiclePartPosition(AMX* amx, const cell* params) {
 	if (vehicle == nullptr || !partOffset(vehicle->getModel(), params[2], offset)) {
 		return false;
 	}
-	JPH::Quat rotation = vehicleRotation(vehicle->getRotation());
-	return writeVector(amx, params, 3, vehicle->getPosition() + gameVector(rotation * joltVector(offset)));
+	glm::quat rotation = vehicleRotation(vehicle->getRotation());
+	return writeVector(amx, params, 3, vehicle->getPosition() + rotation * offset);
 }
 
 cell AMX_NATIVE_CALL A3D_EulerToQuaternion(AMX* amx, const cell* params) {
@@ -183,13 +175,12 @@ cell AMX_NATIVE_CALL A3D_QuaternionToEuler(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_GetSurfaceRotation(AMX* amx, const cell* params) {
 	Vector3 normal = readVector(params, 1);
-	JPH::Vec3 up(normal.x, normal.y, normal.z);
-	if (up.IsNearZero()) {
+	if (nearZero(normal)) {
 		return false;
 	}
-	JPH::Quat tilt = JPH::Quat::sFromTo(JPH::Vec3::sAxisZ(), up.Normalized());
-	JPH::Quat rotation = tilt * toJolt(Vector3(0.0f, 0.0f, readFloat(params, 7)));
-	return writeVector(amx, params, 4, toEuler(rotation.Normalized()));
+	glm::quat tilt(Vector3(0.0f, 0.0f, 1.0f), glm::normalize(normal));
+	glm::quat rotation = tilt * toQuat(Vector3(0.0f, 0.0f, readFloat(params, 7)));
+	return writeVector(amx, params, 4, toEuler(glm::normalize(rotation)));
 }
 
 cell AMX_NATIVE_CALL A3D_GetReflection(AMX* amx, const cell* params) {
