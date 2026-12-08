@@ -26,6 +26,7 @@
 #include <Server/Components/Pawn/pawn.hpp>
 #include <Server/Components/Vehicles/vehicles.hpp>
 
+#include "columns.hpp"
 #include "database.hpp"
 #include "routeline.hpp"
 #include "routing.hpp"
@@ -366,6 +367,9 @@ struct State {
 	std::vector<Water> waters;
 	std::vector<Surface> surfaces;
 	bool colAndreas = false;
+	Columns columns;
+	bool columnsStarted = false;
+	bool columnsAnnounced = false;
 	std::vector<std::vector<int>> waterCells;
 	float waterMinX = 0.0f;
 	float waterMinY = 0.0f;
@@ -551,6 +555,11 @@ void setBuoyancy(int index, float buoyancy, float drag);
 int buildMap();
 
 /**
+ * @brief      Start filling the ground columns with the map, once the server runs.
+ */
+void indexMap();
+
+/**
  * @brief      Whether a map object was removed in a virtual world by `A3D_RemoveBuilding`. A body of
  *             every world, `-1`, only misses the map objects removed for every world, which leave
  *             the physics system.
@@ -626,6 +635,11 @@ void rememberBody(const JPH::BodyID& id, uint64_t data);
 uint64_t recalledData(const JPH::BodyID& id);
 
 JPH::ObjectLayer staticLayer();
+
+/**
+ * @brief      A filter that lets queries pass over the map.
+ */
+const JPH::BroadPhaseLayerFilter& withoutMap();
 JPH::ObjectLayer movingLayer();
 JPH::ObjectLayer playerLayer();
 
@@ -861,6 +875,12 @@ Vector3 toPoint(JPH::RVec3Arg point);
  * starts inside a box, a sphere or a ped passes out of it unseen.
  */
 bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, QueryHit& hit, int interior = -1, JPH::BodyID first = JPH::BodyID(), JPH::BodyID second = JPH::BodyID());
+
+/**
+ * @brief      The height of the first thing straight under a point, within `depth`, as a downward
+ *             `castRay` finds it. The map is read from the columns once they are filled.
+ */
+bool findGround(Vector3 from, float depth, int world, uint32_t flags, int interior, float& z);
 
 /**
  * @brief      Whether anything of the kinds asked for lies between two points.

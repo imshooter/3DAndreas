@@ -28,7 +28,8 @@ namespace {
 constexpr JPH::ObjectLayer StaticLayer = 0;
 constexpr JPH::ObjectLayer MovingLayer = 1;
 constexpr JPH::ObjectLayer PlayerLayer = 2;
-constexpr JPH::ObjectLayer LayerCount = 3;
+constexpr JPH::ObjectLayer MapLayer = 3;
+constexpr JPH::ObjectLayer LayerCount = 4;
 constexpr uint32_t ClumpChunk = 0x10;
 constexpr uint32_t ExtensionChunk = 0x03;
 constexpr uint32_t CollisionChunk = 0x0253F2FF;
@@ -36,6 +37,7 @@ constexpr int CollisionChunkDepth = 2;
 
 const JPH::BroadPhaseLayer StaticBroadPhase(0);
 const JPH::BroadPhaseLayer MovingBroadPhase(1);
+const JPH::BroadPhaseLayer MapBroadPhase(2);
 
 constexpr float MinimumHalfExtent = 0.005f;
 constexpr size_t MaxMeshMaterials = 32;
@@ -44,19 +46,37 @@ constexpr unsigned MaxBuildThreads = 16;
 class BroadPhaseLayers final : public JPH::BroadPhaseLayerInterface {
 public:
 	JPH::uint GetNumBroadPhaseLayers() const override {
-		return 2;
+		return 3;
 	}
 
 	JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer layer) const override {
+		if (layer == MapLayer) {
+			return MapBroadPhase;
+		}
 		return layer == StaticLayer ? StaticBroadPhase : MovingBroadPhase;
 	}
 
 #if defined JPH_EXTERNAL_PROFILE || defined JPH_PROFILE_ENABLED
 	const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer layer) const override {
+		if (layer == MapBroadPhase) {
+			return "map";
+		}
 		return layer == StaticBroadPhase ? "static" : "moving";
 	}
 #endif
 };
+
+/**
+ * Lets queries pass over the map, for what the columns already answered.
+ */
+class WithoutMap final : public JPH::BroadPhaseLayerFilter {
+public:
+	bool ShouldCollide(JPH::BroadPhaseLayer layer) const override {
+		return layer != MapBroadPhase;
+	}
+};
+
+const WithoutMap withoutMapFilter;
 
 class LayerBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter {
 public:
@@ -414,6 +434,10 @@ JPH::ObjectLayer staticLayer() {
 	return StaticLayer;
 }
 
+const JPH::BroadPhaseLayerFilter& withoutMap() {
+	return withoutMapFilter;
+}
+
 JPH::ObjectLayer movingLayer() {
 	return MovingLayer;
 }
@@ -527,6 +551,7 @@ void startWorld(int maxBodies) {
 
 void stopWorld() {
 	State& s = state();
+	s.columns.clear();
 	s.system.reset();
 	s.jobs.reset();
 	s.temp.reset();
@@ -573,7 +598,7 @@ int buildMap() {
 			continue;
 		}
 		JPH::Quat rotation = JPH::Quat(placement.qx, placement.qy, placement.qz, -placement.qw).Normalized();
-		JPH::BodyCreationSettings settings(shape, JPH::RVec3(placement.x, placement.y, placement.z), rotation, JPH::EMotionType::Static, StaticLayer);
+		JPH::BodyCreationSettings settings(shape, JPH::RVec3(placement.x, placement.y, placement.z), rotation, JPH::EMotionType::Static, MapLayer);
 		settings.mUserData = userData(Kind::Map, placement.modelid);
 		settings.mRestitution = 1.0f;
 		settings.mCollisionGroup = JPH::CollisionGroup(s.worlds, MapGroup | index, (uint32_t(Kind::Map) << 8) | CollideAll);
@@ -592,6 +617,17 @@ int buildMap() {
 	}
 	s.mapBodies = int(created.size());
 	return s.mapBodies;
+}
+
+void indexMap() {
+	State& s = state();
+	std::vector<Columns::Piece> pieces(s.placements.size());
+	for (size_t index = 0; index != s.placements.size(); ++index) {
+		if (index < s.placementBodies.size() && !s.placementBodies[index].IsInvalid()) {
+			pieces[index] = { findModel(s.placements[index].modelid), s.placements[index] };
+		}
+	}
+	s.columns.build(std::move(pieces));
 }
 
 JPH::ShapeRefC staticShape(int modelid) {

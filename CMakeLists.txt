@@ -74,6 +74,7 @@ FetchContent_MakeAvailable(omp-sdk pawn jolt recast)
 add_library(3DAndreas SHARED
     src/actors.cpp
     src/bodies.cpp
+    src/columns.cpp
     src/database.cpp
     src/discs.cpp
     src/geometry.cpp

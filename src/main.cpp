@@ -185,6 +185,14 @@ public:
 			step(double(elapsed.count()) / 1000000.0);
 		}
 		updateRoutes();
+		if (!s.columnsStarted && s.mapBodies > 0) {
+			s.columnsStarted = true;
+			indexMap();
+		}
+		if (!s.columnsAnnounced && s.columns.ready()) {
+			s.columnsAnnounced = true;
+			s.core->printLn("3DAndreas " A3D_VERSION ": ground columns in %.1f MB, ready in %.1f s", double(s.columns.byteCount()) / 1048576.0, std::chrono::duration<double>(s.columns.readyAt() - s.columns.startedAt()).count());
+		}
 	}
 
 	void onPlayerDisconnect(IPlayer& player, PeerDisconnectReason reason) override {
@@ -248,12 +256,7 @@ public:
 	}
 
 	bool findGround(Vector3 point, float depth, int world, uint32_t flags, float& z) override {
-		QueryHit found;
-		if (state().system == nullptr || depth <= 0.0f || !physics::castRay(point, Vector3(point.x, point.y, point.z - depth), world, flags, false, found)) {
-			return false;
-		}
-		z = float(found.point.GetZ());
-		return true;
+		return state().system != nullptr && physics::findGround(point, depth, world, flags, -1, z);
 	}
 
 	int findWalkPath(Vector3 from, Vector3 to, Vector3* points, int size, bool partial) override {
