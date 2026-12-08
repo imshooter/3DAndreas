@@ -5,7 +5,10 @@
 > [!NOTE]
 > 3DAndreas is experimental and already runs in production. Its natives may still change from one version to the next. It was made with Claude Opus 5.5, a model by [Anthropic](https://www.anthropic.com), and Astra, a model by [OpenAI](https://openai.com).
 
-An open.mp component that simulates physics on the map of San Andreas with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), answers questions about that map and finds routes across it: what a ray hits, where the ground is, whether two points see each other, what a shape overlaps, where the water lies, what a player has on screen, and the way to anywhere by road, by boat or on foot. It loads from the `components` folder, is configured in `config.json` and reads the map from a database built from the files of the game.
+> [!WARNING]
+> This branch is an experiment that was never released. It moves the physics from Jolt Physics to Rapier through a core written in Rust, and on the server it matched 3DAndreas 0.8.5 at best and was slower elsewhere, so `main` keeps Jolt. [Rapier against Jolt](#rapier-against-jolt) tells what was measured.
+
+An open.mp component that simulates physics on the map of San Andreas with [Rapier](https://rapier.rs), answers questions about that map and finds routes across it: what a ray hits, where the ground is, whether two points see each other, what a shape overlaps, where the water lies, what a player has on screen, and the way to anywhere by road, by boat or on foot. It loads from the `components` folder, is configured in `config.json` and reads the map from a database built from the files of the game.
 
 ## Demo
 
@@ -98,6 +101,29 @@ Memory follows the map, not the objects: 2,000 boxes add about 11 MB to a server
 
 The numbers change by about a fifth from one session to another on the same computer, so compare runs made one after the other. The [Performance](https://github.com/imshooter/3DAndreas/wiki/Performance) page of the wiki has the time of each query.
 
+## Rapier against Jolt
+
+The port keeps every native of 0.8.5 and drops the `threads`, `bounce_speed` and `contact_cache` settings. The test scripts give the same answers, or answers a few millimetres apart where Jolt rounds the corners of boxes.
+
+Both builds were measured one after the other on one computer: 32 bit, SSE4.2 without AVX, and the simulation on the thread of the server (`"threads": 0` for Jolt). Each scenario of [`tests/stress.pwn`](tests/stress.pwn) gives the milliseconds a second the component took on that thread. The rays are shots of 100 metres from 1.5 metres above the ground, in any direction, across the whole map.
+
+| | Jolt, 0.8.5 | Rapier, this branch |
+| --- | --- | --- |
+| Eight pool tables | 14.2 ms | 17.8 ms |
+| Waves of 100 objects, 50 bots connected | 8.4 ms | 13.6 ms |
+| 500 boxes, 50 kicked every two seconds, 50 bots connected | 43.4 ms | 44.5 ms |
+| The 500 boxes at rest | 0.50 ms | 0.82 ms |
+| One ray | 3.24 µs | 4.61 µs |
+| Peak memory building the map, outside the server | 46 MB | 177 MB |
+
+What held Rapier back:
+
+- Its broad phase builds the tree of the 77,000 pieces of the map by inserting them one at a time, and offers no way to rebuild it. A tree built in bulk by parry, the geometry library of Rapier, cut rays by 10 to 20% and the whole step by 5 to 10%, but it needs a patched Rapier.
+- Each moving body costs more a step: every bot adds about 1 µs.
+- More bodies stay awake, so more updates go to the players. Porting the sleep test of Jolt to the core cut the awake bodies by only 5%.
+
+The core and its tests are in [`rust`](rust). [`rust/src/tests/profile.rs`](rust/src/tests/profile.rs) times the throws, a crowd with bots and the rays, and can measure a later Rapier against these numbers.
+
 ## Installation
 
 1. Download the latest release from [Releases](https://github.com/imshooter/3DAndreas/releases).
@@ -181,14 +207,11 @@ Every setting is optional. These are the defaults:
     "database": "scriptfiles/3dandreas/world.db",
     "models": "scriptfiles/3dandreas/models.json",
     "navmesh": "scriptfiles/3dandreas/navmesh.db",
-    "threads": 2,
     "rate": 60.0,
     "sync_error": 0.1,
     "sync_horizon": 0.3,
     "collision_speed": 1.0,
-    "bounce_speed": 0.1,
     "contact_distance": 0.02,
-    "contact_cache": false,
     "draw_distance": 0.0,
     "max_updates": 1000,
     "floor": -100.0,
@@ -201,14 +224,11 @@ Every setting is optional. These are the defaults:
 | `database` | Map database, relative to the server. When the default file is missing, `scriptfiles/colandreas/ColAndreas.cadb` is read instead. |
 | `models` | Model settings, relative to the server. A missing file leaves every model with the collision of the game. |
 | `navmesh` | Navigation mesh, relative to the server. A missing file leaves walks on the paths of the game. |
-| `threads` | Worker threads of the simulation, and threads that build the map when the server starts. `0` runs the simulation on the thread of the server and builds the map on it too. |
 | `rate` | Simulation steps per second, at least `10`. |
 | `sync_error` | Distance in metres the object players see may stray from its body, or its far end may turn away, before a new move is sent. |
 | `sync_horizon` | Seconds ahead each move sent to the players aims. |
 | `collision_speed` | Slowest impact in metres per second that calls `A3D_OnCollided`. |
-| `bounce_speed` | Slowest impact in metres per second that bounces. |
 | `contact_distance` | Distance in metres at which two bodies start to keep a contact. |
-| `contact_cache` | Whether two bodies that barely moved keep the contacts of the last step instead of finding them again. It saves time on piles of resting bodies, but a body that rolls slower than about 1 mm a step rolls on a stale contact, which keeps it rolling and sinks it into what it rolls on. |
 | `draw_distance` | Draw distance of the objects the component creates. `0.0` takes the default of the game. |
 | `max_updates` | Most updates of the objects players see sent in a second. Every player acknowledges each one, and open.mp allows 3000 acknowledgements a second by default. |
 | `floor` | Height under which a falling object is stopped. |
@@ -258,7 +278,7 @@ Other open.mp components can check lines of sight, cast rays (the first hit or a
 
 ## Building
 
-CMake 3.19 or later fetches the open.mp SDK, the Pawn headers, Jolt Physics, and Recast and Detour. The server is 32 bit, so the component must be too.
+CMake 3.19 or later fetches the open.mp SDK, the Pawn headers, and Recast and Detour, and Cargo builds the physics core in [`rust`](rust), which needs Rust 1.85 or later with the 32-bit target of the system: `rustup target add i686-pc-windows-msvc` on Windows, `i686-unknown-linux-gnu` on Linux. The server is 32 bit, so the component must be too.
 
 On Windows, with Visual Studio 2022 or its Build Tools:
 
@@ -274,7 +294,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_
 cmake --build build
 ```
 
-The component is written to `build/Release/3DAndreas.dll` or `build/3DAndreas.so`, the database builder to `phydb` and the builder of the navigation mesh to `navbuild` beside it. `routebench` checks the hierarchies against A* and times them without a server, and `linetest` checks how the line of a route is drawn. The Linux release is built on Ubuntu 20.04, as [`.github/workflows/main.yml`](.github/workflows/main.yml) does.
+The component is written to `build/Release/3DAndreas.dll` or `build/3DAndreas.so`, the database builder to `phydb` and the builder of the navigation mesh to `navbuild` beside it. `routebench` checks the hierarchies against A* and times them without a server, and `linetest` checks how the line of a route is drawn. The Linux release would be built on Ubuntu 20.04, as [`ci/main.yml`](ci/main.yml) describes. It lies outside `.github/workflows`, so it does not run for this branch.
 
 ## Tests
 
@@ -327,7 +347,8 @@ SERVER=/c/path/to/server tests/compare.sh water wake features
 
 ## Thanks to
 
-- [@jrouwe](https://github.com/jrouwe) for [Jolt Physics](https://github.com/jrouwe/JoltPhysics), which simulates the world and answers its queries.
+- [@dimforge](https://github.com/dimforge) for [Rapier](https://github.com/dimforge/rapier) and [parry](https://github.com/dimforge/parry), which simulate the world and answer its queries.
+- [@jrouwe](https://github.com/jrouwe) for [Jolt Physics](https://github.com/jrouwe/JoltPhysics), which simulated the world before 0.9.
 - [@openmultiplayer](https://github.com/openmultiplayer) for the [SDK](https://github.com/openmultiplayer/open.mp-sdk) and the [Pawn compiler](https://github.com/openmultiplayer/compiler).
 - [@Pottus](https://github.com/Pottus) and the contributors of [ColAndreas](https://github.com/Pottus/ColAndreas), whose database the component still reads.
 - [@AbyssMorgan](https://github.com/AbyssMorgan) for 3DTryg, whose functions inspired the probes, the offsets and the screen natives.
@@ -336,4 +357,4 @@ SERVER=/c/path/to/server tests/compare.sh water wake features
 
 ## License
 
-Released under the [MIT License](LICENSE). Jolt Physics keeps its own MIT license and Recast and Detour their zlib license, which the release ships as `LICENSE-Jolt.txt` and `LICENSE-Recast.txt`.
+Released under the [MIT License](LICENSE). Rapier, parry and the crates the physics core is built from keep their own licenses, mostly Apache 2.0 or MIT, and Recast and Detour their zlib license, which the release ships as `LICENSE-Rust.txt` and `LICENSE-Recast.txt`.
