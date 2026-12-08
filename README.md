@@ -3,54 +3,117 @@
 [![release](https://img.shields.io/github/v/release/imshooter/3DAndreas)](https://github.com/imshooter/3DAndreas/releases/latest) [![Build](https://img.shields.io/github/actions/workflow/status/imshooter/3DAndreas/main.yml?branch=main&label=Build&logo=github)](https://github.com/imshooter/3DAndreas/actions/workflows/main.yml)
 
 > [!NOTE]
-> 3DAndreas is experimental and already runs in production. Its natives may still change from one version to the next. It was made with Claude Opus 5.5, a model by [Anthropic](https://www.anthropic.com), and Astra, a model by [OpenAI](https://openai.com).
+> 3DAndreas is experimental and already runs in production. Its natives may still change between versions. It was made with Claude Opus 5.5, a model by [Anthropic](https://www.anthropic.com), and Astra, a model by [OpenAI](https://openai.com).
 
-An open.mp component that simulates physics on the map of San Andreas with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), answers questions about that map and finds routes across it: what a ray hits, where the ground is, whether two points see each other, what a shape overlaps, where the water lies, what a player has on screen, and the way to anywhere by road, by boat or on foot. It loads from the `components` folder, is configured in `config.json` and reads the map from a database built from the files of the game.
+An open.mp component that brings physics, map queries and routes to San Andreas. It simulates objects on the real map with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), tells what a ray hits, where the ground is, what a shape overlaps, where the water lies and what a player has on screen, and finds the way anywhere by road, by boat or on foot. It loads from the `components` folder, reads its settings from `config.json` and its map from a database built from the files of the game.
 
 ## Demo
 
-[![Physics demo of 3DAndreas on open.mp](https://img.youtube.com/vi/Szcq4VUscAc/maxresdefault.jpg)](https://youtu.be/Szcq4VUscAc)
+<a href="https://youtu.be/unkWUtcQCnE"><img src="https://img.youtube.com/vi/unkWUtcQCnE/maxresdefault.jpg" alt="A bot playing pool with 3DAndreas on open.mp" width="49%"></a> <a href="https://youtu.be/Szcq4VUscAc"><img src="https://img.youtube.com/vi/Szcq4VUscAc/maxresdefault.jpg" alt="Physics demo of 3DAndreas on open.mp" width="49%"></a>
 
-Physics objects moved by 3DAndreas, recorded in the game on an open.mp server. The picture opens the video on YouTube.
+A bot playing pool against a player on a table 3DAndreas works out, and physics objects moved by 3DAndreas, both recorded in the game on an open.mp server. Each picture opens its video on YouTube.
 
 ## Features
 
-- **Physics objects.** Spheres, boxes and objects shaped like a model fall, roll, bounce, float and push each other. Players see them as objects the component moves, with at most `max_updates` updates a second, so even a rain of hundreds of objects never floods a client. Static objects and zones make walls, tables and goals, and `A3D_MoveObject` moves them the way `MoveObject` moves an object, carrying what rests on them, for gates and lifts. Each object keeps eight numbers for scripts, and as many more under keys of their own, so several scripts tell their objects apart without sharing slots.
-- **Model settings.** `models.json` gives the shape, mass, friction, bounce and more to 203 models, from balls to weapons, so `A3D_CreateObject(1946, x, y, z)` makes a basketball that bounces like one. Every other model gets a mass from its volume and a friction and bounce from what its collision is made of.
-- **World queries.** Rays give the point, the normal, the model and the surface of the game they hit. There are rays that return every hit, line of sight, ground height, sphere sweeps and the overlaps of a sphere, a box or a model.
-- **Worlds and interiors.** Bodies and queries belong to a virtual world and an interior, so two houses built on the same interior never touch. Players and vehicles follow theirs, the map keeps the interior of each of its pieces, the ones the game shows in every interior (its area 13) counting in each, and `A3D_SetInterior` moves a body to another one. The `interiorid` of every native is optional and `-1` means every interior, so older scripts work as before.
-- **Players, vehicles and actors.** Players on foot and actors are capsules and vehicles are boxes that move with them, so objects bounce off them and queries find them. A player pushes a pile of crates the way a person would, without throwing them. Searches in a sphere or a cone can require line of sight, and the camera of a player gives what they look at.
-- **The map.** Water levels, points under water or inside the collision of the map, free spots on the ground, predicted throws, the size of models turned any way and their `object.dat` data, building removal for every virtual world or for one, and the collision of custom models, read from their .dff files.
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/art/icons/physics.svg" width="40" alt=""><br><b>Physics objects</b><br>Spheres, boxes and models that fall, roll, bounce and float.</td>
+<td width="33%" valign="top"><img src="docs/art/icons/models.svg" width="40" alt=""><br><b>Model settings</b><br>203 models with the shape, mass and bounce of the real thing.</td>
+<td width="33%" valign="top"><img src="docs/art/icons/queries.svg" width="40" alt=""><br><b>World queries</b><br>Rays, line of sight, ground height, sweeps and overlaps.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/art/icons/worlds.svg" width="40" alt=""><br><b>Worlds and interiors</b><br>Bodies and queries keep to their own world and interior.</td>
+<td valign="top"><img src="docs/art/icons/players.svg" width="40" alt=""><br><b>Players, vehicles and actors</b><br>Capsules and boxes that push objects and stop rays.</td>
+<td valign="top"><img src="docs/art/icons/map.svg" width="40" alt=""><br><b>The map</b><br>Water, free spots, throws, model data and building removal.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/art/icons/screen.svg" width="40" alt=""><br><b>The screen</b><br>Where a point shows on screen, and what a point of the screen shows.</td>
+<td valign="top"><img src="docs/art/icons/geometry.svg" width="40" alt=""><br><b>Geometry</b><br>Slopes, reflections, offsets, vehicle parts and quaternions.</td>
+<td valign="top"><img src="docs/art/icons/routes.svg" width="40" alt=""><br><b>Routes</b><br>The way anywhere by road, by boat or on foot, in microseconds.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/art/icons/gps.svg" width="40" alt=""><br><b>A GPS line</b><br>A route on the radar that moves on as the player goes.</td>
+<td valign="top"><img src="docs/art/icons/walking.svg" width="40" alt=""><br><b>Walking anywhere</b><br>A navigation mesh of the whole map for pedestrians.</td>
+<td valign="top"><img src="docs/art/icons/discs.svg" width="40" alt=""><br><b>Tables of discs</b><br>A whole shot of pool worked out at once.</td>
+</tr>
+</table>
+
+<details>
+<summary>Every feature in detail</summary>
+
+- **Physics objects.** Spheres, boxes and objects shaped like a model fall, roll, bounce, float and push each other. Players see them as objects the component moves, at most `max_updates` times a second in all, so even a rain of hundreds of objects never floods a client. Static objects and zones make walls, tables and goals. `A3D_MoveObject` moves them the way `MoveObject` moves an object and carries what rests on them, for gates and lifts. Each object keeps eight numbers for scripts, and more under keys of their own, so several scripts tell their objects apart without sharing slots.
+- **Model settings.** `models.json` gives the shape, mass, friction, bounce and more to 203 models, from balls to weapons, so `A3D_CreateObject(1946, x, y, z)` makes a basketball that bounces like one. Every other model gets a mass from its volume, and a friction and a bounce from what its collision is made of.
+- **World queries.** Rays give the point, the normal, the model and the surface of the game they hit. Rays can also return every hit, and there are lines of sight, ground heights, sphere sweeps and the overlaps of a sphere, a box or a model. The ground height comes from columns of the map in about a microsecond, as exact as a ray.
+- **Worlds and interiors.** Bodies and queries belong to a virtual world and an interior, so two houses built in the same interior never touch. Players and vehicles follow their own. The map keeps the interior of each of its pieces, and the pieces the game shows in every interior, its area 13, count in each. `A3D_SetInterior` moves a body to another interior. The `interiorid` of every native is optional and `-1` means every interior, so older scripts work as before.
+- **Players, vehicles and actors.** Players on foot and actors are capsules, and vehicles are boxes that move with them, so objects bounce off them and queries find them. A player pushes a pile of crates the way a person would, without throwing them. Searches in a sphere or a cone can require a line of sight, and the camera of a player tells what they look at.
+- **The map.** Water levels, points under water or inside the collision of the map, free spots on the ground, predicted throws, the size of a model turned any way and its `object.dat` data, building removal for every virtual world or for one, and the collision of custom models, read from their .dff files.
 - **The screen.** Where a point of the world shows on the screen of a player, and what a point of the screen shows, in text draw units.
-- **Geometry.** The rotation that stands an object on a slope, reflections, offsets relative to objects and vehicles, the parts of a vehicle, and quaternions.
-- **Routes.** The fastest or shortest way by road, keeping to the one way streets of the game, or driving them both ways for the emergency services, on the roads the traffic drives, by boat and on foot. Each route is found in some tens of microseconds by contraction hierarchies, pays for its turns, and gives its points, turn by turn directions and the progress of a player along it. One search finds the nearest of many places by road.
-- **A GPS line.** A route shows on the radar and the map of a player as a line that moves on as they go, whole when it fits, drawn with gang zones sent straight to their client. The script hears when they arrive, stray, or come nearer the next turn.
+- **Geometry.** The rotation that stands an object on a slope, reflections, offsets from objects and vehicles, the parts of a vehicle, and quaternions.
+- **Routes.** The fastest or the shortest way by road, keeping to the one way streets of the game or driving them both ways for the emergency services, and the ways on the roads the traffic drives, by boat and on foot. Contraction hierarchies find each route in some tens of microseconds. A route pays for its turns and gives its points, turn by turn directions and the progress of a player along it. One search finds the nearest of many places by road.
+- **A GPS line.** A route shows on the radar and the map of a player as a line that moves on as they go, whole when it fits, drawn with gang zones sent straight to their client. The script hears when they arrive, stray or come near the next turn.
 - **Walking anywhere.** An optional navigation mesh of the whole map, built with [Recast](https://github.com/recastnavigation/recastnavigation), tells where a pedestrian can walk: walks from a yard to a door, random spots that can be walked to, and whether a straight walk is clear.
 - **Tables of discs.** Circles that slide on a plane and knock each other, the walls and the pockets of a table, worked out at once for a whole shot of pool, a puck or a curling stone, as steps a script plays back with moves of objects.
 
-## Compared with ColAndreas
+</details>
 
-The same queries on ColAndreas 1.5 and on 3DAndreas, measured with [`tests/colandreas.pwn`](tests/colandreas.pwn) on one computer:
+## How it works
 
-| | ColAndreas 1.5 | 3DAndreas |
-| --- | --- | --- |
-| Server ready after launch | 2.8 s | 0.47 s |
-| Private memory of the server | 557 MB | 178 MB |
-| 10,000 rays of 100 metres | 70 ms | 16 ms |
-| 10,000 lines of sight | 70 ms | 14 ms |
-| 10,000 ground heights | 73 ms | 18 ms |
-| 1,000 rays that return every hit | 19 ms | 9 ms |
-| 1,000 contact tests | 7 ms | 2 ms |
+**From the simulation to the players.** A body moves at every step of the simulation, but players only get a move when the object they see would stray from it. The moves of every object share one budget, `max_updates`, and each move aims a little ahead, so clients glide from one to the next. The settings are under [Configuration](#configuration).
 
-![Time of one query against ColAndreas](docs/bench/queries.svg)
+**Worlds and interiors.** A building removed with `A3D_RemoveBuilding` for one world stays in the others, and a body in world 1 never meets a body in world 0. Interiors work the same way.
 
-A bare server, with neither of them, is ready in 0.25 s and uses 51 MB. When rays stop at the water, as they do in ColAndreas, 113 of 120 ground heights across the map are identical and the other 7 lie within 5 mm.
+**The ground in about a microsecond.** Once the server runs, a thread of its own cuts the map into columns, in 0.4 s and 42 MB. `A3D_FindGround` then reads the column under the point from the top down and stops at the first surface below the start. It gives what a ray straight down gives, in about a third of the time. The map is read from the columns and the static bodies of scripts from Jolt, and until the columns are filled the ground comes from a ray.
+
+## Compared with ColAndreas and MapAndreas
+
+[ColAndreas](https://github.com/Pottus/ColAndreas) reads the collision of the map, and [MapAndreas](https://github.com/Southclaws/samp-plugin-mapandreas) keeps the height of its highest surface every metre. [`tests/versus.sh`](tests/versus.sh) runs [`tests/versus.pwn`](tests/versus.pwn) on a copy of the same server for each of them and for 3DAndreas 0.8.6, three times, on one computer. The shots are 100 metres long, from 1.5 metres above the ground and in any direction, from 2,000 points across the whole map.
+
+| | MapAndreas 1.2.1 | ColAndreas 1.5 | 3DAndreas |
+| --- | :---: | :---: | :---: |
+| Ground height | ✓ | ✓ | ✓ |
+| The ground under a bridge or a roof | | ✓ | ✓ |
+| Rays, every hit along a ray and line of sight | | ✓ | ✓ |
+| Objects added by scripts | | ✓ | ✓ |
+| Virtual worlds and interiors | | | ✓ |
+| Physics, routes and the screen | | | ✓ |
+| An open.mp component rather than a legacy plugin | | | ✓ |
+
+![Time of one query](docs/bench/queries.svg)
+
+MapAndreas answers the ground height 6 times sooner, from a table in memory, but only with the height of the highest surface, kept every metre. 3DAndreas reads its ground from columns of the map, as exact as a ray:
+
+![How close the ground height is](docs/bench/accuracy.svg)
+
+Between its points MapAndreas misses whatever is smaller than a metre, such as steps, kerbs and the edges of roofs. At 102 of the 20,000 points ColAndreas finds a flat surface far above the ground, such as one at 167.7 metres over the Gant Bridge, where 3DAndreas and MapAndreas find the deck 60 to 67 metres up.
+
+![Start and memory](docs/bench/startup.svg)
+
+The 211 MB of 3DAndreas hold its physics, its routes and 42 MB of ground columns. The columns fill in 0.4 s once the server runs, so they add nothing to its start.
+
+<details>
+<summary>The numbers</summary>
+
+| | MapAndreas 1.2.1 | ColAndreas 1.5 | 3DAndreas |
+| --- | --- | --- | --- |
+| Server ready after launch | 0.54 s | 3.02 s | 1.18 s |
+| Private memory of the server | 92.7 MB | 530.7 MB | 211.0 MB |
+| Ray of 100 metres | | 16.1 µs | 3.1 µs |
+| Line of sight | | 16.1 µs | 2.5 µs |
+| Ground height | 0.17 µs | 12.8 µs | 1.07 µs |
+| Ray that lists every hit | | 17.3 µs | 4.3 µs |
+| Contact test of a crate | | 30.6 µs | 3.3 µs |
+| Ground heights within 1 cm | 35.7% | 99.3% | the reference |
+| Ground heights more than 1 m off | 4.3% | 0.5% | the reference |
+
+A server with none of them is ready in 0.51 s and uses 23.9 MB. Each time is the median of three runs, which stayed within an eighth of each other.
+
+</details>
 
 ## Routes
 
 ![Fastest routes across San Andreas](docs/routes/routes.png)
 
-The roads and the paths of the game, from its `nodes*.dat` files, become a network of 2,304 junctions for the roads and 10,913 for the paths and roads on foot. When the server starts, a contraction hierarchy is built for each type of route on threads of their own, in about a second. A route then climbs from both ends to meet in the middle, and costs tens of microseconds across the whole map, inside the native that asks, with no thread or callback.
+The roads and paths of the game, from its `nodes*.dat` files, become a network of 2,304 junctions for the roads and 10,913 for the paths and roads on foot. When the server starts, threads of their own build a contraction hierarchy for each type of route in about a second. A route then climbs from both ends to meet in the middle. It costs tens of microseconds across the whole map, inside the native that asks, with no thread or callback.
 
 The same five routes found with [samp-gps-plugin](https://github.com/AmyrAhmady/samp-gps-plugin) 1.4.1 and with 3DAndreas, on the same server, with [`tests/compare.pwn`](tests/compare.pwn):
 
@@ -62,74 +125,100 @@ The same five routes found with [samp-gps-plugin](https://github.com/AmyrAhmady/
 | Angel Pine to the Market | 13.3 ms | 30 µs | 8 µs |
 | The Market to Grove Street | 12.8 ms | 29 µs | 16 µs |
 
-Most of the time of the plugin goes to finding the node nearest to each end, 6.2 ms each. The routes of 3DAndreas also keep to the 11,524 one way links the game marks, where the file of the plugin marks 961, and start on the road beside each point rather than at the nearest node.
+Most of the time of the plugin goes to finding the node nearest each end, 6.2 ms each. The routes of 3DAndreas also keep to the 11,524 one way links the game marks, where the file of the plugin marks 961, and they start on the road beside each point rather than at the nearest node.
 
 ![A walk from All Saints to County General on the navigation mesh](docs/routes/walk.png)
 
-A walk from All Saints to County General: from the door of one hospital to the street on the navigation mesh, along the paths of the game, and across the forecourt of the other. [`examples/gps.pwn`](examples/gps.pwn) is a filterscript that makes a GPS of the routes. The [Routes](https://github.com/imshooter/3DAndreas/wiki/Routes) and [Navigation mesh](https://github.com/imshooter/3DAndreas/wiki/Navigation-Mesh) pages of the wiki tell more.
+A walk from All Saints to County General goes from the door of one hospital to the street on the navigation mesh, along the paths of the game, and across the forecourt of the other. [`examples/gps.pwn`](examples/gps.pwn) is a filterscript that makes a GPS of the routes. The [Routes](https://github.com/imshooter/3DAndreas/wiki/Routes) and [Navigation mesh](https://github.com/imshooter/3DAndreas/wiki/Navigation-Mesh) pages of the wiki tell more.
 
 ## Cost on the server
 
-Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAndreas 0.6.3, on one computer. The component column is the time [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats) reports on the thread of the server, and the whole server column is the CPU the process used on all its threads, bots and network included, both as a share of one core:
+Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAndreas 0.8.5 with its default settings, on one computer. The time is what [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats) reports on the thread of the server, as a share of one core, and the bots walk among the objects:
 
-| Scenario | Component, share of one core | Whole server, share of one core | Updates sent |
-| --- | --- | --- | --- |
-| A pool table, a shot every six seconds | 0.8% | 2.7% | 64 a second |
-| Eight pool tables, a shot on each every six seconds | 1.8% | 5.6% | 405 a second |
-| Waves of 100 objects thrown every ten seconds, 50 bots connected | 1.0% | 4.3% | 165 a second |
-| 500 boxes in an arena, 50 kicked every two seconds, 50 bots connected | 3.1% | 9.5% | 816 a second |
-| The 500 boxes at rest | 0.06% | 1.3% | none |
+| Scenario | Share of one core | Updates sent |
+| --- | --- | --- |
+| A pool table, a shot every six seconds | 0.56% | 19 a second |
+| Eight pool tables, a shot on each every six seconds | 1.15% | 165 a second |
+| Waves of 100 objects thrown every ten seconds, 50 bots | 0.94% | 161 a second |
+| 500 boxes in an arena, 50 kicked every two seconds | 1.75% | 517 a second |
+| The same with 50 bots walking among them | 2.66% | 786 a second |
+| The 500 boxes left alone | 0.05% | none |
 
-Objects at rest cost almost nothing, so the cost follows the objects in motion, not the objects created. The same scenarios at growing counts, a minute per point:
+![The cost follows what moves](docs/bench/motion.svg)
 
-![3DAndreas main-thread time by object count](docs/bench/cpu.svg)
+Boxes left alone cost 0.05% of one core, whether there are 100 or 2,000 of them. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
 
-![Object updates sent by object count](docs/bench/updates.svg)
+![Players never get more than max_updates](docs/bench/updates.svg)
 
-The 2,000 kicked boxes cost 11% of one core and stay at the limit of `max_updates`. Boxes at rest cost the same at 100 and at 2,000.
-
-![Slowest ticks by object count](docs/bench/ticks.svg)
-
-The server runs a tick every 5 ms. One tick in a thousand took 7 ms or more in nearly every run, and the longest gaps come and go with no trend as objects grow.
-
-![Server memory by object count](docs/bench/memory.svg)
-
-Memory follows the map, not the objects: 2,000 boxes add about 11 MB to a server of 180 MB.
+The server runs a tick every 5 ms. In every run one tick in a thousand took 6 to 8 ms, and the longest gap stayed between 7 and 23 ms, with no trend as objects grow. Memory follows the map, not the objects: 2,000 boxes add about 10 MB to a server of 172 MB.
 
 The numbers change by about a fifth from one session to another on the same computer, so compare runs made one after the other. The [Performance](https://github.com/imshooter/3DAndreas/wiki/Performance) page of the wiki has the time of each query.
+
+## Rapier against Jolt
+
+Out of curiosity, 3DAndreas was also moved to [Rapier](https://rapier.rs) through a core written in Rust, on the [`rapier`](https://github.com/imshooter/3DAndreas/tree/rapier) branch. It kept every native and passed the tests, but on the server it matched Jolt at best and needed almost four times the memory for the map, so Jolt stays.
+
+![Rapier against Jolt in 3DAndreas](docs/bench/jolt-rapier.svg)
+
+The README of that branch tells how it was measured and what held Rapier back.
 
 ## Installation
 
 1. Download the latest release from [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. Extract the `windows-x86` or the `linux-x86` zip into the folder of the server. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, `scriptfiles/3dandreas/world.db`, `scriptfiles/3dandreas/models.json` and `scriptfiles/3dandreas/navmesh.db`. The navigation mesh is optional and takes about 65 MB of memory, and the routes about 30 MB.
-3. Add `#include <3DAndreas>` to the scripts that use it, after `streamer.inc` when the script shows physics objects with streamer objects.
+2. Extract the `windows-x86` or the `linux-x86` zip into the folder of the server. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 42 MB.
+3. Add `#include <3DAndreas>` to the scripts that use it, after `streamer.inc` when a script shows physics objects with streamer objects.
 
 Tested with open.mp 1.6.7 on Windows, Ubuntu 20.04, Debian 12 and Ubuntu 24.04. The Linux build needs glibc 2.27 or later and carries its own C++ library.
 
 ## Usage
 
+A ball thrown ahead of a player with `/ball`, gone once it stops:
+
 ```pawn
 #include <open.mp>
 #include <3DAndreas>
 
+#define BALL_MODEL                      (1598)
+#define BALL_RADIUS                     (0.3)
+#define BALL_MASS                       (0.5)
+#define BALL_BOUNCE                     (0.8)
+
 public OnPlayerCommandText(playerid, cmdtext[]) {
-    if (strcmp(cmdtext, "/ball", true) == 0) {
-        new
-            Float:x,
-            Float:y,
-            Float:z,
-            Physic:ball
-        ;
+    if (!strequal(cmdtext, "/ball", true)) {
+        return 0;
+    }
 
-        GetPlayerPos(playerid, x, y, z);
-        ball = A3D_CreateSphere(1598, 0.3, x, y + 1.0, z + 1.0, 0.5, GetPlayerVirtualWorld(playerid), GetPlayerInterior(playerid));
-        A3D_SetBounce(ball, 0.8);
-        A3D_SetVelocity(ball, 0.0, 8.0, 4.0);
+    new
+        Float:x,
+        Float:y,
+        Float:z
+    ;
 
+    GetPlayerPos(playerid, x, y, z);
+
+    new const
+        Physic:ball = A3D_CreateSphere(
+            BALL_MODEL,
+            BALL_RADIUS,
+
+            x,
+            y + 1.0,
+            z + 1.0,
+
+            .mass = BALL_MASS,
+            .worldid = GetPlayerVirtualWorld(playerid),
+            .interiorid = GetPlayerInterior(playerid)
+        )
+    ;
+
+    if (ball == INVALID_PHYSIC_ID) {
         return 1;
     }
 
-    return 0;
+    A3D_SetBounce(ball, BALL_BOUNCE);
+    A3D_SetVelocity(ball, 0.0, 8.0, 4.0);
+
+    return 1;
 }
 
 public A3D_OnStopped(Physic:physicid, Float:x, Float:y, Float:z) {
@@ -144,20 +233,25 @@ A route to the place a player marks on the map, shown on their radar:
 ```pawn
 public OnPlayerClickMap(playerid, Float:fX, Float:fY, Float:fZ) {
     new
-        Float:x,
-        Float:y,
-        Float:z,
-        Route:routeid,
+        Float:fromX,
+        Float:fromY,
+        Float:fromZ
+    ;
+
+    GetPlayerPos(playerid, fromX, fromY, fromZ);
+
+    new const
+        A3D_ROUTE:type = IsPlayerInAnyVehicle(playerid) ? A3D_ROUTE_FASTEST : A3D_ROUTE_WALK,
+        Route:routeid = A3D_FindRoute(fromX, fromY, fromZ, fX, fY, fZ, type),
         Route:shown = A3D_GetPlayerRoute(playerid)
     ;
 
-    GetPlayerPos(playerid, x, y, z);
-    routeid = A3D_FindRoute(x, y, z, fX, fY, fZ, IsPlayerInAnyVehicle(playerid) ? A3D_ROUTE_FASTEST : A3D_ROUTE_WALK);
-
-    if (routeid != INVALID_ROUTE_ID) {
-        A3D_ShowRouteForPlayer(playerid, routeid);
-        A3D_DestroyRoute(shown);
+    if (routeid == INVALID_ROUTE_ID) {
+        return 1;
     }
+
+    A3D_ShowRouteForPlayer(playerid, routeid);
+    A3D_DestroyRoute(shown);
 
     return 1;
 }
@@ -170,7 +264,7 @@ public A3D_OnRouteArrived(playerid, Route:routeid) {
 }
 ```
 
-Every native, callback and setting is described in the [wiki](https://github.com/imshooter/3DAndreas/wiki). [`examples/playground.pwn`](examples/playground.pwn) is a filterscript with a command for each kind of feature, and [`examples/gps.pwn`](examples/gps.pwn) a GPS with turn by turn directions.
+The [wiki](https://github.com/imshooter/3DAndreas/wiki) describes every native, callback and setting. [`examples/playground.pwn`](examples/playground.pwn) is a filterscript with a command for each kind of feature, and [`examples/gps.pwn`](examples/gps.pwn) a GPS with turn by turn directions.
 
 ## Configuration
 
@@ -199,18 +293,18 @@ Every setting is optional. These are the defaults:
 | Key | Description |
 | --- | --- |
 | `database` | Map database, relative to the server. When the default file is missing, `scriptfiles/colandreas/ColAndreas.cadb` is read instead. |
-| `models` | Model settings, relative to the server. A missing file leaves every model with the collision of the game. |
-| `navmesh` | Navigation mesh, relative to the server. A missing file leaves walks on the paths of the game. |
-| `threads` | Worker threads of the simulation, and threads that build the map when the server starts. `0` runs the simulation on the thread of the server and builds the map on it too. |
-| `rate` | Simulation steps per second, at least `10`. |
-| `sync_error` | Distance in metres the object players see may stray from its body, or its far end may turn away, before a new move is sent. |
-| `sync_horizon` | Seconds ahead each move sent to the players aims. |
-| `collision_speed` | Slowest impact in metres per second that calls `A3D_OnCollided`. |
-| `bounce_speed` | Slowest impact in metres per second that bounces. |
+| `models` | Model settings, relative to the server. Without the file, every model keeps the collision of the game. |
+| `navmesh` | Navigation mesh, relative to the server. Without the file, walks keep to the paths of the game. |
+| `threads` | Worker threads of the simulation, which also build the map when the server starts. `0` does both on the thread of the server. |
+| `rate` | Simulation steps a second, at least `10`. |
+| `sync_error` | How far in metres the object players see may stray from its body, or its far end turn away, before a new move is sent. |
+| `sync_horizon` | How many seconds ahead each move sent to the players aims. |
+| `collision_speed` | Slowest impact in metres a second that calls `A3D_OnCollided`. |
+| `bounce_speed` | Slowest impact in metres a second that bounces. |
 | `contact_distance` | Distance in metres at which two bodies start to keep a contact. |
 | `contact_cache` | Whether two bodies that barely moved keep the contacts of the last step instead of finding them again. It saves time on piles of resting bodies, but a body that rolls slower than about 1 mm a step rolls on a stale contact, which keeps it rolling and sinks it into what it rolls on. |
 | `draw_distance` | Draw distance of the objects the component creates. `0.0` takes the default of the game. |
-| `max_updates` | Most updates of the objects players see sent in a second. Every player acknowledges each one, and open.mp allows 3000 acknowledgements a second by default. |
+| `max_updates` | Most moves of objects sent to the players in a second. Every player acknowledges each one, and open.mp allows 3,000 acknowledgements a second by default. |
 | `floor` | Height under which a falling object is stopped. |
 | `vehicles` | Whether vehicles take part in the physics world and in the queries. |
 
@@ -244,7 +338,7 @@ phydb "C:\Games\GTA San Andreas" world.db
 
 `--no-samp` after the output leaves out the models of the SA-MP client. A ColAndreas database still loads as a fallback, without surfaces, water, model data and routes.
 
-Custom models added with `AddSimpleModel` are not in the database. Each one collides with the collision its .dff file holds, as the client does, read from the folder of `artwork.models_path` the first time a native asks for the model. A model whose file holds none has no collision.
+Custom models added with `AddSimpleModel` are not in the database. Each one collides as the client does, with the collision of its .dff file, read from the folder of `artwork.models_path` the first time a native asks for the model. A model whose file holds no collision has none.
 
 `navbuild` makes the navigation mesh from the database, in about a minute on four threads:
 
@@ -254,7 +348,7 @@ navbuild world.db navmesh.db --threads 4
 
 ## Other components
 
-Other open.mp components can check lines of sight, cast rays (the first hit or all of them), find the ground, tell whether a point is inside the map, read surface flags and moving models, and find walks on the navigation mesh in C++ through [`include/3DAndreas.hpp`](include/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
+Other open.mp components reach 3DAndreas in C++ through [`include/3DAndreas.hpp`](include/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. They can check lines of sight, cast rays for the first hit or for all of them, find the ground from the columns, tell whether a point is inside the map, read surface flags and moving models, and find walks on the navigation mesh. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
 
 ## Building
 
@@ -274,11 +368,13 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_
 cmake --build build
 ```
 
-The component is written to `build/Release/3DAndreas.dll` or `build/3DAndreas.so`, the database builder to `phydb` and the builder of the navigation mesh to `navbuild` beside it. `routebench` checks the hierarchies against A* and times them without a server, and `linetest` checks how the line of a route is drawn. The Linux release is built on Ubuntu 20.04, as [`.github/workflows/main.yml`](.github/workflows/main.yml) does.
+The component is written to `build/Release/3DAndreas.dll` or `build/3DAndreas.so`, with the database builder `phydb` and the navigation mesh builder `navbuild` beside it. `routebench` checks the hierarchies against A* and times them without a server, and `linetest` checks how the line of a route is drawn. The Linux release is built on Ubuntu 20.04, as [`.github/workflows/main.yml`](.github/workflows/main.yml) does.
+
+The charts of this page come from [`docs/bench/charts.py`](docs/bench/charts.py), which reads the measurements in [`results.json`](docs/bench/results.json), and the icons of the features from [`docs/art/art.py`](docs/art/art.py). Both are plain Python with no packages to install.
 
 ## Tests
 
-The scripts in [`tests`](tests) run as the main script, print what they check and shut the server down. They work on the Los Santos airport, and the ones that use bots need the NPC component of open.mp with `max_bots` set to three or more. GitHub Actions runs `issues`, `extras`, `finite`, `moving`, `wake`, `water` and `interiors` on open.mp for Linux at every push, on Ubuntu 20.04, Debian 12 and Ubuntu 24.04.
+The scripts in [`tests`](tests) run as the main script, print what they check and shut the server down. They work on the Los Santos airport, and the ones with bots need the NPC component of open.mp with `max_bots` set to three or more. GitHub Actions runs `issues`, `extras`, `finite`, `moving`, `wake`, `water` and `interiors` on open.mp for Linux at every push, on Ubuntu 20.04, Debian 12 and Ubuntu 24.04.
 
 | Script | What it checks |
 | --- | --- |
@@ -301,7 +397,8 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`extras.pwn`](tests/extras.pwn) | The extra numbers of physics objects: the eight slots, the keys of `A3D_EXTRA_KEY`, what an object keeps after another key goes or its id comes back, and the cost of a key next to a slot. |
 | [`probes.pwn`](tests/probes.pwn) | Actors, sight in searches, points inside the map, free spots, throws, offsets, vehicle parts and the screen. |
 | [`stress.pwn`](tests/stress.pwn) | Four load scenarios, picked with `PHYBENCH_SCENARIO=1` to `4` and sized with `PHYBENCH_COUNT` on the pawncc command line. |
-| [`colandreas.pwn`](tests/colandreas.pwn) | The comparison above. Compiled with `BENCH_COLANDREAS` defined, it runs the same queries on ColAndreas. |
+| [`ground.pwn`](tests/ground.pwn) | The ground of the columns against a ray straight down: 20,000 random points, worlds, interiors, static bodies, water and a building removed for one world. |
+| [`versus.pwn`](tests/versus.pwn) | The comparison with ColAndreas and MapAndreas, which [`versus.sh`](tests/versus.sh) runs on each of them and on a server with none. |
 | [`routes.pwn`](tests/routes.pwn) | Routes of every type, their points, turns and progress, measures, the nearest place by road, ids that do not exist and the cost of each native. |
 | [`walks.pwn`](tests/walks.pwn) | The navigation mesh: walk points, random points, straight walks and walks. Needs `navmesh.db`. |
 | [`issues.pwn`](tests/issues.pwn) | The cases reported against ColAndreas: water above dry ground, the open sea, ground under an object at 1687 metres, removals of every model, the box of a turned model and ids that do not exist. |
@@ -310,13 +407,13 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`custom.pwn`](tests/custom.pwn) | The collision of custom models from their .dff files, a file without one, and a model asked for before it is added. Needs the model files named at its top in the models folder. |
 | [`compare.pwn`](tests/compare.pwn) | The comparison of routes above. Needs samp-gps-plugin with its `GPS.dat`, and its `INVALID_PATH_ID` renamed, as it clashes with open.mp. |
 
-On Windows, `run-interiors.ps1` runs the interior tests in a new server in a temporary folder, on port 7819, with the compiler, components and `world.db` of the server given, and fails when a check fails:
+On Windows, `run-interiors.ps1` runs the interior tests in a new server in a temporary folder, on port 7819, with the compiler, the components and the `world.db` of the server given, and fails when a check fails:
 
 ```powershell
 ./tests/run-interiors.ps1 -ServerRoot C:/path/to/server -Library C:/path/to/build/Release/3DAndreas.dll
 ```
 
-`-ContactCache` runs them with the contact cache on, `-Test water`, `-Test wake` and `-Test finite` run those tests, `-Test restart -Side restart-side` runs the restart test with its side script, and `-Test interiors-legacy -LegacyInclude` runs the old natives against a server that still holds the include of 0.7.2. Water decides what is under it in the world of the query and every interior, so a pool high in a building does not flood the street under its floor. The C++ interface checks every interior, except `castRayAll` and `isPointInsideMap`, which take one.
+`-ContactCache` runs them with the contact cache on. `-Test water`, `-Test wake` and `-Test finite` run those tests, `-Test restart -Side restart-side` runs the restart test with its side script, and `-Test interiors-legacy -LegacyInclude` runs the old natives against a server that still holds the include of 0.7.2. Water decides what is under it in the world of the query and in every interior, so a pool high in a building does not flood the street under its floor. The C++ interface checks every interior, except `castRayAll` and `isPointInsideMap`, which take one.
 
 From Git Bash, [`run.sh`](tests/run.sh) runs any test the same way, with the models folder of the server for `custom.pwn`, and [`compare.sh`](tests/compare.sh) runs tests on the installed and the fresh build and shows where their output differs:
 
