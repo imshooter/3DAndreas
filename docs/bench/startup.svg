@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="212" viewBox="0 0 760 212" role="img" aria-label="Start and memory"><title>Start and memory</title><style>
+text{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#191919}
+.title{font-size:15px;font-weight:600}
+.soft{fill:#666666}
+.strong{font-weight:600}
+.small{font-size:11px}
+.grid{stroke:#e7e7e7;stroke-width:1}
+.axis{stroke:#c2c2c2;stroke-width:1}
+.accent{fill:#257de0}
+.context{fill:#8c8c8c}
+.faint{fill:#c7c7c7}
+.line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.series1{fill:#257de0}.series2{fill:#f47230}.series3{fill:#00b894}
+.series1-line{stroke:#257de0}.series2-line{stroke:#f47230}.series3-line{stroke:#00b894}
+.ring{stroke:#ffffff;stroke-width:2}
+.limit{stroke:#666666;stroke-width:1}
+.step1{fill:#84b9f3}.step2{fill:#338ced}.step3{fill:#1b64be}.step4{fill:#0e3d7e}
+.ink1{fill:#0b0b0b}.ink2,.ink3,.ink4{fill:#ffffff}
+.sheet{fill:#ffffff}
+.pen{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.pen-accent{stroke:#257de0}.pen-soft{stroke:#8c8c8c}.pen-faint{stroke:#c7c7c7}
+.thin{fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-color-scheme:dark){
+text{fill:#efefef}
+.soft{fill:#9c9c9c}
+.grid{stroke:#303030}
+.axis{stroke:#474747}
+.accent{fill:#338ced}
+.context{fill:#6e6e6e}
+.faint{fill:#474747}
+.series1{fill:#338ced}.series2{fill:#e76624}.series3{fill:#00a888}
+.series1-line{stroke:#338ced}.series2-line{stroke:#e76624}.series3-line{stroke:#00a888}
+.ring{stroke:#0d1117}
+.limit{stroke:#9c9c9c}
+.step1{fill:#cce3fd}.step2{fill:#84b9f3}.step3{fill:#338ced}.step4{fill:#1757ac}
+.ink2{fill:#0b0b0b}
+.sheet{fill:#0d1117}
+.pen-accent{stroke:#338ced}.pen-soft{stroke:#6e6e6e}.pen-faint{stroke:#474747}
+}
+</style><rect class="sheet" width="760" height="212" rx="6"/><text x="24" y="30" class="title">Start and memory</text><text x="24" y="50" class="soft">Median of three launches. 3DAndreas with physics, routes and ground columns, no navigation mesh.</text><text x="24.0" y="82.0" text-anchor="start" class="strong">Ready after launch</text><text x="392.0" y="82.0" text-anchor="start" class="strong">Private memory of the server</text><text x="124.0" y="107.0" text-anchor="end" class="soft">open.mp alone</text><path class="faint" d="M134.0,96.0H159.7Q163.7,96.0 163.7,100.0V106.0Q163.7,110.0 159.7,110.0H134.0Z"/><text x="169.7" y="107.0" text-anchor="start">0.51 s</text><text x="124.0" y="131.0" text-anchor="end" class="soft">MapAndreas</text><path class="context" d="M134.0,120.0H161.2Q165.2,120.0 165.2,124.0V130.0Q165.2,134.0 161.2,134.0H134.0Z"/><text x="171.2" y="131.0" text-anchor="start">0.54 s</text><text x="124.0" y="155.0" text-anchor="end" class="soft">3DAndreas</text><path class="accent" d="M134.0,144.0H198.1Q202.1,144.0 202.1,148.0V154.0Q202.1,158.0 198.1,158.0H134.0Z"/><text x="208.1" y="155.0" text-anchor="start">1.18 s</text><text x="124.0" y="179.0" text-anchor="end" class="soft">ColAndreas</text><path class="context" d="M134.0,168.0H304.0Q308.0,168.0 308.0,172.0V178.0Q308.0,182.0 304.0,182.0H134.0Z"/><text x="314.0" y="179.0" text-anchor="start">3.02 s</text><line x1="134.0" y1="90.0" x2="134.0" y2="188.0" class="axis"/><text x="492.0" y="107.0" text-anchor="end" class="soft">open.mp alone</text><path class="faint" d="M502.0,96.0H505.8Q509.8,96.0 509.8,100.0V106.0Q509.8,110.0 505.8,110.0H502.0Z"/><text x="515.8" y="107.0" text-anchor="start">24 MB</text><text x="492.0" y="131.0" text-anchor="end" class="soft">MapAndreas</text><path class="context" d="M502.0,120.0H528.4Q532.4,120.0 532.4,124.0V130.0Q532.4,134.0 528.4,134.0H502.0Z"/><text x="538.4" y="131.0" text-anchor="start">93 MB</text><text x="492.0" y="155.0" text-anchor="end" class="soft">3DAndreas</text><path class="accent" d="M502.0,144.0H567.2Q571.2,144.0 571.2,148.0V154.0Q571.2,158.0 567.2,158.0H502.0Z"/><text x="577.2" y="155.0" text-anchor="start">211 MB</text><text x="492.0" y="179.0" text-anchor="end" class="soft">ColAndreas</text><path class="context" d="M502.0,168.0H672.0Q676.0,168.0 676.0,172.0V178.0Q676.0,182.0 672.0,182.0H502.0Z"/><text x="682.0" y="179.0" text-anchor="start">531 MB</text><line x1="502.0" y1="90.0" x2="502.0" y2="188.0" class="axis"/></svg>

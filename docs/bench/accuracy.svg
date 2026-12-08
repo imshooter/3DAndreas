@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="222" viewBox="0 0 760 222" role="img" aria-label="How close the ground height is"><title>How close the ground height is</title><style>
+text{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#191919}
+.title{font-size:15px;font-weight:600}
+.soft{fill:#666666}
+.strong{font-weight:600}
+.small{font-size:11px}
+.grid{stroke:#e7e7e7;stroke-width:1}
+.axis{stroke:#c2c2c2;stroke-width:1}
+.accent{fill:#257de0}
+.context{fill:#8c8c8c}
+.faint{fill:#c7c7c7}
+.line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.series1{fill:#257de0}.series2{fill:#f47230}.series3{fill:#00b894}
+.series1-line{stroke:#257de0}.series2-line{stroke:#f47230}.series3-line{stroke:#00b894}
+.ring{stroke:#ffffff;stroke-width:2}
+.limit{stroke:#666666;stroke-width:1}
+.step1{fill:#84b9f3}.step2{fill:#338ced}.step3{fill:#1b64be}.step4{fill:#0e3d7e}
+.ink1{fill:#0b0b0b}.ink2,.ink3,.ink4{fill:#ffffff}
+.sheet{fill:#ffffff}
+.pen{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.pen-accent{stroke:#257de0}.pen-soft{stroke:#8c8c8c}.pen-faint{stroke:#c7c7c7}
+.thin{fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-color-scheme:dark){
+text{fill:#efefef}
+.soft{fill:#9c9c9c}
+.grid{stroke:#303030}
+.axis{stroke:#474747}
+.accent{fill:#338ced}
+.context{fill:#6e6e6e}
+.faint{fill:#474747}
+.series1{fill:#338ced}.series2{fill:#e76624}.series3{fill:#00a888}
+.series1-line{stroke:#338ced}.series2-line{stroke:#e76624}.series3-line{stroke:#00a888}
+.ring{stroke:#0d1117}
+.limit{stroke:#9c9c9c}
+.step1{fill:#cce3fd}.step2{fill:#84b9f3}.step3{fill:#338ced}.step4{fill:#1757ac}
+.ink2{fill:#0b0b0b}
+.sheet{fill:#0d1117}
+.pen-accent{stroke:#338ced}.pen-soft{stroke:#6e6e6e}.pen-faint{stroke:#474747}
+}
+</style><rect class="sheet" width="760" height="222" rx="6"/><text x="24" y="30" class="title">How close the ground height is</text><text x="24" y="50" class="soft">Distance from the collision of the game as 3DAndreas reads it, at 20,000 points on dry ground</text><rect class="step1" x="24" y="64" width="10" height="10" rx="2"/><text x="40.0" y="73.0" text-anchor="start" class="soft">within 1 cm</text><rect class="step2" x="132.4" y="64" width="10" height="10" rx="2"/><text x="148.4" y="73.0" text-anchor="start" class="soft">1 to 10 cm</text><rect class="step3" x="234.4" y="64" width="10" height="10" rx="2"/><text x="250.4" y="73.0" text-anchor="start" class="soft">10 cm to 1 m</text><rect class="step4" x="349.20000000000005" y="64" width="10" height="10" rx="2"/><text x="365.2" y="73.0" text-anchor="start" class="soft">more than 1 m</text><text x="24.0" y="113.0" text-anchor="start" class="strong">ColAndreas</text><text x="24.0" y="130.0" text-anchor="start" class="soft">0.5% more than 1 m off</text><rect class="step1" x="190.0" y="100.0" width="540.2" height="28.0" rx="4"/><text x="198.0" y="118.5" text-anchor="start" class="ink1">99.3%</text><rect class="step4" x="732.2" y="100.0" width="1.0" height="28.0" rx="4"/><text x="24.0" y="171.0" text-anchor="start" class="strong">MapAndreas</text><text x="24.0" y="188.0" text-anchor="start" class="soft">4.3% more than 1 m off</text><rect class="step1" x="190.0" y="158.0" width="193.0" height="28.0" rx="4"/><text x="198.0" y="176.5" text-anchor="start" class="ink1">36%</text><rect class="step2" x="385.0" y="158.0" width="166.6" height="28.0" rx="4"/><text x="393.0" y="176.5" text-anchor="start" class="ink2">31%</text><rect class="step3" x="553.6" y="158.0" width="156.9" height="28.0" rx="4"/><text x="561.6" y="176.5" text-anchor="start" class="ink3">29%</text><rect class="step4" x="712.5" y="158.0" width="21.5" height="28.0" rx="4"/></svg>

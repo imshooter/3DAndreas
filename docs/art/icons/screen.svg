@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img" aria-label="The screen"><title>The screen</title><style>
+text{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#191919}
+.title{font-size:15px;font-weight:600}
+.soft{fill:#666666}
+.strong{font-weight:600}
+.small{font-size:11px}
+.grid{stroke:#e7e7e7;stroke-width:1}
+.axis{stroke:#c2c2c2;stroke-width:1}
+.accent{fill:#257de0}
+.context{fill:#8c8c8c}
+.faint{fill:#c7c7c7}
+.line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.series1{fill:#257de0}.series2{fill:#f47230}.series3{fill:#00b894}
+.series1-line{stroke:#257de0}.series2-line{stroke:#f47230}.series3-line{stroke:#00b894}
+.ring{stroke:#ffffff;stroke-width:2}
+.limit{stroke:#666666;stroke-width:1}
+.step1{fill:#84b9f3}.step2{fill:#338ced}.step3{fill:#1b64be}.step4{fill:#0e3d7e}
+.ink1{fill:#0b0b0b}.ink2,.ink3,.ink4{fill:#ffffff}
+.sheet{fill:#ffffff}
+.pen{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.pen-accent{stroke:#257de0}.pen-soft{stroke:#8c8c8c}.pen-faint{stroke:#c7c7c7}
+.thin{fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-color-scheme:dark){
+text{fill:#efefef}
+.soft{fill:#9c9c9c}
+.grid{stroke:#303030}
+.axis{stroke:#474747}
+.accent{fill:#338ced}
+.context{fill:#6e6e6e}
+.faint{fill:#474747}
+.series1{fill:#338ced}.series2{fill:#e76624}.series3{fill:#00a888}
+.series1-line{stroke:#338ced}.series2-line{stroke:#e76624}.series3-line{stroke:#00a888}
+.ring{stroke:#0d1117}
+.limit{stroke:#9c9c9c}
+.step1{fill:#cce3fd}.step2{fill:#84b9f3}.step3{fill:#338ced}.step4{fill:#1757ac}
+.ink2{fill:#0b0b0b}
+.sheet{fill:#0d1117}
+.pen-accent{stroke:#338ced}.pen-soft{stroke:#6e6e6e}.pen-faint{stroke:#474747}
+}
+</style><rect class="pen pen-soft" x="6.0" y="9.0" width="36.0" height="25.0" rx="3"/><line x1="17.0" y1="41.0" x2="31.0" y2="41.0" class="pen pen-soft"/><line x1="24.0" y1="34.0" x2="24.0" y2="41.0" class="pen pen-soft"/><circle class="pen pen-accent" cx="28.0" cy="21.0" r="5.0"/><line x1="28.0" y1="13.0" x2="28.0" y2="17.0" class="pen pen-accent"/><line x1="28.0" y1="25.0" x2="28.0" y2="29.0" class="pen pen-accent"/></svg>

@@ -1,6 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 0 760 360" role="img" aria-label="Time of one query against ColAndreas"><style>
-text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#3d3c39}
-.title{font-size:15px;font-weight:600;fill:#1f2328}.note{fill:#656d76}.grid{stroke:#d8dee4;stroke-width:1}
-.axis{stroke:#8c959f;stroke-width:1}.limit{stroke:#8c959f;stroke-dasharray:4 3;stroke-width:1}
-@media (prefers-color-scheme:dark){text{fill:#c9d1d9}.title{fill:#e6edf3}.note{fill:#8d96a0}.grid{stroke:#30363d}.axis{stroke:#6e7681}.limit{stroke:#6e7681}}
-</style><text class="title" x="0" y="18">Time of one query against ColAndreas</text><text class="note" x="0" y="38">Microseconds per call over the whole map</text><text x="230" y="56"><tspan fill="#8a8a85">&#9679;</tspan> ColAndreas 1.5   <tspan fill="#2a78d6">&#9679;</tspan> 3DAndreas</text><text x="220" y="91.0" text-anchor="end">Ray of 100 metres</text><rect x="230" y="74.0" width="157.4" height="16" rx="2" fill="#8a8a85"/><text class="note" x="393.4" y="86.0">7 µs</text><rect x="230" y="94.0" width="36.0" height="16" rx="2" fill="#2a78d6"/><text class="note" x="272.0" y="106.0">1.6 µs</text><text x="220" y="143.0" text-anchor="end">Line of sight</text><rect x="230" y="126.0" width="157.4" height="16" rx="2" fill="#8a8a85"/><text class="note" x="393.4" y="138.0">7 µs</text><rect x="230" y="146.0" width="31.5" height="16" rx="2" fill="#2a78d6"/><text class="note" x="267.5" y="158.0">1.4 µs</text><text x="220" y="195.0" text-anchor="end">Ground height</text><rect x="230" y="178.0" width="164.2" height="16" rx="2" fill="#8a8a85"/><text class="note" x="400.2" y="190.0">7.3 µs</text><rect x="230" y="198.0" width="40.5" height="16" rx="2" fill="#2a78d6"/><text class="note" x="276.5" y="210.0">1.8 µs</text><text x="220" y="247.0" text-anchor="end">Ray that returns every hit</text><rect x="230" y="230.0" width="427.3" height="16" rx="2" fill="#8a8a85"/><text class="note" x="663.3" y="242.0">19 µs</text><rect x="230" y="250.0" width="202.4" height="16" rx="2" fill="#2a78d6"/><text class="note" x="438.4" y="262.0">9 µs</text><text x="220" y="299.0" text-anchor="end">Contact test</text><rect x="230" y="282.0" width="157.4" height="16" rx="2" fill="#8a8a85"/><text class="note" x="393.4" y="294.0">7 µs</text><rect x="230" y="302.0" width="45.0" height="16" rx="2" fill="#2a78d6"/><text class="note" x="281.0" y="314.0">2 µs</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="426" viewBox="0 0 760 426" role="img" aria-label="Time of one query"><title>Time of one query</title><style>
+text{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#191919}
+.title{font-size:15px;font-weight:600}
+.soft{fill:#666666}
+.strong{font-weight:600}
+.small{font-size:11px}
+.grid{stroke:#e7e7e7;stroke-width:1}
+.axis{stroke:#c2c2c2;stroke-width:1}
+.accent{fill:#257de0}
+.context{fill:#8c8c8c}
+.faint{fill:#c7c7c7}
+.line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.series1{fill:#257de0}.series2{fill:#f47230}.series3{fill:#00b894}
+.series1-line{stroke:#257de0}.series2-line{stroke:#f47230}.series3-line{stroke:#00b894}
+.ring{stroke:#ffffff;stroke-width:2}
+.limit{stroke:#666666;stroke-width:1}
+.step1{fill:#84b9f3}.step2{fill:#338ced}.step3{fill:#1b64be}.step4{fill:#0e3d7e}
+.ink1{fill:#0b0b0b}.ink2,.ink3,.ink4{fill:#ffffff}
+.sheet{fill:#ffffff}
+.pen{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.pen-accent{stroke:#257de0}.pen-soft{stroke:#8c8c8c}.pen-faint{stroke:#c7c7c7}
+.thin{fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-color-scheme:dark){
+text{fill:#efefef}
+.soft{fill:#9c9c9c}
+.grid{stroke:#303030}
+.axis{stroke:#474747}
+.accent{fill:#338ced}
+.context{fill:#6e6e6e}
+.faint{fill:#474747}
+.series1{fill:#338ced}.series2{fill:#e76624}.series3{fill:#00a888}
+.series1-line{stroke:#338ced}.series2-line{stroke:#e76624}.series3-line{stroke:#00a888}
+.ring{stroke:#0d1117}
+.limit{stroke:#9c9c9c}
+.step1{fill:#cce3fd}.step2{fill:#84b9f3}.step3{fill:#338ced}.step4{fill:#1757ac}
+.ink2{fill:#0b0b0b}
+.sheet{fill:#0d1117}
+.pen-accent{stroke:#338ced}.pen-soft{stroke:#6e6e6e}.pen-faint{stroke:#474747}
+}
+</style><rect class="sheet" width="760" height="426" rx="6"/><text x="24" y="30" class="title">Time of one query</text><text x="24" y="50" class="soft">Microseconds per call over the whole map, median of three runs of tests/versus.pwn. Shorter is faster.</text><line x1="330.0" y1="74.0" x2="330.0" y2="392.0" class="grid"/><text x="330.0" y="408.0" text-anchor="middle" class="soft">0</text><line x1="410.0" y1="74.0" x2="410.0" y2="392.0" class="grid"/><text x="410.0" y="408.0" text-anchor="middle" class="soft">10 µs</text><line x1="490.0" y1="74.0" x2="490.0" y2="392.0" class="grid"/><text x="490.0" y="408.0" text-anchor="middle" class="soft">20 µs</text><line x1="570.0" y1="74.0" x2="570.0" y2="392.0" class="grid"/><text x="570.0" y="408.0" text-anchor="middle" class="soft">30 µs</text><line x1="650.0" y1="74.0" x2="650.0" y2="392.0" class="grid"/><text x="650.0" y="408.0" text-anchor="middle" class="soft">40 µs</text><text x="24.0" y="95.0" text-anchor="start" class="strong">Ray of 100 metres</text><text x="320.0" y="95.0" text-anchor="end" class="soft">3DAndreas</text><path class="accent" d="M330.0,84.0H350.6Q354.6,84.0 354.6,88.0V94.0Q354.6,98.0 350.6,98.0H330.0Z"/><text x="360.6" y="95.0" text-anchor="start">3.1 µs</text><text x="320.0" y="117.0" text-anchor="end" class="soft">ColAndreas</text><path class="context" d="M330.0,106.0H454.9Q458.9,106.0 458.9,110.0V116.0Q458.9,120.0 454.9,120.0H330.0Z"/><text x="464.9" y="117.0" text-anchor="start">16.1 µs</text><text x="24.0" y="117.0" text-anchor="start" class="soft">3DAndreas 5.2× faster</text><text x="24.0" y="153.0" text-anchor="start" class="strong">Line of sight</text><text x="320.0" y="153.0" text-anchor="end" class="soft">3DAndreas</text><path class="accent" d="M330.0,142.0H346.0Q350.0,142.0 350.0,146.0V152.0Q350.0,156.0 346.0,156.0H330.0Z"/><text x="356.0" y="153.0" text-anchor="start">2.5 µs</text><text x="320.0" y="175.0" text-anchor="end" class="soft">ColAndreas</text><path class="context" d="M330.0,164.0H455.0Q459.0,164.0 459.0,168.0V174.0Q459.0,178.0 455.0,178.0H330.0Z"/><text x="465.0" y="175.0" text-anchor="start">16.1 µs</text><text x="24.0" y="175.0" text-anchor="start" class="soft">3DAndreas 6.4× faster</text><text x="24.0" y="211.0" text-anchor="start" class="strong">Ground height</text><text x="320.0" y="211.0" text-anchor="end" class="soft">3DAndreas</text><path class="accent" d="M330.0,200.0H334.6Q338.6,200.0 338.6,204.0V210.0Q338.6,214.0 334.6,214.0H330.0Z"/><text x="344.6" y="211.0" text-anchor="start">1.07 µs</text><text x="320.0" y="233.0" text-anchor="end" class="soft">ColAndreas</text><path class="context" d="M330.0,222.0H428.2Q432.2,222.0 432.2,226.0V232.0Q432.2,236.0 428.2,236.0H330.0Z"/><text x="438.2" y="233.0" text-anchor="start">12.8 µs</text><text x="24.0" y="233.0" text-anchor="start" class="soft">3DAndreas 12× faster</text><text x="320.0" y="255.0" text-anchor="end" class="soft">MapAndreas</text><path class="context" d="M330.0,244.0H330.0Q331.4,244.0 331.4,245.4V256.6Q331.4,258.0 330.0,258.0H330.0Z"/><text x="337.4" y="255.0" text-anchor="start">0.17 µs</text><text x="24.0" y="255.0" text-anchor="start" class="soft">6.2× faster than 3DAndreas</text><text x="24.0" y="291.0" text-anchor="start" class="strong">Ray that lists every hit</text><text x="320.0" y="291.0" text-anchor="end" class="soft">3DAndreas</text><path class="accent" d="M330.0,280.0H360.8Q364.8,280.0 364.8,284.0V290.0Q364.8,294.0 360.8,294.0H330.0Z"/><text x="370.8" y="291.0" text-anchor="start">4.3 µs</text><text x="320.0" y="313.0" text-anchor="end" class="soft">ColAndreas</text><path class="context" d="M330.0,302.0H464.0Q468.0,302.0 468.0,306.0V312.0Q468.0,316.0 464.0,316.0H330.0Z"/><text x="474.0" y="313.0" text-anchor="start">17.3 µs</text><text x="24.0" y="313.0" text-anchor="start" class="soft">3DAndreas 4.0× faster</text><text x="24.0" y="349.0" text-anchor="start" class="strong">Contact test of a crate</text><text x="320.0" y="349.0" text-anchor="end" class="soft">3DAndreas</text><path class="accent" d="M330.0,338.0H352.0Q356.0,338.0 356.0,342.0V348.0Q356.0,352.0 352.0,352.0H330.0Z"/><text x="362.0" y="349.0" text-anchor="start">3.3 µs</text><text x="320.0" y="371.0" text-anchor="end" class="soft">ColAndreas</text><path class="context" d="M330.0,360.0H571.2Q575.2,360.0 575.2,364.0V370.0Q575.2,374.0 571.2,374.0H330.0Z"/><text x="581.2" y="371.0" text-anchor="start">30.6 µs</text><text x="24.0" y="371.0" text-anchor="start" class="soft">3DAndreas 9.4× faster</text><line x1="330.0" y1="74.0" x2="330.0" y2="392.0" class="axis"/></svg>

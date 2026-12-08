@@ -1,6 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 0 760 360" role="img" aria-label="Object updates sent by object count"><style>
-text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#3d3c39}
-.title{font-size:15px;font-weight:600;fill:#1f2328}.note{fill:#656d76}.grid{stroke:#d8dee4;stroke-width:1}
-.axis{stroke:#8c959f;stroke-width:1}.limit{stroke:#8c959f;stroke-dasharray:4 3;stroke-width:1}
-@media (prefers-color-scheme:dark){text{fill:#c9d1d9}.title{fill:#e6edf3}.note{fill:#8d96a0}.grid{stroke:#30363d}.axis{stroke:#6e7681}.limit{stroke:#6e7681}}
-</style><text class="title" x="0" y="18">Object updates sent by object count</text><text class="note" x="0" y="38">Moves sent to the players each second</text><line class="grid" x1="52.0" x2="600.0" y1="318.0" y2="318.0"/><text class="note" x="44.0" y="322.0" text-anchor="end">0</text><line class="grid" x1="52.0" x2="600.0" y1="265.6" y2="265.6"/><text class="note" x="44.0" y="269.6" text-anchor="end">250</text><line class="grid" x1="52.0" x2="600.0" y1="213.2" y2="213.2"/><text class="note" x="44.0" y="217.2" text-anchor="end">500</text><line class="grid" x1="52.0" x2="600.0" y1="160.8" y2="160.8"/><text class="note" x="44.0" y="164.8" text-anchor="end">750</text><line class="grid" x1="52.0" x2="600.0" y1="108.4" y2="108.4"/><text class="note" x="44.0" y="112.4" text-anchor="end">1,000</text><line class="grid" x1="52.0" x2="600.0" y1="56.0" y2="56.0"/><text class="note" x="44.0" y="60.0" text-anchor="end">1,250</text><text class="note" x="77.3" y="336" text-anchor="middle">20</text><text class="note" x="181.3" y="336" text-anchor="middle">50</text><text class="note" x="260.0" y="336" text-anchor="middle">100</text><text class="note" x="338.7" y="336" text-anchor="middle">200</text><text class="note" x="442.7" y="336" text-anchor="middle">500</text><text class="note" x="521.3" y="336" text-anchor="middle">1,000</text><text class="note" x="600.0" y="336" text-anchor="middle">2,000</text><line class="axis" x1="52.0" x2="600.0" y1="318.0" y2="318.0"/><line class="limit" x1="52.0" x2="600.0" y1="108.4" y2="108.4"/><text class="note" x="58.0" y="103.4">3dandreas.max_updates, 1000 a second</text><path d="M52.0,308.6 L130.7,299.3 L209.3,284.3 L288.0,223.9 L366.7,137.7" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="52.0" cy="308.6" r="3" fill="#2a78d6"/><circle cx="130.7" cy="299.3" r="3" fill="#2a78d6"/><circle cx="209.3" cy="284.3" r="3" fill="#2a78d6"/><circle cx="288.0" cy="223.9" r="3" fill="#2a78d6"/><circle cx="366.7" cy="137.7" r="3" fill="#2a78d6"/><path d="M102.7,309.6 L181.3,300.6 L260.0,282.8 L338.7,272.3 L417.3,267.5" fill="none" stroke="#eb6834" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="102.7" cy="309.6" r="3" fill="#eb6834"/><circle cx="181.3" cy="300.6" r="3" fill="#eb6834"/><circle cx="260.0" cy="282.8" r="3" fill="#eb6834"/><circle cx="338.7" cy="272.3" r="3" fill="#eb6834"/><circle cx="417.3" cy="267.5" r="3" fill="#eb6834"/><path d="M260.0,256.2 L364.0,215.3 L442.7,152.2 L521.3,108.2 L600.0,108.4" fill="none" stroke="#1baf7a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="260.0" cy="256.2" r="3" fill="#1baf7a"/><circle cx="364.0" cy="215.3" r="3" fill="#1baf7a"/><circle cx="442.7" cy="152.2" r="3" fill="#1baf7a"/><circle cx="521.3" cy="108.2" r="3" fill="#1baf7a"/><circle cx="600.0" cy="108.4" r="3" fill="#1baf7a"/><path d="M260.0,318.0 L364.0,318.0 L442.7,318.0 L521.3,318.0 L600.0,318.0" fill="none" stroke="#8a8a85" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="260.0" cy="318.0" r="3" fill="#8a8a85"/><circle cx="364.0" cy="318.0" r="3" fill="#8a8a85"/><circle cx="442.7" cy="318.0" r="3" fill="#8a8a85"/><circle cx="521.3" cy="318.0" r="3" fill="#8a8a85"/><circle cx="600.0" cy="318.0" r="3" fill="#8a8a85"/><text x="612.0" y="112.4"><tspan fill="#1baf7a">&#9679;</tspan> Kicked boxes</text><text x="612.0" y="141.7"><tspan fill="#2a78d6">&#9679;</tspan> Pool tables</text><text x="612.0" y="271.5"><tspan fill="#eb6834">&#9679;</tspan> Thrown waves</text><text x="612.0" y="322.0"><tspan fill="#8a8a85">&#9679;</tspan> Boxes at rest</text><text class="note" x="326.0" y="356" text-anchor="middle">Objects in play (log scale)</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="362" viewBox="0 0 760 362" role="img" aria-label="Players never get more than max_updates"><title>Players never get more than max_updates</title><style>
+text{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#191919}
+.title{font-size:15px;font-weight:600}
+.soft{fill:#666666}
+.strong{font-weight:600}
+.small{font-size:11px}
+.grid{stroke:#e7e7e7;stroke-width:1}
+.axis{stroke:#c2c2c2;stroke-width:1}
+.accent{fill:#257de0}
+.context{fill:#8c8c8c}
+.faint{fill:#c7c7c7}
+.line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.series1{fill:#257de0}.series2{fill:#f47230}.series3{fill:#00b894}
+.series1-line{stroke:#257de0}.series2-line{stroke:#f47230}.series3-line{stroke:#00b894}
+.ring{stroke:#ffffff;stroke-width:2}
+.limit{stroke:#666666;stroke-width:1}
+.step1{fill:#84b9f3}.step2{fill:#338ced}.step3{fill:#1b64be}.step4{fill:#0e3d7e}
+.ink1{fill:#0b0b0b}.ink2,.ink3,.ink4{fill:#ffffff}
+.sheet{fill:#ffffff}
+.pen{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.pen-accent{stroke:#257de0}.pen-soft{stroke:#8c8c8c}.pen-faint{stroke:#c7c7c7}
+.thin{fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-color-scheme:dark){
+text{fill:#efefef}
+.soft{fill:#9c9c9c}
+.grid{stroke:#303030}
+.axis{stroke:#474747}
+.accent{fill:#338ced}
+.context{fill:#6e6e6e}
+.faint{fill:#474747}
+.series1{fill:#338ced}.series2{fill:#e76624}.series3{fill:#00a888}
+.series1-line{stroke:#338ced}.series2-line{stroke:#e76624}.series3-line{stroke:#00a888}
+.ring{stroke:#0d1117}
+.limit{stroke:#9c9c9c}
+.step1{fill:#cce3fd}.step2{fill:#84b9f3}.step3{fill:#338ced}.step4{fill:#1757ac}
+.ink2{fill:#0b0b0b}
+.sheet{fill:#0d1117}
+.pen-accent{stroke:#338ced}.pen-soft{stroke:#6e6e6e}.pen-faint{stroke:#474747}
+}
+</style><rect class="sheet" width="760" height="362" rx="6"/><text x="24" y="30" class="title">Players never get more than max_updates</text><text x="24" y="50" class="soft">Object moves sent to the players each second, in the same runs</text><line x1="24" y1="69" x2="38" y2="69" class="line series1-line"/><text x="44.0" y="73.0" text-anchor="start" class="soft">50 kicked every two seconds</text><line x1="238.80000000000004" y1="69" x2="252.80000000000004" y2="69" class="line series2-line"/><text x="258.8" y="73.0" text-anchor="start" class="soft">50 bots walking among them</text><line x1="70.0" y1="310.0" x2="540.0" y2="310.0" class="axis"/><text x="62.0" y="314.0" text-anchor="end" class="soft">0</text><line x1="70.0" y1="240.0" x2="540.0" y2="240.0" class="grid"/><text x="62.0" y="244.0" text-anchor="end" class="soft">500</text><line x1="70.0" y1="170.0" x2="540.0" y2="170.0" class="grid"/><text x="62.0" y="174.0" text-anchor="end" class="soft">1,000</text><line x1="70.0" y1="100.0" x2="540.0" y2="100.0" class="grid"/><text x="62.0" y="104.0" text-anchor="end" class="soft">1,500</text><text x="93.5" y="328.0" text-anchor="middle" class="soft">100</text><text x="128.8" y="328.0" text-anchor="middle" class="soft">250</text><text x="187.5" y="328.0" text-anchor="middle" class="soft">500</text><text x="305.0" y="328.0" text-anchor="middle" class="soft">1,000</text><text x="540.0" y="328.0" text-anchor="middle" class="soft">2,000</text><text x="305.0" y="348.0" text-anchor="middle" class="soft">Boxes in the arena</text><line x1="70.0" y1="170.0" x2="540.0" y2="170.0" class="limit"/><text x="78.0" y="164.0" text-anchor="start" class="soft">max_updates, 1,000 a second</text><path class="line series1-line" d="M93.5,271.9L128.8,254.3L187.5,237.6L305.0,221.7L540.0,224.5"/><circle class="series1 ring" cx="93.5" cy="271.9" r="4"/><circle class="series1 ring" cx="128.8" cy="254.3" r="4"/><circle class="series1 ring" cx="187.5" cy="237.6" r="4"/><circle class="series1 ring" cx="305.0" cy="221.7" r="4"/><circle class="series1 ring" cx="540.0" cy="224.5" r="4"/><path class="line series2-line" d="M93.5,305.5L128.8,294.9L187.5,268.0L305.0,174.3L540.0,170.0"/><circle class="series2 ring" cx="93.5" cy="305.5" r="4"/><circle class="series2 ring" cx="128.8" cy="294.9" r="4"/><circle class="series2 ring" cx="187.5" cy="268.0" r="4"/><circle class="series2 ring" cx="305.0" cy="174.3" r="4"/><circle class="series2 ring" cx="540.0" cy="170.0" r="4"/><text x="564.0" y="222.5" text-anchor="start" class="strong">Kicked</text><text x="564.0" y="238.5" text-anchor="start" class="soft">611 a second</text><text x="564.0" y="168.0" text-anchor="start" class="strong">Bots walking</text><text x="564.0" y="184.0" text-anchor="start" class="soft">1,000 a second</text></svg>

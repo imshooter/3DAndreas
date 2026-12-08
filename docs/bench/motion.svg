@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="362" viewBox="0 0 760 362" role="img" aria-label="The cost follows what moves"><title>The cost follows what moves</title><style>
+text{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#191919}
+.title{font-size:15px;font-weight:600}
+.soft{fill:#666666}
+.strong{font-weight:600}
+.small{font-size:11px}
+.grid{stroke:#e7e7e7;stroke-width:1}
+.axis{stroke:#c2c2c2;stroke-width:1}
+.accent{fill:#257de0}
+.context{fill:#8c8c8c}
+.faint{fill:#c7c7c7}
+.line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.series1{fill:#257de0}.series2{fill:#f47230}.series3{fill:#00b894}
+.series1-line{stroke:#257de0}.series2-line{stroke:#f47230}.series3-line{stroke:#00b894}
+.ring{stroke:#ffffff;stroke-width:2}
+.limit{stroke:#666666;stroke-width:1}
+.step1{fill:#84b9f3}.step2{fill:#338ced}.step3{fill:#1b64be}.step4{fill:#0e3d7e}
+.ink1{fill:#0b0b0b}.ink2,.ink3,.ink4{fill:#ffffff}
+.sheet{fill:#ffffff}
+.pen{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.pen-accent{stroke:#257de0}.pen-soft{stroke:#8c8c8c}.pen-faint{stroke:#c7c7c7}
+.thin{fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-color-scheme:dark){
+text{fill:#efefef}
+.soft{fill:#9c9c9c}
+.grid{stroke:#303030}
+.axis{stroke:#474747}
+.accent{fill:#338ced}
+.context{fill:#6e6e6e}
+.faint{fill:#474747}
+.series1{fill:#338ced}.series2{fill:#e76624}.series3{fill:#00a888}
+.series1-line{stroke:#338ced}.series2-line{stroke:#e76624}.series3-line{stroke:#00a888}
+.ring{stroke:#0d1117}
+.limit{stroke:#9c9c9c}
+.step1{fill:#cce3fd}.step2{fill:#84b9f3}.step3{fill:#338ced}.step4{fill:#1757ac}
+.ink2{fill:#0b0b0b}
+.sheet{fill:#0d1117}
+.pen-accent{stroke:#338ced}.pen-soft{stroke:#6e6e6e}.pen-faint{stroke:#474747}
+}
+</style><rect class="sheet" width="760" height="362" rx="6"/><text x="24" y="30" class="title">The cost follows what moves</text><text x="24" y="50" class="soft">Share of one core 3DAndreas used on the thread of the server, boxes in a walled arena, a minute per point</text><line x1="24" y1="69" x2="38" y2="69" class="line series1-line"/><text x="44.0" y="73.0" text-anchor="start" class="soft">50 kicked every two seconds</text><line x1="238.80000000000004" y1="69" x2="252.80000000000004" y2="69" class="line series2-line"/><text x="258.8" y="73.0" text-anchor="start" class="soft">50 bots walking among them</text><line x1="447.20000000000005" y1="69" x2="461.20000000000005" y2="69" class="line series3-line"/><text x="467.2" y="73.0" text-anchor="start" class="soft">left alone</text><line x1="70.0" y1="310.0" x2="540.0" y2="310.0" class="axis"/><text x="62.0" y="314.0" text-anchor="end" class="soft">0%</text><line x1="70.0" y1="257.5" x2="540.0" y2="257.5" class="grid"/><text x="62.0" y="261.5" text-anchor="end" class="soft">2.5%</text><line x1="70.0" y1="205.0" x2="540.0" y2="205.0" class="grid"/><text x="62.0" y="209.0" text-anchor="end" class="soft">5%</text><line x1="70.0" y1="152.5" x2="540.0" y2="152.5" class="grid"/><text x="62.0" y="156.5" text-anchor="end" class="soft">7.5%</text><line x1="70.0" y1="100.0" x2="540.0" y2="100.0" class="grid"/><text x="62.0" y="104.0" text-anchor="end" class="soft">10%</text><text x="93.5" y="328.0" text-anchor="middle" class="soft">100</text><text x="128.8" y="328.0" text-anchor="middle" class="soft">250</text><text x="187.5" y="328.0" text-anchor="middle" class="soft">500</text><text x="305.0" y="328.0" text-anchor="middle" class="soft">1,000</text><text x="540.0" y="328.0" text-anchor="middle" class="soft">2,000</text><text x="305.0" y="348.0" text-anchor="middle" class="soft">Boxes in the arena</text><path class="line series1-line" d="M93.5,286.4L128.8,279.3L187.5,273.3L305.0,258.7L540.0,224.7"/><circle class="series1 ring" cx="93.5" cy="286.4" r="4"/><circle class="series1 ring" cx="128.8" cy="279.3" r="4"/><circle class="series1 ring" cx="187.5" cy="273.3" r="4"/><circle class="series1 ring" cx="305.0" cy="258.7" r="4"/><circle class="series1 ring" cx="540.0" cy="224.7" r="4"/><path class="line series2-line" d="M93.5,290.6L128.8,284.8L187.5,272.9L305.0,238.9L540.0,128.8"/><circle class="series2 ring" cx="93.5" cy="290.6" r="4"/><circle class="series2 ring" cx="128.8" cy="284.8" r="4"/><circle class="series2 ring" cx="187.5" cy="272.9" r="4"/><circle class="series2 ring" cx="305.0" cy="238.9" r="4"/><circle class="series2 ring" cx="540.0" cy="128.8" r="4"/><path class="line series3-line" d="M93.5,308.9L128.8,308.9L187.5,308.9L305.0,308.9L540.0,308.9"/><circle class="series3 ring" cx="93.5" cy="308.9" r="4"/><circle class="series3 ring" cx="128.8" cy="308.9" r="4"/><circle class="series3 ring" cx="187.5" cy="308.9" r="4"/><circle class="series3 ring" cx="305.0" cy="308.9" r="4"/><circle class="series3 ring" cx="540.0" cy="308.9" r="4"/><text x="564.0" y="222.7" text-anchor="start" class="strong">Kicked</text><text x="564.0" y="238.7" text-anchor="start" class="soft">4.06% of one core</text><text x="564.0" y="126.8" text-anchor="start" class="strong">Bots walking</text><text x="564.0" y="142.8" text-anchor="start" class="soft">8.63% of one core</text><text x="564.0" y="306.9" text-anchor="start" class="strong">At rest</text><text x="564.0" y="322.9" text-anchor="start" class="soft">0.05% of one core</text></svg>

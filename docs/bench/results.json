@@ -1,0 +1,234 @@
+{
+    "machine": "One computer, open.mp 1.6.7, 3DAndreas 0.8.6, ColAndreas 1.5, MapAndreas 1.2.1",
+    "queries": {
+        "title": "Time of one query",
+        "subtitle": "Microseconds per call over the whole map, median of three runs of tests/versus.pwn. Shorter is faster.",
+        "tools": {
+            "3dandreas": "3DAndreas",
+            "colandreas": "ColAndreas",
+            "mapandreas": "MapAndreas"
+        },
+        "queries": [
+            {
+                "name": "Ray of 100 metres",
+                "us": {
+                    "3dandreas": 3.069,
+                    "colandreas": 16.11
+                }
+            },
+            {
+                "name": "Line of sight",
+                "us": {
+                    "3dandreas": 2.5,
+                    "colandreas": 16.12
+                }
+            },
+            {
+                "name": "Ground height",
+                "us": {
+                    "3dandreas": 1.074,
+                    "colandreas": 12.777,
+                    "mapandreas": 0.173
+                }
+            },
+            {
+                "name": "Ray that lists every hit",
+                "us": {
+                    "3dandreas": 4.349,
+                    "colandreas": 17.25
+                }
+            },
+            {
+                "name": "Contact test of a crate",
+                "us": {
+                    "3dandreas": 3.25,
+                    "colandreas": 30.649
+                }
+            }
+        ]
+    },
+    "accuracy": {
+        "title": "How close the ground height is",
+        "subtitle": "Distance from the collision of the game as 3DAndreas reads it, at 20,000 points on dry ground",
+        "bands": [
+            "within 1 cm",
+            "1 to 10 cm",
+            "10 cm to 1 m",
+            "more than 1 m"
+        ],
+        "rows": [
+            {
+                "name": "ColAndreas",
+                "note": "0.5% more than 1 m off",
+                "counts": [
+                    19861,
+                    23,
+                    14,
+                    102
+                ]
+            },
+            {
+                "name": "MapAndreas",
+                "note": "4.3% more than 1 m off",
+                "counts": [
+                    7143,
+                    6175,
+                    5822,
+                    860
+                ]
+            }
+        ]
+    },
+    "startup": {
+        "title": "Start and memory",
+        "subtitle": "Median of three launches. 3DAndreas with physics, routes and ground columns, no navigation mesh.",
+        "rows": [
+            {
+                "name": "open.mp alone",
+                "seconds": 0.514,
+                "megabytes": 23.9,
+                "class": "faint"
+            },
+            {
+                "name": "MapAndreas",
+                "seconds": 0.541,
+                "megabytes": 92.7,
+                "class": "context"
+            },
+            {
+                "name": "3DAndreas",
+                "seconds": 1.18,
+                "megabytes": 211.0,
+                "class": "accent"
+            },
+            {
+                "name": "ColAndreas",
+                "seconds": 3.016,
+                "megabytes": 530.7,
+                "class": "context"
+            }
+        ]
+    },
+    "motion": {
+        "title": "The cost follows what moves",
+        "subtitle": "Share of one core 3DAndreas used on the thread of the server, boxes in a walled arena, a minute per point",
+        "x_label": "Boxes in the arena",
+        "counts": [
+            100,
+            250,
+            500,
+            1000,
+            2000
+        ],
+        "series": [
+            {
+                "name": "50 kicked every two seconds",
+                "label": "Kicked",
+                "values": [
+                    1.122,
+                    1.464,
+                    1.749,
+                    2.443,
+                    4.063
+                ]
+            },
+            {
+                "name": "50 bots walking among them",
+                "label": "Bots walking",
+                "values": [
+                    0.923,
+                    1.202,
+                    1.769,
+                    3.385,
+                    8.629
+                ]
+            },
+            {
+                "name": "left alone",
+                "label": "At rest",
+                "values": [
+                    0.052,
+                    0.053,
+                    0.053,
+                    0.053,
+                    0.053
+                ]
+            }
+        ]
+    },
+    "updates": {
+        "title": "Players never get more than max_updates",
+        "subtitle": "Object moves sent to the players each second, in the same runs",
+        "x_label": "Boxes in the arena",
+        "counts": [
+            100,
+            250,
+            500,
+            1000,
+            2000
+        ],
+        "series": [
+            {
+                "name": "50 kicked every two seconds",
+                "label": "Kicked",
+                "values": [
+                    272,
+                    398,
+                    517,
+                    631,
+                    611
+                ]
+            },
+            {
+                "name": "50 bots walking among them",
+                "label": "Bots walking",
+                "values": [
+                    32,
+                    108,
+                    300,
+                    969,
+                    1000
+                ]
+            }
+        ],
+        "limit": 1000,
+        "limit_label": "max_updates, 1,000 a second"
+    },
+    "rapier": {
+        "title": "Rapier against Jolt in 3DAndreas",
+        "subtitle": "The Rapier build divided by the Jolt build of 0.8.5, both on the thread of the server. 1× is a tie.",
+        "rows": [
+            {
+                "name": "500 boxes, 50 kicked, 50 bots",
+                "ratio": 1.024,
+                "word": "slower"
+            },
+            {
+                "name": "Eight pool tables",
+                "ratio": 1.253,
+                "word": "slower"
+            },
+            {
+                "name": "One ray across the map",
+                "ratio": 1.423,
+                "word": "slower"
+            },
+            {
+                "name": "Waves of 100 items, 50 bots",
+                "ratio": 1.618,
+                "word": "slower"
+            },
+            {
+                "name": "500 boxes at rest",
+                "ratio": 1.64,
+                "word": "slower"
+            },
+            {
+                "name": "Memory of the map",
+                "ratio": 3.848,
+                "word": "the memory",
+                "gap": 10
+            }
+        ]
+    }
+}
