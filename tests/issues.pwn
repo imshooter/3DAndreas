@@ -4,8 +4,8 @@
 /**
  * Checks the cases reported against ColAndreas that a collision library can get wrong: water
  * whose quad lies above dry ground, the open sea beyond the map, ground under an object high in
- * the sky, removals of every model, rays that end on the water, the box of a turned model and
- * ids that do not exist.
+ * the sky, removals of every model, rays that end on the water, long rays onto the crowns of
+ * trees, the box of a turned model and ids that do not exist.
  */
 
 #define STUNT_X 2320.40234
@@ -91,6 +91,46 @@ static stock Rays() {
 
     Check(A3D_RayCastAll(2000.0, -1700.0, 200.0, 2000.0, -1700.0, -50.0, xs, ys, zs, types, hitids, materials, 0) == 0, "an empty list takes no hit");
     Check(A3D_RayCastAll(2000.0, -1700.0, 200.0, 2000.0, -1700.0, -50.0, xs, ys, zs, types, hitids, materials, -3) == 0, "a negative size takes no hit");
+}
+
+/**
+ * Long rays straight down onto spheres, as the crowns of trees, which Jolt finds centimetres off
+ * from far away, and may graze where a short ray passes by: the long ray and its list must find
+ * what a short ray finds.
+ */
+static stock FarSpheres() {
+    new const
+        Float:treeX = 714.9995,
+        Float:treeY = -638.4460,
+        Float:edgeX = Float:0x448C0AB0,
+        Float:edgeY = Float:0x44D8FE4C,
+        Float:edgeTop = Float:0x4380FA11,
+        Float:edgeBottom = Float:0xC3BA5AFD
+    ;
+
+    new
+        Float:x,
+        Float:y,
+        Float:z,
+        Float:near,
+        A3D_HIT:type,
+        hitid,
+        A3D_HIT:types[1],
+        hitids[1],
+        materials[1],
+        Float:xs[1],
+        Float:ys[1],
+        Float:zs[1]
+    ;
+
+    A3D_RayCast(treeX, treeY, 30.0, treeX, treeY, 10.0, x, y, near, .flags = A3D_COLLIDE_MAP);
+    Check(A3D_RayCast(treeX, treeY, 337.563, treeX, treeY, -647.01, x, y, z, .flags = A3D_COLLIDE_MAP) && floatabs(z - near) < 0.01, "a ray from 300 metres meets a tree where a short ray does");
+    Check(A3D_RayCastAll(treeX, treeY, 337.563, treeX, treeY, -647.01, xs, ys, zs, types, hitids, materials, .flags = A3D_COLLIDE_MAP) == 1 && floatabs(zs[0] - near) < 0.01, "the list of a ray from 300 metres meets the tree there too");
+
+    A3D_RayCast(edgeX, edgeY, 31.073, edgeX, edgeY, 9.269, x, y, near, type, hitid, .flags = A3D_COLLIDE_MAP, .interiorid = 0);
+    printf("[issues] beside a crown a short ray meets model %i at %.3f", hitid, near);
+    Check(A3D_RayCast(edgeX, edgeY, edgeTop, edgeX, edgeY, edgeBottom, x, y, z, .flags = A3D_COLLIDE_MAP, .interiorid = 0) && floatabs(z - near) < 0.01, "a ray from 250 metres passes by a crown a short ray passes by");
+    Check(A3D_RayCastAll(edgeX, edgeY, edgeTop, edgeX, edgeY, edgeBottom, xs, ys, zs, types, hitids, materials, .flags = A3D_COLLIDE_MAP, .interiorid = 0) == 1 && floatabs(zs[0] - near) < 0.01, "the list of a ray from 250 metres passes by it too");
 }
 
 static stock Removals() {
@@ -203,6 +243,7 @@ public OnGameModeInit() {
     Water();
     HighGround();
     Rays();
+    FarSpheres();
     Removals();
     Bounds();
     Invalid();

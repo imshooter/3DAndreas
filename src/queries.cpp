@@ -9,6 +9,7 @@
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Collision/TransformedShape.h>
 
 #include <algorithm>
 #include <cmath>
@@ -95,19 +96,42 @@ JPH::RayCastSettings raySettings() {
 	return settings;
 }
 
-bool rounded(const JPH::BodyID& id, const JPH::SubShapeID& part) {
-	State& s = state();
-	JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), id);
-	if (!lock.Succeeded()) {
-		return false;
+/**
+ * Whether the hit of a ray on something round is there, found again close up against that body
+ * alone: along a long ray, Jolt finds the side of a sphere centimetres off and may graze one the
+ * ray misses. A hit found again takes the fraction and the part of the close ray.
+ */
+bool confirmed(const JPH::RRayCast& ray, JPH::RayCastResult& hit) {
+	float length = ray.mDirection.Length();
+	if (hit.mFraction * length <= RefineDistance) {
+		return true;
 	}
+	State& s = state();
+	JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), hit.mBodyID);
+	if (!lock.Succeeded()) {
+		return true;
+	}
+	const JPH::Body& body = lock.GetBody();
 	JPH::SubShapeID remainder;
-	const JPH::Shape* leaf = lock.GetBody().GetShape()->GetLeafShape(part, remainder);
+	const JPH::Shape* leaf = body.GetShape()->GetLeafShape(hit.mSubShapeID2, remainder);
 	if (leaf == nullptr) {
-		return false;
+		return true;
 	}
 	JPH::EShapeSubType type = leaf->GetSubType();
-	return type == JPH::EShapeSubType::Sphere || type == JPH::EShapeSubType::Capsule || type == JPH::EShapeSubType::TaperedCapsule || type == JPH::EShapeSubType::Cylinder;
+	if (type != JPH::EShapeSubType::Sphere && type != JPH::EShapeSubType::Capsule && type != JPH::EShapeSubType::TaperedCapsule && type != JPH::EShapeSubType::Cylinder) {
+		return true;
+	}
+	float margin = RefineMargin / length;
+	float before = hit.mFraction - margin;
+	JPH::RRayCast close(ray.GetPointOnRay(before), ray.mDirection * (2.0f * margin));
+	JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> again;
+	body.GetTransformedShape().CastRay(close, raySettings(), again);
+	if (!again.HadHit()) {
+		return false;
+	}
+	hit.mFraction = before + again.mHit.mFraction * 2.0f * margin;
+	hit.mSubShapeID2 = again.mHit.mSubShapeID2;
+	return true;
 }
 
 std::vector<JPH::BodyID> overlapping(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior) {
@@ -196,30 +220,31 @@ namespace {
 
 /**
  * The nearest hit of a ray among the bodies `layers` and `filter` let through: its fraction along
- * the ray, and its point and result, found again close up when a long ray hits something round.
+ * the ray, and its point and result. Something round the ray only grazed is passed, and the search
+ * goes on beyond it.
  */
 bool nearestHit(const JPH::RRayCast& ray, const JPH::BroadPhaseLayerFilter& layers, const QueryFilter& filter, float& fraction, JPH::RVec3& point, JPH::RayCastResult& result) {
 	State& s = state();
-	JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
-	s.system->GetNarrowPhaseQuery().CastRay(ray, raySettings(), collector, layers, {}, filter);
-	if (!collector.HadHit()) {
-		return false;
-	}
-	result = collector.mHit;
-	fraction = result.mFraction;
-	point = ray.GetPointOnRay(fraction);
-	float length = ray.mDirection.Length();
-	if (fraction * length > RefineDistance && rounded(result.mBodyID, result.mSubShapeID2)) {
-		JPH::Vec3 unit = ray.mDirection / length;
-		JPH::RRayCast close(point - unit * RefineMargin, unit * (2.0f * RefineMargin));
-		JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> refined;
-		s.system->GetNarrowPhaseQuery().CastRay(close, raySettings(), refined, layers, {}, filter);
-		if (refined.HadHit()) {
-			result = refined.mHit;
-			point = close.GetPointOnRay(result.mFraction);
+	float margin = RefineMargin / ray.mDirection.Length();
+	float start = 0.0f;
+	while (start < 1.0f) {
+		JPH::RRayCast rest(ray.GetPointOnRay(start), ray.mDirection * (1.0f - start));
+		JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
+		s.system->GetNarrowPhaseQuery().CastRay(rest, raySettings(), collector, layers, {}, filter);
+		if (!collector.HadHit()) {
+			return false;
 		}
+		result = collector.mHit;
+		bool there = confirmed(rest, result);
+		fraction = start + result.mFraction * (1.0f - start);
+		if (there) {
+			result.mFraction = fraction;
+			point = ray.GetPointOnRay(fraction);
+			return true;
+		}
+		start = fraction + margin;
 	}
-	return true;
+	return false;
 }
 
 }
@@ -731,22 +756,30 @@ int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior
 	JPH::AllHitCollisionCollector<JPH::CastRayCollector> collector;
 	QueryFilter filter(world, flags, interior);
 	s.system->GetNarrowPhaseQuery().CastRay(ray, raySettings(), collector, {}, {}, filter);
-	collector.Sort();
+	std::vector<JPH::RayCastResult> kept;
+	for (JPH::RayCastResult result : collector.mHits) {
+		if (confirmed(ray, result)) {
+			kept.push_back(result);
+		}
+	}
+	std::sort(kept.begin(), kept.end(), [](const JPH::RayCastResult& first, const JPH::RayCastResult& second) {
+		return first.mFraction < second.mFraction;
+	});
 	float water;
 	bool wet = (flags & CollideWater) != 0 && waterAlong(from, to, water);
-	int found = int(collector.mHits.size()) + (wet ? 1 : 0);
+	int found = int(kept.size()) + (wet ? 1 : 0);
 	int count = std::min(found, size);
 	size_t next = 0;
 	for (int index = 0; index != count; ++index) {
 		QueryHit& hit = hits[index];
 		hit = QueryHit();
-		if (wet && (next == collector.mHits.size() || water < collector.mHits[next].mFraction)) {
+		if (wet && (next == kept.size() || water < kept[next].mFraction)) {
 			hit.point = ray.GetPointOnRay(water);
 			hit.normal = direction.GetZ() > 0.0f ? -JPH::Vec3::sAxisZ() : JPH::Vec3::sAxisZ();
 			hit.type = Hit::Water;
 			wet = false;
 		} else {
-			const JPH::RayCastResult& result = collector.mHits[next++];
+			const JPH::RayCastResult& result = kept[next++];
 			hit.point = ray.GetPointOnRay(result.mFraction);
 			describe(result.mBodyID, hit);
 			inspect(result.mBodyID, result.mSubShapeID2, direction, normal, hit);
