@@ -97,7 +97,7 @@ public:
 					continue;
 				}
 				float height;
-				if (visible(entry.piece) && crossed(entry, x, y, top, bottom, height) && (!found || height > z)) {
+				if (visible(placements_[entry.piece]) && crossed(entry, x, y, top, bottom, height) && (!found || height > z)) {
 					found = true;
 					z = height;
 				}
@@ -155,7 +155,28 @@ private:
 	bool crossed(const Entry& entry, float x, float y, float top, float bottom, float& height) const;
 	void fill(std::vector<Piece> pieces);
 
-	std::vector<const Model*> models_;
+	/**
+	 * @brief      The placement of each piece. Pieces are numbered in the order of their place on the
+	 *             map, so the pieces one query reads lie near each other in memory.
+	 */
+	std::vector<uint32_t> placements_;
+
+	/**
+	 * @brief      Where the parts of the model of a piece begin in the copies below. The models are
+	 *             copied in the order of the pieces, so a query reads them from one place.
+	 */
+	struct Shape {
+		uint32_t vertex = 0;
+		uint32_t face = 0;
+		uint32_t box = 0;
+		uint32_t sphere = 0;
+	};
+
+	std::vector<Shape> shapes_;
+	std::vector<Vertex> vertices_;
+	std::vector<Face> faces_;
+	std::vector<Box> boxes_;
+	std::vector<Sphere> spheres_;
 	std::vector<Frame> frames_;
 	std::array<Level, Levels> levels_;
 	std::thread worker_;

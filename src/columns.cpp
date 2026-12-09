@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <unordered_map>
 #include <utility>
 
 namespace physics {
@@ -50,6 +51,22 @@ Point vertexOf(const Vertex& vertex) {
 }
 
 /**
+ * A number that keeps points near each other on the map near each other when sorted by it: the
+ * bits of the column and the row of a 10 cm grid, taken in turn. The point is measured from the
+ * corner of the map.
+ */
+uint32_t nearness(float across, float along) {
+	uint32_t column = uint32_t(std::clamp(across * 10.0f, 0.0f, 65535.0f));
+	uint32_t row = uint32_t(std::clamp(along * 10.0f, 0.0f, 65535.0f));
+	uint32_t code = 0;
+	for (int bit = 0; bit != 16; ++bit) {
+		code |= ((column >> bit) & 1u) << (bit * 2);
+		code |= ((row >> bit) & 1u) << (bit * 2 + 1);
+	}
+	return code;
+}
+
+/**
  * The signed area of a triangle seen from above, twice over.
  */
 float flatArea(Point a, Point b, Point c) {
@@ -77,7 +94,12 @@ void Columns::clear() {
 		worker_.join();
 	}
 	built_.store(false, std::memory_order_release);
-	models_ = {};
+	placements_ = {};
+	shapes_ = {};
+	vertices_ = {};
+	faces_ = {};
+	boxes_ = {};
+	spheres_ = {};
 	frames_ = {};
 	levels_ = {};
 }
@@ -95,7 +117,9 @@ std::chrono::steady_clock::time_point Columns::readyAt() const {
 }
 
 size_t Columns::byteCount() const {
-	size_t bytes = frames_.size() * sizeof(Frame) + models_.size() * sizeof(const Model*);
+	size_t bytes = frames_.size() * sizeof(Frame) + placements_.size() * sizeof(uint32_t);
+	bytes += shapes_.size() * sizeof(Shape) + vertices_.size() * sizeof(Vertex) + faces_.size() * sizeof(Face);
+	bytes += boxes_.size() * sizeof(Box) + spheres_.size() * sizeof(Sphere);
 	for (const Level& level : levels_) {
 		bytes += level.entries.size() * sizeof(Entry) + level.starts.size() * sizeof(uint32_t);
 	}
@@ -103,7 +127,7 @@ size_t Columns::byteCount() const {
 }
 
 bool Columns::crossed(const Entry& entry, float x, float y, float top, float bottom, float& height) const {
-	const Model& model = *models_[entry.piece];
+	const Shape& shape = shapes_[entry.piece];
 	const Frame& frame = frames_[entry.piece];
 	const std::array<float, 9>& r = frame.axes;
 	const std::array<float, 3>& t = frame.position;
@@ -117,10 +141,10 @@ bool Columns::crossed(const Entry& entry, float x, float y, float top, float bot
 	};
 	switch (entry.part & KindMask) {
 	case TrianglePart: {
-		const Face& face = model.faces[index];
-		Point a = world(vertexOf(model.vertices[face.a]));
-		Point b = world(vertexOf(model.vertices[face.b]));
-		Point c = world(vertexOf(model.vertices[face.c]));
+		const Face& face = faces_[shape.face + index];
+		Point a = world(vertexOf(vertices_[shape.vertex + face.a]));
+		Point b = world(vertexOf(vertices_[shape.vertex + face.b]));
+		Point c = world(vertexOf(vertices_[shape.vertex + face.c]));
 		Point point = { x, y, 0.0f };
 		float area = flatArea(a, b, c);
 		float weightA = flatArea(b, c, point) / area;
@@ -133,7 +157,7 @@ bool Columns::crossed(const Entry& entry, float x, float y, float top, float bot
 		break;
 	}
 	case BoxPart: {
-		const Box& box = model.boxes[index];
+		const Box& box = boxes_[shape.box + index];
 		Point centre = boxCentre(box);
 		Point half = boxHalf(box);
 		Point start = { x - t[0], y - t[1], top - t[2] };
@@ -166,7 +190,7 @@ bool Columns::crossed(const Entry& entry, float x, float y, float top, float bot
 		return true;
 	}
 	case SpherePart: {
-		const Sphere& sphere = model.spheres[index];
+		const Sphere& sphere = spheres_[shape.sphere + index];
 		Point centre = world({ sphere.x, sphere.y, sphere.z });
 		float across = sphere.radius * sphere.radius - (x - centre.x) * (x - centre.x) - (y - centre.y) * (y - centre.y);
 		if (across < 0.0f) {
@@ -186,34 +210,60 @@ bool Columns::crossed(const Entry& entry, float x, float y, float top, float bot
 }
 
 void Columns::fill(std::vector<Piece> pieces) {
-	size_t count = pieces.size();
-	if (count > 65536) {
+	std::vector<std::pair<uint32_t, uint32_t>> order;
+	for (uint32_t index = 0; index != uint32_t(pieces.size()); ++index) {
+		const Piece& piece = pieces[index];
+		if (piece.model != nullptr) {
+			order.push_back({ nearness(piece.placement.x - Origin, piece.placement.y - Origin), index });
+		}
+	}
+	if (order.size() > 65536) {
 		return;
 	}
-	models_.assign(count, nullptr);
+	std::sort(order.begin(), order.end());
+	size_t count = order.size();
+	placements_.assign(count, 0);
+	std::vector<const Model*> models(count, nullptr);
 	frames_.assign(count, Frame());
-	for (size_t index = 0; index != count; ++index) {
+	for (size_t slot = 0; slot != count; ++slot) {
+		uint32_t index = order[slot].second;
 		const Piece& piece = pieces[index];
-		if (piece.model == nullptr) {
-			continue;
-		}
+		placements_[slot] = index;
 		const Placement& placement = piece.placement;
 		JPH::Mat44 rotation = JPH::Mat44::sRotation(JPH::Quat(placement.qx, placement.qy, placement.qz, -placement.qw).Normalized());
-		Frame& frame = frames_[index];
+		Frame& frame = frames_[slot];
 		for (int row = 0; row != 3; ++row) {
 			for (int column = 0; column != 3; ++column) {
 				frame.axes[size_t(row * 3 + column)] = rotation(row, column);
 			}
 		}
 		frame.position = { placement.x, placement.y, placement.z };
-		models_[index] = piece.model;
+		models[slot] = piece.model;
+	}
+	std::unordered_map<const Model*, Shape> copied;
+	shapes_.assign(count, Shape());
+	for (size_t slot = 0; slot != count; ++slot) {
+		const Model* model = models[slot];
+		auto found = copied.find(model);
+		if (found != copied.end()) {
+			shapes_[slot] = found->second;
+			continue;
+		}
+		Shape shape;
+		shape.vertex = uint32_t(vertices_.size());
+		shape.face = uint32_t(faces_.size());
+		shape.box = uint32_t(boxes_.size());
+		shape.sphere = uint32_t(spheres_.size());
+		vertices_.insert(vertices_.end(), model->vertices.begin(), model->vertices.end());
+		faces_.insert(faces_.end(), model->faces.begin(), model->faces.end());
+		boxes_.insert(boxes_.end(), model->boxes.begin(), model->boxes.end());
+		spheres_.insert(spheres_.end(), model->spheres.begin(), model->spheres.end());
+		copied.emplace(model, shape);
+		shapes_[slot] = shape;
 	}
 	auto visit = [&](auto&& each) {
 		for (uint32_t index = 0; index != uint32_t(count) && !stopping_.load(std::memory_order_relaxed); ++index) {
-			const Model* model = models_[index];
-			if (model == nullptr) {
-				continue;
-			}
+			const Model* model = models[index];
 			const std::array<float, 9>& r = frames_[index].axes;
 			const std::array<float, 3>& t = frames_[index].position;
 			auto world = [&](Point local) -> Point {

@@ -62,7 +62,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 
 **Worlds and interiors.** A building removed with `A3D_RemoveBuilding` for one world stays in the others, and a body in world 1 never meets a body in world 0. Interiors work the same way.
 
-**The ground in about a microsecond.** Once the server runs, a thread of its own cuts the map into columns, in 0.4 s and 42 MB. `A3D_FindGround` then reads the column under the point from the top down and stops at the first surface below the start. It gives what a ray straight down gives, in about a third of the time. The map is read from the columns and the static bodies of scripts from Jolt, and until the columns are filled the ground comes from a ray.
+**The ground in about a microsecond.** Once the server runs, a thread of its own cuts the map into columns, in 0.4 s and 57 MB. `A3D_FindGround` then reads the column under the point from the top down and stops at the first surface below the start. It gives what a ray straight down gives, in about a third of the time. The map is read from the columns and the static bodies of scripts from Jolt, and until the columns are filled the ground comes from a ray.
 
 ## Compared with ColAndreas and MapAndreas
 
@@ -165,7 +165,7 @@ The README of that branch tells how it was measured and what held Rapier back.
 ## Installation
 
 1. Download the latest release from [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. Extract the `windows-x86` or the `linux-x86` zip into the folder of the server. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 42 MB.
+2. Extract the `windows-x86` or the `linux-x86` zip into the folder of the server. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 57 MB.
 3. Add `#include <3DAndreas>` to the scripts that use it, after `streamer.inc` when a script shows physics objects with streamer objects.
 
 Tested with open.mp 1.6.7 on Windows, Ubuntu 20.04, Debian 12 and Ubuntu 24.04. The Linux build needs glibc 2.27 or later and carries its own C++ library.
