@@ -1,4 +1,5 @@
 #include "physics.hpp"
+#include "hull.hpp"
 
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
@@ -396,6 +397,23 @@ bool findCollisionChunk(const std::vector<char>& data, size_t at, size_t end, in
 	return false;
 }
 
+/**
+ * The model file of a custom model of the server, from the folder of its artwork.
+ */
+bool readCustomFile(int modelid, std::vector<char>& data) {
+	State& s = state();
+	StringView dff;
+	StringView txd;
+	if (s.customModels == nullptr || !s.customModels->getCustomModelPath(modelid, dff, txd)) {
+		return false;
+	}
+	StringView folder = s.core->getConfig().getString("artwork.models_path");
+	std::string path = folder.empty() ? std::string(dff.data(), dff.size()) : std::string(folder.data(), folder.size()) + "/" + std::string(dff.data(), dff.size());
+	std::ifstream file(path, std::ios::binary);
+	data.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	return true;
+}
+
 }
 
 const Model* findModel(int modelid) {
@@ -404,15 +422,10 @@ const Model* findModel(int modelid) {
 	if (found != s.models.end()) {
 		return &found->second;
 	}
-	StringView dff;
-	StringView txd;
-	if (s.customModels == nullptr || s.customWithoutCollision.count(modelid) != 0 || !s.customModels->getCustomModelPath(modelid, dff, txd)) {
+	std::vector<char> data;
+	if (s.customWithoutCollision.count(modelid) != 0 || !readCustomFile(modelid, data)) {
 		return nullptr;
 	}
-	StringView folder = s.core->getConfig().getString("artwork.models_path");
-	std::string path = folder.empty() ? std::string(dff.data(), dff.size()) : std::string(folder.data(), folder.size()) + "/" + std::string(dff.data(), dff.size());
-	std::ifstream file(path, std::ios::binary);
-	std::vector<char> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 	size_t begin;
 	size_t size;
 	CollisionEntry entry;
@@ -423,6 +436,52 @@ const Model* findModel(int modelid) {
 	}
 	cleanModel(entry.model);
 	return &s.models.emplace(modelid, std::move(entry.model)).first->second;
+}
+
+const JPH::Shape* findDrawnShape(int modelid) {
+	State& s = state();
+	auto found = s.drawnShapes.find(modelid);
+	if (found != s.drawnShapes.end()) {
+		return found->second.GetPtr();
+	}
+	const std::vector<Corner>* hull = findHull(modelid);
+	if (hull == nullptr || hull->empty()) {
+		return nullptr;
+	}
+	JPH::Array<JPH::Vec3> points;
+	JPH::AABox bounds;
+	for (const Corner& corner : *hull) {
+		points.push_back(JPH::Vec3(corner.x, corner.y, corner.z));
+		bounds.Encapsulate(points.back());
+	}
+	JPH::ConvexHullShapeSettings settings(points, 0.0f);
+	JPH::ShapeSettings::ShapeResult result = settings.Create();
+	JPH::ShapeRefC shape;
+	if (result.IsValid()) {
+		shape = result.Get();
+	} else {
+		JPH::Vec3 half = JPH::Vec3::sMax(bounds.GetExtent(), JPH::Vec3::sReplicate(MinimumHalfExtent));
+		shape = new JPH::RotatedTranslatedShape(bounds.GetCenter(), JPH::Quat::sIdentity(), new JPH::BoxShape(half, 0.0f));
+	}
+	return s.drawnShapes.emplace(modelid, shape).first->second.GetPtr();
+}
+
+const std::vector<Corner>* findHull(int modelid) {
+	State& s = state();
+	auto found = s.hulls.find(modelid);
+	if (found != s.hulls.end()) {
+		return &found->second;
+	}
+	std::vector<char> data;
+	if (s.customWithoutDrawing.count(modelid) != 0 || !readCustomFile(modelid, data)) {
+		return nullptr;
+	}
+	std::vector<Corner> points;
+	if (!readDrawing(data.data(), data.size(), false, points)) {
+		s.customWithoutDrawing.insert(modelid);
+		return nullptr;
+	}
+	return &s.hulls.emplace(modelid, convexHull(points)).first->second;
 }
 
 State& state() {
@@ -576,6 +635,7 @@ bool loadDatabase(const std::string& path) {
 	s.placements = std::move(database.placements);
 	s.surfaces = std::move(database.surfaces);
 	s.waters = std::move(database.waters);
+	s.hulls = std::move(database.hulls);
 	indexWater();
 	loadRoutes(std::move(database.roads), std::move(database.walks));
 	return true;

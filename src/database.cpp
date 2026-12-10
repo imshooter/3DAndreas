@@ -13,8 +13,9 @@ namespace physics {
 namespace {
 
 constexpr char Magic[4] = { 'P', 'H', 'D', 'B' };
-constexpr uint32_t Version = 2;
+constexpr uint32_t Version = 3;
 constexpr uint32_t FirstVersion = 1;
+constexpr uint32_t PathsVersion = 2;
 constexpr uint16_t ColAndreasVersion = 2;
 constexpr size_t SurfaceRecord = 14;
 constexpr size_t SphereRecord = 17;
@@ -29,6 +30,23 @@ constexpr size_t ColAndreasSphereRecord = 16;
 constexpr size_t ColAndreasBoxRecord = 24;
 constexpr size_t ColAndreasFaceRecord = 36;
 constexpr size_t ColAndreasPlacementRecord = 30;
+constexpr size_t CornerRecord = 12;
+constexpr size_t HullRecord = 4;
+constexpr size_t FrameRecord = 56;
+constexpr size_t ChunkHeader = 12;
+constexpr uint32_t StructChunk = 0x01;
+constexpr uint32_t ExtensionChunk = 0x03;
+constexpr uint32_t FrameListChunk = 0x0E;
+constexpr uint32_t GeometryChunk = 0x0F;
+constexpr uint32_t ClumpChunk = 0x10;
+constexpr uint32_t AtomicChunk = 0x14;
+constexpr uint32_t GeometryListChunk = 0x1A;
+constexpr uint32_t FrameNameChunk = 0x0253F2FE;
+constexpr uint32_t TexturedGeometry = 0x04;
+constexpr uint32_t PrelitGeometry = 0x08;
+constexpr uint32_t TwiceTexturedGeometry = 0x80;
+constexpr uint32_t NativeGeometry = 0x01000000;
+constexpr uint32_t LitGeometryVersion = 0x34000;
 
 class Reader {
 public:
@@ -193,13 +211,241 @@ bool hasArea(const Vertex& a, const Vertex& b, const Vertex& c) {
 	return uy * vz - uz * vy != 0 || uz * vx - ux * vz != 0 || ux * vy - uy * vx != 0;
 }
 
+bool readHulls(Reader& reader, std::unordered_map<int, std::vector<Corner>>& hulls) {
+	uint32_t count;
+	if (!reader.read(count) || !reader.holds(count, HullRecord)) {
+		return false;
+	}
+	for (uint32_t index = 0; index != count; ++index) {
+		uint16_t modelid;
+		uint16_t corners;
+		if (!reader.read(modelid) || !reader.read(corners) || !reader.holds(corners, CornerRecord)) {
+			return false;
+		}
+		std::vector<Corner>& hull = hulls[modelid];
+		hull.resize(corners);
+		for (Corner& corner : hull) {
+			if (!reader.read(corner.x) || !reader.read(corner.y) || !reader.read(corner.z) || !finite(corner.x, corner.y, corner.z)) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+void writeHulls(Writer& writer, const std::unordered_map<int, std::vector<Corner>>& hulls) {
+	std::vector<int> ids;
+	ids.reserve(hulls.size());
+	for (const auto& entry : hulls) {
+		ids.push_back(entry.first);
+	}
+	std::sort(ids.begin(), ids.end());
+	writer.write(uint32_t(ids.size()));
+	for (int modelid : ids) {
+		const std::vector<Corner>& hull = hulls.at(modelid);
+		writer.write(uint16_t(modelid));
+		writer.write(uint16_t(hull.size()));
+		for (const Corner& corner : hull) {
+			writer.write(corner.x);
+			writer.write(corner.y);
+			writer.write(corner.z);
+		}
+	}
+}
+
+/**
+ * A chunk of a RenderWare stream: its type, the version of RenderWare that wrote it and where its
+ * data lies.
+ */
+struct Chunk {
+	uint32_t type = 0;
+	uint32_t version = 0;
+	size_t begin = 0;
+	size_t end = 0;
+};
+
+/**
+ * A frame of a model file: its axes, its position and the frame it hangs from, `-1` for the root.
+ */
+struct Frame {
+	float axes[9] = {};
+	float position[3] = {};
+	int32_t parent = -1;
+};
+
+/**
+ * The version a chunk header gives, from its library field, as `0x36003` for RenderWare 3.6.0.3.
+ */
+uint32_t versionOf(uint32_t library) {
+	if ((library & 0xFFFF0000u) == 0) {
+		return library << 8;
+	}
+	return (((library >> 14) & 0x3FF00u) + 0x30000u) | ((library >> 16) & 0x3Fu);
+}
+
+/**
+ * The chunks one after another from `begin` to `end`, each cut to what is left when its size runs
+ * past `end`.
+ */
+std::vector<Chunk> chunksOf(const char* data, size_t begin, size_t end) {
+	std::vector<Chunk> chunks;
+	size_t at = begin;
+	while (at < end && end - at >= ChunkHeader) {
+		uint32_t header[3];
+		std::memcpy(header, data + at, ChunkHeader);
+		size_t length = std::min(size_t(header[1]), end - at - ChunkHeader);
+		chunks.push_back({ header[0], versionOf(header[2]), at + ChunkHeader, at + ChunkHeader + length });
+		at += ChunkHeader + length;
+	}
+	return chunks;
+}
+
+/**
+ * Reads from a chunk in order, refusing to read past its end.
+ */
+class ChunkReader {
+public:
+	ChunkReader(const char* data, const Chunk& chunk) :
+		data_(data),
+		at_(chunk.begin),
+		end_(chunk.end) {
+	}
+
+	template <typename T>
+	bool read(T& value) {
+		if (end_ - at_ < sizeof(T)) {
+			return false;
+		}
+		std::memcpy(&value, data_ + at_, sizeof(T));
+		at_ += sizeof(T);
+		return true;
+	}
+
+	bool skip(uint64_t bytes) {
+		if (bytes > end_ - at_) {
+			return false;
+		}
+		at_ += size_t(bytes);
+		return true;
+	}
+
+private:
+	const char* data_;
+	size_t at_;
+	size_t end_;
+};
+
+/**
+ * The frames of a frame list, and the name each frame gives its part, in lower case.
+ */
+bool readFrames(const char* data, const Chunk& list, std::vector<Frame>& frames, std::vector<std::string>& names) {
+	for (const Chunk& chunk : chunksOf(data, list.begin, list.end)) {
+		if (chunk.type == StructChunk) {
+			ChunkReader reader(data, chunk);
+			uint32_t count;
+			if (!reader.read(count) || count > (chunk.end - chunk.begin) / FrameRecord) {
+				return false;
+			}
+			frames.resize(count);
+			for (Frame& frame : frames) {
+				uint32_t flags;
+				if (!reader.read(frame.axes) || !reader.read(frame.position) || !reader.read(frame.parent) || !reader.read(flags)) {
+					return false;
+				}
+			}
+		} else if (chunk.type == ExtensionChunk) {
+			std::string name;
+			for (const Chunk& plugin : chunksOf(data, chunk.begin, chunk.end)) {
+				if (plugin.type == FrameNameChunk) {
+					name.assign(data + plugin.begin, data + plugin.end);
+				}
+			}
+			std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+			names.push_back(name);
+		}
+	}
+	return true;
+}
+
+/**
+ * The vertices of the first morph target of a geometry. A geometry kept in the native form of a
+ * console holds none here.
+ */
+bool readVertices(const char* data, const Chunk& geometry, std::vector<Corner>& vertices) {
+	for (const Chunk& chunk : chunksOf(data, geometry.begin, geometry.end)) {
+		if (chunk.type != StructChunk) {
+			continue;
+		}
+		ChunkReader reader(data, chunk);
+		uint32_t format;
+		int32_t triangles;
+		int32_t count;
+		int32_t targets;
+		if (!reader.read(format) || !reader.read(triangles) || !reader.read(count) || !reader.read(targets)) {
+			return false;
+		}
+		if ((format & NativeGeometry) != 0 || triangles < 0 || count <= 0 || targets < 1) {
+			return false;
+		}
+		uint32_t sets = (format >> 16) & 0xFFu;
+		if (sets == 0) {
+			sets = (format & TwiceTexturedGeometry) != 0 ? 2 : ((format & TexturedGeometry) != 0 ? 1 : 0);
+		}
+		uint64_t lighting = chunk.version < LitGeometryVersion ? 12 : 0;
+		uint64_t colours = (format & PrelitGeometry) != 0 ? uint64_t(count) * 4 : 0;
+		uint64_t sphere = 16;
+		uint32_t hasVertices;
+		uint32_t hasNormals;
+		if (!reader.skip(lighting + colours + uint64_t(sets) * uint64_t(count) * 8 + uint64_t(triangles) * 8 + sphere)) {
+			return false;
+		}
+		if (!reader.read(hasVertices) || !reader.read(hasNormals) || hasVertices == 0) {
+			return false;
+		}
+		vertices.resize(size_t(count));
+		for (Corner& vertex : vertices) {
+			if (!reader.read(vertex.x) || !reader.read(vertex.y) || !reader.read(vertex.z) || !finite(vertex.x, vertex.y, vertex.z)) {
+				return false;
+			}
+		}
+		return true;
+	}
+	return false;
+}
+
+/**
+ * A vertex of a part moved by the frame of the part and the frames it hangs from, up to the root,
+ * whose place the object takes.
+ */
+Corner placed(const std::vector<Frame>& frames, uint32_t frame, Corner vertex) {
+	for (size_t steps = 0; frame < frames.size() && frames[frame].parent >= 0 && steps != frames.size(); ++steps) {
+		const Frame& at = frames[frame];
+		vertex = {
+			at.axes[0] * vertex.x + at.axes[3] * vertex.y + at.axes[6] * vertex.z + at.position[0],
+			at.axes[1] * vertex.x + at.axes[4] * vertex.y + at.axes[7] * vertex.z + at.position[1],
+			at.axes[2] * vertex.x + at.axes[5] * vertex.y + at.axes[8] * vertex.z + at.position[2]
+		};
+		frame = uint32_t(at.parent);
+	}
+	return vertex;
+}
+
+/**
+ * Whether the game leaves a part of a model unseen: the damaged version of an object, and the flash
+ * of a gun, which only shows as it fires.
+ */
+bool hidden(const std::string& name) {
+	bool damage = name.size() >= 4 && name.compare(name.size() - 4, 4, "_dam") == 0;
+	return damage || name.compare(0, 8, "gunflash") == 0;
+}
+
 bool readOwn(Reader& reader, Database& database) {
 	uint32_t version;
 	uint32_t surfaces;
 	uint32_t models;
 	uint32_t placements;
 	uint32_t waters;
-	if (!reader.read(version) || (version != Version && version != FirstVersion)) {
+	if (!reader.read(version) || version < FirstVersion || version > Version) {
 		return false;
 	}
 	if (!reader.read(surfaces) || !reader.read(models) || !reader.read(placements) || !reader.read(waters)) {
@@ -314,7 +560,10 @@ bool readOwn(Reader& reader, Database& database) {
 	if (version == FirstVersion) {
 		return true;
 	}
-	return readGraph(reader, database.roads) && readGraph(reader, database.walks);
+	if (!readGraph(reader, database.roads) || !readGraph(reader, database.walks)) {
+		return false;
+	}
+	return version == PathsVersion || readHulls(reader, database.hulls);
 }
 
 bool readColAndreas(Reader& reader, Database& database) {
@@ -664,6 +913,54 @@ bool readDatabase(const std::string& path, Database& database) {
 	return false;
 }
 
+bool readDrawing(const char* data, size_t size, bool framed, std::vector<Corner>& points) {
+	for (const Chunk& clump : chunksOf(data, 0, size)) {
+		if (clump.type != ClumpChunk) {
+			continue;
+		}
+		std::vector<Frame> frames;
+		std::vector<std::string> names;
+		std::vector<std::vector<Corner>> geometries;
+		std::vector<std::pair<uint32_t, uint32_t>> atomics;
+		for (const Chunk& chunk : chunksOf(data, clump.begin, clump.end)) {
+			if (chunk.type == FrameListChunk && !readFrames(data, chunk, frames, names)) {
+				return false;
+			}
+			if (chunk.type == GeometryListChunk) {
+				for (const Chunk& geometry : chunksOf(data, chunk.begin, chunk.end)) {
+					if (geometry.type == GeometryChunk) {
+						geometries.emplace_back();
+						readVertices(data, geometry, geometries.back());
+					}
+				}
+			}
+			if (chunk.type == AtomicChunk) {
+				for (const Chunk& inner : chunksOf(data, chunk.begin, chunk.end)) {
+					ChunkReader reader(data, inner);
+					uint32_t frame;
+					uint32_t geometry;
+					if (inner.type == StructChunk && reader.read(frame) && reader.read(geometry)) {
+						atomics.emplace_back(frame, geometry);
+					}
+				}
+			}
+		}
+		points.clear();
+		for (const auto& atomic : atomics) {
+			uint32_t frame = atomic.first;
+			uint32_t geometry = atomic.second;
+			if (geometry >= geometries.size() || (frame < names.size() && hidden(names[frame]))) {
+				continue;
+			}
+			for (const Corner& vertex : geometries[geometry]) {
+				points.push_back(framed ? placed(frames, frame, vertex) : vertex);
+			}
+		}
+		return !points.empty();
+	}
+	return false;
+}
+
 bool writeDatabase(const std::string& path, const Database& database) {
 	Writer writer;
 	writer.write(Magic);
@@ -746,6 +1043,7 @@ bool writeDatabase(const std::string& path, const Database& database) {
 	}
 	writeGraph(writer, database.roads);
 	writeGraph(writer, database.walks);
+	writeHulls(writer, database.hulls);
 	std::ofstream file(path, std::ios::binary | std::ios::trunc);
 	if (!file) {
 		return false;

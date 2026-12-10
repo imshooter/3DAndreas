@@ -78,6 +78,7 @@ add_library(3DAndreas SHARED
     src/database.cpp
     src/discs.cpp
     src/geometry.cpp
+    src/hull.cpp
     src/main.cpp
     src/map.cpp
     src/models.cpp
@@ -140,6 +141,11 @@ target_link_libraries(3DAndreas PRIVATE
 add_executable(phydb
     tools/builder.cpp
     src/database.cpp
+    src/hull.cpp
+)
+
+target_link_libraries(phydb PRIVATE
+    Jolt
 )
 
 if(WIN32)

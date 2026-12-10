@@ -121,6 +121,15 @@ struct CollisionEntry {
 };
 
 /**
+ * @brief      A point of a model as the game draws it, in metres from its position.
+ */
+struct Corner {
+	float x = 0.0f;
+	float y = 0.0f;
+	float z = 0.0f;
+};
+
+/**
  * @brief      A map object placed by the game, with the interior and the rotation of its IPL file.
  */
 struct Placement {
@@ -207,7 +216,8 @@ struct PathGraph {
  *             database.
  *
  * `roads` holds the paths vehicles drive and `walks` the paths pedestrians walk. A database of the
- * first version and a ColAndreas database have neither.
+ * first version and a ColAndreas database have neither. `hulls` holds the corners of the convex hull
+ * of each model as the game draws it, from its model file, which only the third version has.
  */
 struct Database {
 	bool colAndreas = false;
@@ -217,6 +227,7 @@ struct Database {
 	std::vector<Water> waters;
 	PathGraph roads;
 	PathGraph walks;
+	std::unordered_map<int, std::vector<Corner>> hulls;
 };
 
 /**
@@ -257,6 +268,18 @@ Bounds measureModel(const Model& model);
  *               face with a vertex it does not have
  */
 bool readCollision(const char* data, size_t size, CollisionEntry& entry, size_t& used);
+
+/**
+ * @brief      Read the points a model file draws: the vertices of every part the game shows, so
+ *             neither the damaged ones nor the flash of a gun. A plain object keeps them where its
+ *             file has them, as the game does, and with `framed` the frames of each part place them,
+ *             as for a weapon or an animated object. Every count and offset is checked against the
+ *             file.
+ *
+ * @return     - `true` the file draws something
+ *             - `false` it holds no clump, or no part with vertices
+ */
+bool readDrawing(const char* data, size_t size, bool framed, std::vector<Corner>& points);
 
 /**
  * @brief      Weld the vertices of a model that lie at the same place, drop faces without area and

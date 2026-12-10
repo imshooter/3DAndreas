@@ -22,6 +22,17 @@ namespace {
 
 constexpr float RefineDistance = 50.0f;
 constexpr float RefineMargin = 1.0f;
+
+/**
+ * A contact stands in the way of a sweep when its normal faces the motion more than this, the
+ * cosine of 84 degrees.
+ */
+constexpr float InTheWay = 0.1f;
+
+/**
+ * How far a contact may reach into the swept shape and still only touch it.
+ */
+constexpr float TouchDepth = 0.01f;
 constexpr float DegreesToRadians = 3.14159265f / 180.0f;
 
 uint32_t bitOf(Kind kind) {
@@ -370,6 +381,71 @@ bool sweepSphere(float radius, Vector3 from, Vector3 to, int world, uint32_t fla
 	return true;
 }
 
+/**
+ * The nearest hit of a shape cast, past what the shape only touches without being in its way, such
+ * as a wall it slides down or a floor it rises from.
+ */
+class AheadCollector : public JPH::CastShapeCollector {
+public:
+	explicit AheadCollector(JPH::Vec3Arg direction) :
+		direction_(direction.Normalized()) {
+	}
+
+	void AddHit(const JPH::ShapeCastResult& result) override {
+		JPH::Vec3 axis = result.mPenetrationAxis;
+		bool facing = !axis.IsNearZero() && axis.Normalized().Dot(direction_) >= InTheWay;
+		if (!facing && result.mPenetrationDepth < TouchDepth) {
+			return;
+		}
+		float early = result.GetEarlyOutFraction();
+		if (!hadHit_ || early < hit_.GetEarlyOutFraction()) {
+			UpdateEarlyOutFraction(early);
+			hit_ = result;
+			hadHit_ = true;
+		}
+	}
+
+	bool hadHit() const {
+		return hadHit_;
+	}
+
+	const JPH::ShapeCastResult& hit() const {
+		return hit_;
+	}
+
+private:
+	JPH::Vec3 direction_;
+	JPH::ShapeCastResult hit_;
+	bool hadHit_ = false;
+};
+
+/**
+ * Moves a shape turned by `rotation` from `from` towards `to` and finds where its position stands
+ * when it first touches something in its way.
+ */
+bool sweepShape(const JPH::Shape* shape, Vector3 from, Vector3 to, Vector3 rotation, int world, uint32_t flags, QueryHit& hit, int interior) {
+	State& s = state();
+	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
+	if (direction.IsNearZero()) {
+		return false;
+	}
+	JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(shape, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(toJolt(rotation), toJoltPoint(from)), direction);
+	JPH::ShapeCastSettings settings;
+	settings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
+	settings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
+	settings.mReturnDeepestPoint = true;
+	AheadCollector collector(direction);
+	QueryFilter filter(world, flags, interior);
+	s.system->GetNarrowPhaseQuery().CastShape(cast, settings, toJoltPoint(from), collector, {}, {}, filter);
+	if (!collector.hadHit()) {
+		return false;
+	}
+	hit.point = toJoltPoint(from) + direction * collector.hit().mFraction;
+	describe(collector.hit().mBodyID2, hit);
+	inspect(collector.hit().mBodyID2, collector.hit().mSubShapeID2, direction, false, hit);
+	return true;
+}
+
 bool touching(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior) {
 	State& s = state();
 	JPH::CollideShapeSettings settings;
@@ -488,6 +564,22 @@ cell AMX_NATIVE_CALL A3D_SweepSphere(AMX* amx, const cell* params) {
 	writeCell(amx, params[11], cell(hit.type));
 	writeCell(amx, params[12], hit.id);
 	writeCell(amx, params[13], hit.material);
+	return true;
+}
+
+cell AMX_NATIVE_CALL A3D_SweepModel(AMX* amx, const cell* params) {
+	Vector3 to = readVector(params, 5);
+	Vector3 rotation = readVector(params, 8);
+	const JPH::Shape* shape = finite(rotation) ? findDrawnShape(params[1]) : nullptr;
+	QueryHit hit;
+	if (shape == nullptr || !sweepShape(shape, readVector(params, 2), to, rotation, params[17], uint32_t(params[18]), hit, optional(params, 19, -1))) {
+		writeVector(amx, params, 11, to);
+		return false;
+	}
+	writeVector(amx, params, 11, toPoint(hit.point));
+	writeCell(amx, params[14], cell(hit.type));
+	writeCell(amx, params[15], hit.id);
+	writeCell(amx, params[16], hit.material);
 	return true;
 }
 
@@ -731,6 +823,7 @@ const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_IsLineOfSight", A3D_IsLineOfSight },
 	{ "A3D_FindGround", A3D_FindGround },
 	{ "A3D_SweepSphere", A3D_SweepSphere },
+	{ "A3D_SweepModel", A3D_SweepModel },
 	{ "A3D_OverlapSphere", A3D_OverlapSphere },
 	{ "A3D_OverlapBox", A3D_OverlapBox },
 	{ "A3D_OverlapModel", A3D_OverlapModel },

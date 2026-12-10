@@ -1,4 +1,8 @@
 #include "../src/database.hpp"
+#include "../src/hull.hpp"
+
+#include <Jolt/Jolt.h>
+#include <Jolt/Core/Memory.h>
 
 #include <algorithm>
 #include <chrono>
@@ -31,9 +35,19 @@ struct Archive {
 	std::unordered_map<std::string, Entry> byName;
 };
 
+/**
+ * The model file a model is drawn from, and whether the frames of the file place its parts, as for
+ * a weapon or an animated object.
+ */
+struct Drawn {
+	std::string file;
+	bool framed = false;
+};
+
 struct Names {
 	std::unordered_map<std::string, int> ids;
 	std::unordered_map<int, std::string> names;
+	std::unordered_map<int, Drawn> drawn;
 };
 
 std::string lower(std::string text) {
@@ -189,7 +203,7 @@ void readDefinitions(const std::filesystem::path& path, Names& names) {
 			section.clear();
 			continue;
 		}
-		if (section != "objs" && section != "tobj" && section != "anim") {
+		if (section != "objs" && section != "tobj" && section != "anim" && section != "weap") {
 			continue;
 		}
 		std::vector<std::string> parts = fields(line);
@@ -199,6 +213,10 @@ void readDefinitions(const std::filesystem::path& path, Names& names) {
 		char* stop = nullptr;
 		long id = std::strtol(parts[0].c_str(), &stop, 10);
 		if (stop == parts[0].c_str()) {
+			continue;
+		}
+		names.drawn[int(id)] = { lower(parts[1]) + ".dff", section == "anim" || section == "weap" };
+		if (section == "weap") {
 			continue;
 		}
 		names.ids[lower(parts[1])] = int(id);
@@ -554,6 +572,7 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 	auto start = std::chrono::steady_clock::now();
+	JPH::RegisterDefaultAllocator();
 	std::filesystem::path game = argv[1];
 	std::string output = argv[2];
 	bool samp = !(argc > 3 && std::string(argv[3]) == "--no-samp");
@@ -580,6 +599,7 @@ int main(int argc, char** argv) {
 	std::vector<std::string> files = { "models/gta3.img", "models/gta_int.img" };
 	if (samp) {
 		files.push_back("SAMP/SAMPCOL.img");
+		files.push_back("SAMP/SAMP.img");
 	}
 	for (const std::string& file : files) {
 		Archive archive;
@@ -684,6 +704,33 @@ int main(int argc, char** argv) {
 		std::printf("cannot read the paths nodes0.dat to nodes63.dat\n");
 		return 1;
 	}
+	size_t corners = 0;
+	size_t largestHull = 0;
+	size_t missingDrawings = 0;
+	size_t unreadDrawings = 0;
+	for (const auto& entry : names.drawn) {
+		const Archive* holder = nullptr;
+		for (const Archive& archive : archives) {
+			if (archive.byName.count(entry.second.file) != 0) {
+				holder = &archive;
+			}
+		}
+		if (holder == nullptr || entry.first < 0 || entry.first > 65535) {
+			++missingDrawings;
+			continue;
+		}
+		std::vector<char> data = readEntry(*holder, holder->byName.at(entry.second.file));
+		std::vector<Corner> points;
+		if (!readDrawing(data.data(), data.size(), entry.second.framed, points)) {
+			++unreadDrawings;
+			continue;
+		}
+		std::vector<Corner>& hull = database.hulls[entry.first];
+		hull = convexHull(points);
+		corners += hull.size();
+		largestHull = std::max(largestHull, hull.size());
+	}
+
 	readSurfaces(resolve(game, "data/surfinfo.dat"), database.surfaces);
 	readWater(resolve(game, "data/water.dat"), database.waters);
 
@@ -704,6 +751,7 @@ int main(int argc, char** argv) {
 	std::printf("%zu faces and %zu vertices kept of %zu and %zu, %zu faces without area or given twice\n", faces, vertices, readFaces, readVertices, droppedFaces);
 	std::printf("%zu placements of %zu read (%d streams, %zu of models without collision), %zu water polygons, %zu surfaces\n", database.placements.size(), placements.size(), streams, withoutCollision, database.waters.size(), database.surfaces.size());
 	std::printf("%zu road nodes and %zu links, %zu walk nodes and %zu links\n", database.roads.nodes.size(), database.roads.links.size(), database.walks.nodes.size(), database.walks.links.size());
+	std::printf("%zu models drawn by %zu hull corners, at most %zu, %zu model files missing and %zu unread\n", database.hulls.size(), corners, largestHull, missingDrawings, unreadDrawings);
 	std::printf("%s written in %.2f s, %ju bytes\n", output.c_str(), seconds, uintmax_t(std::filesystem::file_size(output)));
 	return 0;
 }

@@ -357,6 +357,9 @@ struct State {
 	std::mt19937 random;
 	std::unordered_map<int, Model> models;
 	std::unordered_set<int> customWithoutCollision;
+	std::unordered_map<int, std::vector<Corner>> hulls;
+	std::unordered_set<int> customWithoutDrawing;
+	std::unordered_map<int, JPH::ShapeRefC> drawnShapes;
 	std::unordered_map<int, ModelSettings> modelSettings;
 	std::unordered_map<int, ModelSettings> modelValues;
 	std::vector<Placement> placements;
@@ -581,6 +584,25 @@ void forgetRemovals(AMX* amx);
  *             - `nullptr` neither has it
  */
 const Model* findModel(int modelid);
+
+/**
+ * @brief      The corners of the convex hull of a model as the game draws it: from the database, or
+ *             for a custom model of the server from its model file, read the first time it is asked
+ *             for.
+ *
+ * @return     - the corners
+ *             - `nullptr` neither has it
+ */
+const std::vector<Corner>* findHull(int modelid);
+
+/**
+ * @brief      The shape of a model as the game draws it, its convex hull, made the first time it is
+ *             asked for. A model that holds no volume, such as a flat sign, is a thin box.
+ *
+ * @return     - the shape
+ *             - `nullptr` `findHull` has no hull of the model
+ */
+const JPH::Shape* findDrawnShape(int modelid);
 
 /**
  * @brief      The shape a model collides with when it stands still.

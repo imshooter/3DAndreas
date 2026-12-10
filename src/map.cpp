@@ -1,5 +1,7 @@
 #include "physics.hpp"
 
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -9,6 +11,48 @@ namespace physics {
 namespace {
 
 constexpr float GameFrames = 50.0f;
+constexpr unsigned MaxFaceVertices = 256;
+
+/**
+ * Whether the centre of mass of a hull, the origin of its points, stands over one of its faces.
+ */
+bool standsOver(const JPH::ConvexHullShape& hull, unsigned face) {
+	unsigned vertices[MaxFaceVertices];
+	unsigned count = std::min(hull.GetFaceVertices(face, MaxFaceVertices, vertices), MaxFaceVertices);
+	const JPH::Plane& plane = hull.GetPlanes()[face];
+	JPH::Vec3 normal = plane.GetNormal();
+	JPH::Vec3 centre = -normal * plane.GetConstant();
+	for (unsigned index = 0; index != count; ++index) {
+		JPH::Vec3 from = hull.GetPoint(vertices[index]);
+		JPH::Vec3 to = hull.GetPoint(vertices[(index + 1) % count]);
+		if ((to - from).Cross(centre - from).Dot(normal) < 0.0f) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * The turn nearest to `turn` in which a hull lies on one of its faces on level ground: of the faces
+ * its centre of mass stands over, the one turned nearest straight down, brought straight down.
+ */
+JPH::Quat restingTurn(const JPH::ConvexHullShape& hull, JPH::QuatArg turn) {
+	JPH::Vec3 down = turn.Conjugated() * -JPH::Vec3::sAxisZ();
+	const JPH::Array<JPH::Plane>& planes = hull.GetPlanes();
+	int best = -1;
+	float nearest = -2.0f;
+	for (unsigned face = 0; face != hull.GetNumFaces(); ++face) {
+		float facing = planes[face].GetNormal().Dot(down);
+		if (facing > nearest && standsOver(hull, face)) {
+			best = int(face);
+			nearest = facing;
+		}
+	}
+	if (best < 0) {
+		return turn;
+	}
+	return (turn * JPH::Quat::sFromTo(planes[size_t(best)].GetNormal(), down)).Normalized();
+}
 
 bool nearPlacement(uint32_t index, int modelid, Vector3 centre, float radius, int interior) {
 	State& s = state();
@@ -165,6 +209,39 @@ cell AMX_NATIVE_CALL A3D_GetModelBoundingBox(AMX* amx, const cell* params) {
 	return true;
 }
 
+cell AMX_NATIVE_CALL A3D_GetModelVisualBox(AMX* amx, const cell* params) {
+	const std::vector<Corner>* hull = findHull(params[1]);
+	Vector3 rotation(optionalFloat(params, 8, 0.0f), optionalFloat(params, 9, 0.0f), optionalFloat(params, 10, 0.0f));
+	if (hull == nullptr || hull->empty() || !finite(rotation)) {
+		return false;
+	}
+	JPH::Quat turn = toJolt(rotation);
+	JPH::Vec3 low = JPH::Vec3::sReplicate(1e30f);
+	JPH::Vec3 high = JPH::Vec3::sReplicate(-1e30f);
+	for (const Corner& corner : *hull) {
+		JPH::Vec3 point = turn * JPH::Vec3(corner.x, corner.y, corner.z);
+		low = JPH::Vec3::sMin(low, point);
+		high = JPH::Vec3::sMax(high, point);
+	}
+	writeVector(amx, params, 2, Vector3(low.GetX(), low.GetY(), low.GetZ()));
+	writeVector(amx, params, 5, Vector3(high.GetX(), high.GetY(), high.GetZ()));
+	return true;
+}
+
+cell AMX_NATIVE_CALL A3D_GetModelRestRotation(AMX* amx, const cell* params) {
+	Vector3 rotation = readVector(params, 2);
+	const JPH::Shape* shape = finite(rotation) ? findDrawnShape(params[1]) : nullptr;
+	if (shape == nullptr) {
+		return false;
+	}
+	JPH::Quat turn = toJolt(rotation);
+	if (shape->GetSubType() == JPH::EShapeSubType::ConvexHull) {
+		turn = restingTurn(static_cast<const JPH::ConvexHullShape&>(*shape), turn);
+	}
+	writeVector(amx, params, 5, toEuler(turn));
+	return true;
+}
+
 cell AMX_NATIVE_CALL A3D_GetModelBoundingSphere(AMX* amx, const cell* params) {
 	const Model* model = findModel(params[1]);
 	if (model == nullptr) {
@@ -214,6 +291,8 @@ const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_GetWaterLevel", A3D_GetWaterLevel },
 	{ "A3D_IsPointInWater", A3D_IsPointInWater },
 	{ "A3D_GetModelBoundingBox", A3D_GetModelBoundingBox },
+	{ "A3D_GetModelVisualBox", A3D_GetModelVisualBox },
+	{ "A3D_GetModelRestRotation", A3D_GetModelRestRotation },
 	{ "A3D_GetModelBoundingSphere", A3D_GetModelBoundingSphere },
 	{ "A3D_GetModelPhysics", A3D_GetModelPhysics },
 	{ "A3D_GetMaterialName", A3D_GetMaterialName },

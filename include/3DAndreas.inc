@@ -967,6 +967,42 @@ native bool:A3D_FindGround(Float:x, Float:y, Float:z, &Float:groundZ, worldid = 
 native bool:A3D_SweepSphere(Float:radius, Float:startX, Float:startY, Float:startZ, Float:endX, Float:endY, Float:endZ, &Float:x, &Float:y, &Float:z, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
 
 /**
+ * @brief      Move a model, as the game draws it, along a segment and find where it first touches
+ *             something, such as an item lowered until it rests on a table or the ground.
+ *
+ * The model is the convex hull of what its model file draws, turned by the rotation, and it does
+ * not touch water. One that starts inside something stops where it starts. Something it only
+ * touches without being in its way, such as a wall it slides down or a floor it rises from, does
+ * not stop it.
+ *
+ * @param      modelid     Model to move, custom models included.
+ * @param      startX      Start of its position on the X axis.
+ * @param      startY      Start on the Y axis.
+ * @param      startZ      Start on the Z axis.
+ * @param      endX        End of its position on the X axis.
+ * @param      endY        End on the Y axis.
+ * @param      endZ        End on the Z axis.
+ * @param      rx          Rotation of the model on the X axis.
+ * @param      ry          Rotation of the model on the Y axis.
+ * @param      rz          Rotation of the model on the Z axis.
+ * @param      x           Position where it stops on the X axis, or the end when nothing is touched.
+ * @param      y           Position on the Y axis.
+ * @param      z           Position on the Z axis.
+ * @param      type        What it touched.
+ * @param      hitid       Model of the map object, or the physics object, static object, player,
+ *                         vehicle or actor touched.
+ * @param      material    Surface of the game touched, see `A3D_GetMaterialName`.
+ * @param      worldid     Virtual world to look in, or `-1` for every world.
+ * @param      flags       What the model may touch.
+ * @param      interiorid  Interior it applies to, or `-1` for every interior.
+ *
+ * @return     - `true` the model touched something
+ *             - `false` it reached the end, the database does not know how the model is drawn, or
+ *               the rotation is not finite
+ */
+native bool:A3D_SweepModel(modelid, Float:startX, Float:startY, Float:startZ, Float:endX, Float:endY, Float:endZ, Float:rx, Float:ry, Float:rz, &Float:x, &Float:y, &Float:z, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
+
+/**
  * @brief      Find everything a sphere overlaps.
  *
  * @param      x           Centre on the X axis.
@@ -1489,6 +1525,53 @@ native bool:A3D_IsPointInWater(Float:x, Float:y, Float:z, &Float:depth = 0.0, wo
  *             - `false` the database does not know the model, or the rotation is not finite
  */
 native bool:A3D_GetModelBoundingBox(modelid, &Float:minX, &Float:minY, &Float:minZ, &Float:maxX, &Float:maxY, &Float:maxZ, Float:rx = 0.0, Float:ry = 0.0, Float:rz = 0.0);
+
+/**
+ * @brief      Find the box that holds a model as the game draws it, around its position.
+ *
+ * The box holds what the model file draws rather than the collision, which can reach well past it,
+ * and weapons, which have no collision, have one too. With a rotation it holds the drawn model
+ * turned, tight to it: `minZ` is how far the model reaches under its position, so an object placed
+ * `-minZ` above a floor rests on it, standing or lying.
+ *
+ * @param      modelid  Model to read, custom models included.
+ * @param      minX     Lowest corner on the X axis.
+ * @param      minY     Lowest corner on the Y axis.
+ * @param      minZ     Lowest corner on the Z axis.
+ * @param      maxX     Highest corner on the X axis.
+ * @param      maxY     Highest corner on the Y axis.
+ * @param      maxZ     Highest corner on the Z axis.
+ * @param      rx       Rotation of the model on the X axis.
+ * @param      ry       Rotation of the model on the Y axis.
+ * @param      rz       Rotation of the model on the Z axis.
+ *
+ * @return     - `true` the box was written
+ *             - `false` the database does not know how the model is drawn, or the rotation is not
+ *               finite
+ */
+native bool:A3D_GetModelVisualBox(modelid, &Float:minX, &Float:minY, &Float:minZ, &Float:maxX, &Float:maxY, &Float:maxZ, Float:rx = 0.0, Float:ry = 0.0, Float:rz = 0.0);
+
+/**
+ * @brief      Find how a model, as the game draws it, rests on level ground when it is laid there
+ *             with a rotation, such as a gun laid on its side lying along its length.
+ *
+ * Of the faces of its convex hull its centre of mass stands over, the ones it could rest on, the face
+ * nearest to its bottom as turned is brought straight down by the smallest rotation. A model that
+ * holds no volume keeps the rotation it is given.
+ *
+ * @param      modelid  Model to lay down, custom models included.
+ * @param      rx       Rotation it is laid with on the X axis.
+ * @param      ry       Rotation on the Y axis.
+ * @param      rz       Rotation on the Z axis.
+ * @param      restX    Rotation it rests with on the X axis.
+ * @param      restY    Rotation on the Y axis.
+ * @param      restZ    Rotation on the Z axis.
+ *
+ * @return     - `true` the rotation was written
+ *             - `false` the database does not know how the model is drawn, or the rotation is not
+ *               finite
+ */
+native bool:A3D_GetModelRestRotation(modelid, Float:rx, Float:ry, Float:rz, &Float:restX, &Float:restY, &Float:restZ);
 
 /**
  * @brief      Find the sphere that holds a model, around its position.
