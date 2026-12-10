@@ -24,7 +24,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 <tr>
 <td valign="top"><img src="docs/art/icons/worlds.svg" width="40" alt=""><br><b>Worlds and interiors</b><br>Bodies and queries keep to their own world and interior.</td>
 <td valign="top"><img src="docs/art/icons/players.svg" width="40" alt=""><br><b>Players, vehicles and actors</b><br>Capsules and boxes that push objects and stop rays.</td>
-<td valign="top"><img src="docs/art/icons/map.svg" width="40" alt=""><br><b>The map</b><br>Water, free spots, throws, model data and building removal.</td>
+<td valign="top"><img src="docs/art/icons/map.svg" width="40" alt=""><br><b>The map</b><br>Water, free spots, throws, drawn models and building removal.</td>
 </tr>
 <tr>
 <td valign="top"><img src="docs/art/icons/screen.svg" width="40" alt=""><br><b>The screen</b><br>Where a point shows on screen, and what a point of the screen shows.</td>
@@ -46,7 +46,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 - **World queries.** Rays give the point, the normal, the model and the surface of the game they hit. Rays can also return every hit, and there are lines of sight, ground heights, sphere sweeps and the overlaps of a sphere, a box or a model. The ground height comes from columns of the map in about a microsecond, as exact as a ray.
 - **Worlds and interiors.** Bodies and queries belong to a virtual world and an interior, so two houses built in the same interior never touch. Players and vehicles follow their own. The map keeps the interior of each of its pieces, and the pieces the game shows in every interior, its area 13, count in each. `A3D_SetInterior` moves a body to another interior. The `interiorid` of every native is optional and `-1` means every interior, so older scripts work as before.
 - **Players, vehicles and actors.** Players on foot and actors are capsules, and vehicles are boxes that move with them, so objects bounce off them and queries find them. A player pushes a pile of crates the way a person would, without throwing them. Searches in a sphere or a cone can require a line of sight, and the camera of a player tells what they look at.
-- **The map.** Water levels, points under water or inside the collision of the map, free spots on the ground, predicted throws, the size of a model turned any way and its `object.dat` data, building removal for every virtual world or for one, and the collision of custom models, read from their .dff files.
+- **The map.** Water levels, points under water or inside the collision of the map, free spots on the ground, predicted throws, the size of a model turned any way by its collision or as the game draws it, how it comes to rest on the ground and where it stops when swept, its `object.dat` data, building removal for every virtual world or for one, and the collision and the drawing of custom models, read from their .dff files.
 - **The screen.** Where a point of the world shows on the screen of a player, and what a point of the screen shows, in text draw units.
 - **Geometry.** The rotation that stands an object on a slope, reflections, offsets from objects and vehicles, the parts of a vehicle, and quaternions.
 - **Routes.** The fastest or the shortest way by road, keeping to the one way streets of the game or driving them both ways for the emergency services, and the ways on the roads the traffic drives, by boat and on foot. Contraction hierarchies find each route in some tens of microseconds. A route pays for its turns and gives its points, turn by turn directions and the progress of a player along it. One search finds the nearest of many places by road.
@@ -63,6 +63,111 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 **Worlds and interiors.** A building removed with `A3D_RemoveBuilding` for one world stays in the others, and a body in world 1 never meets a body in world 0. Interiors work the same way.
 
 **The ground in about a microsecond.** Once the server runs, a thread of its own cuts the map into columns, in 0.4 s and 57 MB. `A3D_FindGround` then reads the column under the point from the top down and stops at the first surface below the start. It gives what a ray straight down gives, in about a third of the time. The map is read from the columns and the static bodies of scripts from Jolt, and until the columns are filled the ground comes from a ray.
+
+## Items on the ground
+
+`world.db` also keeps every model the way the game draws it, as the convex hull of its .dff file, for 15,743 models, among them the weapons and the objects SA-MP adds. Custom models read theirs from their own .dff file. Three natives use it:
+
+- `A3D_GetModelVisualBox` gives the box of the drawn model turned any way, so its lowest point is known.
+- `A3D_GetModelRestRotation` gives the rotation in which the model rests on its face nearest below.
+- `A3D_SweepModel` moves the drawn model along a segment until it touches something.
+
+The pictures, taken in the game, show items a gamemode puts on the ground with them, each case before and after from the same camera.
+
+![A gift, a potted palm and a television placed by their collision and by their drawn models](docs/items/drawn.jpg)
+
+The collision box of a model often reaches past what it draws. Placed by it, the gift sank halfway into the tarmac, the potted palm floated a metre above it and the stand of the television sank out of sight. Placed by the drawn box, each stands on the ground.
+
+![Guns laid on their side, resting on the barrel and along their length](docs/items/rest.jpg)
+
+A gun laid on its side with a quarter turn rested on the tip of its barrel, since no gun of the game is modelled quite straight. Brought to rest, it lies along its length. The AK-47 turns 7 degrees and goes from 13 to 5 centimetres high.
+
+![Items on a slope of Mount Chiliad, upright and turned to the slope](docs/items/slope.jpg)
+
+On a slope of 29 degrees the items take the tilt of the ground under them from `A3D_GetSurfaceRotation` and rest on it, where upright they sank into the hill.
+
+![Pizza boxes put down at a table, under it and on it](docs/items/table.jpg)
+
+A bot puts a pizza box down in front of it three times. Swept down from its hands, the box lands on the table, rests on the edge where it hangs over it, and reaches the ground clear of it.
+
+![A crate put down in front of a wall, in it and against it](docs/items/wall.jpg)
+
+Swept forward from the hands first, a crate stops against a wall instead of going into it. This example puts a gun down in front of a player the same way, forward from the hands and then down:
+
+```pawn
+#define GUN_MODEL                       (355)
+#define DROP_DISTANCE                   (0.85)
+#define HAND_HEIGHT                     (0.2)
+#define DROP_DEPTH                      (3.0)
+
+stock PutGunDown(playerid) {
+    new
+        Float:x,
+        Float:y,
+        Float:z,
+        Float:angle,
+        Float:rx,
+        Float:ry,
+        Float:rz
+    ;
+
+    GetPlayerPos(playerid, x, y, z);
+    GetPlayerFacingAngle(playerid, angle);
+
+    if (!A3D_GetModelRestRotation(GUN_MODEL, 90.0, 0.0, angle, rx, ry, rz)) {
+        return INVALID_OBJECT_ID;
+    }
+
+    new const
+        Float:handZ = z + HAND_HEIGHT,
+        Float:frontX = x + DROP_DISTANCE * floatsin(-angle, degrees),
+        Float:frontY = y + DROP_DISTANCE * floatcos(-angle, degrees)
+    ;
+
+    new
+        Float:reachX,
+        Float:reachY,
+        Float:reachZ,
+        Float:restX,
+        Float:restY,
+        Float:restZ
+    ;
+
+    A3D_SweepModel(
+        GUN_MODEL, x, y, handZ,
+        frontX, frontY, handZ,
+        rx, ry, rz,
+        reachX, reachY, reachZ,
+        .flags = A3D_COLLIDE_MAP | A3D_COLLIDE_STATIC
+    );
+
+    new const bool:rests = A3D_SweepModel(
+        GUN_MODEL, reachX, reachY, handZ,
+        reachX, reachY, handZ - DROP_DEPTH,
+        rx, ry, rz,
+        restX, restY, restZ,
+        .flags = A3D_COLLIDE_MAP | A3D_COLLIDE_STATIC
+    );
+
+    if (!rests) {
+        return INVALID_OBJECT_ID;
+    }
+
+    return CreateObject(GUN_MODEL, restX, restY, restZ, rx, ry, rz);
+}
+```
+
+Two sweeps are needed. The first, forward from the hands, stops the item short of walls and of tables as high as the hands, and the second, down, rests it on whatever lies under its whole shape. A single diagonal sweep would stop in midair at a wall, and a ray has no width. [`tests/sweeps.pwn`](tests/sweeps.pwn) times them on one computer for six models from a can to a potted palm, and each range spans the six:
+
+| Place | Sweep forward | Sweep down |
+| --- | --- | --- |
+| Airport tarmac | 0.5 to 1.5 µs | 2.0 to 3.0 µs |
+| Slope of Mount Chiliad | 2.0 to 3.0 µs | 2.0 to 3.0 µs |
+| Downtown Los Santos | 2.0 to 2.5 µs | 4.0 to 5.5 µs |
+| Forest | 2.0 to 3.0 µs | 2.5 to 3.5 µs |
+| Inside a mansion | 0.5 to 1.0 µs | 2.0 to 4.5 µs |
+
+`A3D_GetModelRestRotation` takes 0.5 to 1 µs and `A3D_GetModelVisualBox` half a microsecond at most. Putting down 500 items at once, each with its rest, both sweeps and a ray, takes 3 ms.
 
 ## Compared with ColAndreas and MapAndreas
 
@@ -330,7 +435,7 @@ A model the file leaves out keeps the collision of the game. Its mass is its vol
 
 ## Map database
 
-`world.db` holds the collision of every model of the game with the surface of each part, the map objects with their interiors, the water, the surfaces of `surfinfo.dat`, the `object.dat` data of the objects that can be knocked over, and the roads and paths of `nodes*.dat` with their lanes. The release ships one built from GTA San Andreas and the models SA-MP adds. `phydb`, built with the component, makes it again from a game folder, and the file goes to `scriptfiles/3dandreas`:
+`world.db` holds the collision of every model of the game with the surface of each part, the convex hull of what each model draws, the map objects with their interiors, the water, the surfaces of `surfinfo.dat`, the `object.dat` data of the objects that can be knocked over, and the roads and paths of `nodes*.dat` with their lanes. The release ships one built from GTA San Andreas and the models SA-MP adds. `phydb`, built with the component, makes it again from a game folder, and the file goes to `scriptfiles/3dandreas`:
 
 ```
 phydb "C:\Games\GTA San Andreas" world.db
@@ -338,7 +443,7 @@ phydb "C:\Games\GTA San Andreas" world.db
 
 `--no-samp` after the output leaves out the models of the SA-MP client. A ColAndreas database still loads as a fallback, without surfaces, water, model data and routes.
 
-Custom models added with `AddSimpleModel` are not in the database. Each one collides as the client does, with the collision of its .dff file, read from the folder of `artwork.models_path` the first time a native asks for the model. A model whose file holds no collision has none.
+Custom models added with `AddSimpleModel` are not in the database. Each one collides as the client does, with the collision of its .dff file, and is drawn as that file draws it, read from the folder of `artwork.models_path` the first time a native asks for the model. A model whose file holds no collision has none.
 
 `navbuild` makes the navigation mesh from the database, in about a minute on four threads:
 
@@ -397,11 +502,13 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`extras.pwn`](tests/extras.pwn) | The extra numbers of physics objects: the eight slots, the keys of `A3D_EXTRA_KEY`, what an object keeps after another key goes or its id comes back, and the cost of a key next to a slot. |
 | [`probes.pwn`](tests/probes.pwn) | Actors, sight in searches, points inside the map, free spots, throws, offsets, vehicle parts and the screen. |
 | [`stress.pwn`](tests/stress.pwn) | Four load scenarios, picked with `PHYBENCH_SCENARIO=1` to `4` and sized with `PHYBENCH_COUNT` on the pawncc command line. |
-| [`ground.pwn`](tests/ground.pwn) | The ground of the columns against a ray straight down: 20,000 random points, worlds, interiors, static bodies, water and a building removed for one world. |
+| [`ground.pwn`](tests/ground.pwn) | The ground of the columns against a ray straight down: 100,000 random points past the edge of the map, searches under structures and in every interior, 4,000,000 points across the seams of triangles, worlds, static bodies, water and a building removed for one world. |
+| [`sweeps.pwn`](tests/sweeps.pwn) | The time of putting an item down: the rest and the drawn box of six models, sweeps forward and down in five places, and 500 items at once. Needs a `world.db` of the third version. |
+| [`visual.pwn`](tests/visual.pwn) | Models as the game draws them: a weapon without collision, a pizza box whose collision reaches under it, turned boxes, sweeps onto the ground, onto a table, against its side and down it, from inside it and up from its top, and the rest of a gun laid on its side. Needs a `world.db` of the third version. |
 | [`versus.pwn`](tests/versus.pwn) | The comparison with ColAndreas and MapAndreas, which [`versus.sh`](tests/versus.sh) runs on each of them and on a server with none. |
 | [`routes.pwn`](tests/routes.pwn) | Routes of every type, their points, turns and progress, measures, the nearest place by road, ids that do not exist and the cost of each native. |
 | [`walks.pwn`](tests/walks.pwn) | The navigation mesh: walk points, random points, straight walks and walks. Needs `navmesh.db`. |
-| [`issues.pwn`](tests/issues.pwn) | The cases reported against ColAndreas: water above dry ground, the open sea, ground under an object at 1687 metres, removals of every model, the box of a turned model and ids that do not exist. |
+| [`issues.pwn`](tests/issues.pwn) | The cases reported against ColAndreas: water above dry ground, the open sea, ground under an object at 1687 metres, removals of every model, long rays onto the crowns of trees, the box of a turned model and ids that do not exist. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: a platform that rises with a crate on it, arrives, turns, stops, and a zone moved over a resting crate. |
 | [`discs.pwn`](tests/discs.pwn) | Tables of discs: a knock, a wall and its end, a pocket, a disc slowed to a stop, a run cut at its steps, values that are refused, and the tables of a gamemode gone after a restart. |
 | [`custom.pwn`](tests/custom.pwn) | The collision of custom models from their .dff files, a file without one, and a model asked for before it is added. Needs the model files named at its top in the models folder. |
@@ -415,7 +522,7 @@ On Windows, `run-interiors.ps1` runs the interior tests in a new server in a tem
 
 `-ContactCache` runs them with the contact cache on. `-Test water`, `-Test wake` and `-Test finite` run those tests, `-Test restart -Side restart-side` runs the restart test with its side script, and `-Test interiors-legacy -LegacyInclude` runs the old natives against a server that still holds the include of 0.7.2. Water decides what is under it in the world of the query and in every interior, so a pool high in a building does not flood the street under its floor. The C++ interface checks every interior, except `castRayAll` and `isPointInsideMap`, which take one.
 
-From Git Bash, [`run.sh`](tests/run.sh) runs any test the same way, with the models folder of the server for `custom.pwn`, and [`compare.sh`](tests/compare.sh) runs tests on the installed and the fresh build and shows where their output differs:
+From Git Bash, [`run.sh`](tests/run.sh) runs any test the same way, with the models folder of the server for `custom.pwn` and `DB=` for another `world.db`, and [`compare.sh`](tests/compare.sh) runs tests on the installed and the fresh build and shows where their output differs:
 
 ```
 SERVER=/c/path/to/server tests/run.sh moving
