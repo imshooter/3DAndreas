@@ -5,8 +5,8 @@
  * Checks the collision of custom models: a model added with AddSimpleModel collides with the
  * collision its .dff file holds, a model whose file has none is refused, and a model asked for
  * before it is added is found once it is. The bottle gives its collision a size 4 bytes longer than
- * the file holds, as most model files do. Needs the model files of the AddSimpleModel calls below in
- * the models folder.
+ * the file holds, as most model files do. The box each file draws is found with or without a
+ * collision. Needs the model files of the AddSimpleModel calls below in the models folder.
  */
 
 #define BASE_X 5000.0
@@ -88,6 +88,11 @@ public OnGameModeInit() {
     Check(A3D_GetModelBoundingBox(BOTTLE, minX, minY, minZ, maxX, maxY, maxZ) && maxZ > minZ, "a model file with a long collision size still gives its box");
     printf("[custom] bottle box %.3f %.3f %.3f / %.3f %.3f %.3f", minX, minY, minZ, maxX, maxY, maxZ);
     Check(A3D_CreateStaticObject(BOTTLE, BASE_X + 150.0, BASE_Y, BASE_Z) != INVALID_PHYSIC_ID, "a model file with a long collision size collides");
+
+    Check(A3D_GetModelVisualBox(CRANE, minX, minY, minZ, maxX, maxY, maxZ) && maxZ > minZ, "a model file without collision still gives the box it draws");
+    Check(A3D_GetModelVisualBox(BOTTLE, minX, minY, minZ, maxX, maxY, maxZ) && maxZ > minZ, "a custom model gives the box it draws");
+    printf("[custom] bottle drawn %.3f %.3f %.3f / %.3f %.3f %.3f", minX, minY, minZ, maxX, maxY, maxZ);
+    Check(!A3D_GetModelVisualBox(-2999, minX, minY, minZ, maxX, maxY, maxZ), "a custom model never added draws nothing");
 
     Check(A3D_CreateStaticObject(OFFICE, BASE_X + 200.0, BASE_Y, BASE_Z) != INVALID_PHYSIC_ID, "a model asked for before it was added collides once it is");
     Check(A3D_CreateObject(OFFICE, BASE_X + 300.0, BASE_Y, BASE_Z + 10.0) != INVALID_PHYSIC_ID, "a custom model can be a moving physics object");

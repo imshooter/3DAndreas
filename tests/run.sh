@@ -2,9 +2,9 @@
 # Builds a test script against the 3DAndreas include and runs it on an isolated
 # copy of the open.mp server in SERVER, with the freshly built 3DAndreas.dll, the
 # server's world.db and its models folder: SERVER=<folder> run.sh [script]
-# [timeout]. DLL=<path> runs another build, such as the installed one. The copy
-# binds 127.0.0.1 on a free port and ends when the script stops it or at the
-# timeout. Git Bash.
+# [timeout]. DLL=<path> runs another build, such as the installed one, and
+# DB=<path> another world.db. The copy binds 127.0.0.1 on a free port and ends
+# when the script stops it or at the timeout. Git Bash.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -12,6 +12,7 @@ server="${SERVER:?set SERVER to the folder of an open.mp server}"
 name="${1:-issues}"
 limit="${2:-120}"
 dll="${DLL:-$root/build/Release/3DAndreas.dll}"
+db="${DB:-$server/scriptfiles/3dandreas/world.db}"
 run="$TEMP/a3d-test"
 
 case "$run" in
@@ -26,7 +27,7 @@ for c in Actors Classes Console CustomModels GangZones LegacyNetwork NPCs Object
     cp "$server/components/$c.dll" "$run/components/" || exit 1
 done
 cp "$dll" "$run/components/3DAndreas.dll" || { echo "NO DLL"; exit 1; }
-cp "$server/scriptfiles/3dandreas/world.db" "$run/scriptfiles/3dandreas/" || exit 1
+cp "$db" "$run/scriptfiles/3dandreas/world.db" || exit 1
 [ -d "$server/models" ] && cp -r "$server/models/." "$run/models/"
 [ -f "$root/scriptfiles/3dandreas/models.json" ] && cp "$root/scriptfiles/3dandreas/models.json" "$run/scriptfiles/3dandreas/"
 
