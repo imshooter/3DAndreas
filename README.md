@@ -453,15 +453,16 @@ navbuild world.db navmesh.db --threads 4
 
 ## Other components
 
-Other open.mp components reach 3DAndreas in C++ through [`include/3DAndreas.hpp`](include/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. They can check lines of sight, cast rays for the first hit or for all of them, find the ground from the columns, tell whether a point is inside the map, read surface flags and moving models, and find walks on the navigation mesh. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
+Other open.mp components reach 3DAndreas in C++ through [`include/3DAndreas.hpp`](include/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. They can check lines of sight, cast rays for the first hit or for all of them, find the ground from the columns, tell whether a point is inside the map, read surface flags and moving models, find walks on the navigation mesh, and strike a disc on a copy of a disc table to see what the shot would do, as the pool brain of NPCAI does. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
 
 ## Building
 
-CMake 3.19 or later fetches the open.mp SDK, the Pawn headers, Jolt Physics, and Recast and Detour. The server is 32 bit, so the component must be too.
+CMake 3.19 or later fetches the open.mp SDK, the Pawn headers, Jolt Physics, and Recast and Detour, and builds the disc tables, which are written in Rust, with Cargo. It needs Rust 1.100 or later with the 32 bit target of the system, as the server is 32 bit and the component must be too.
 
 On Windows, with Visual Studio 2022 or its Build Tools:
 
 ```
+rustup target add i686-pc-windows-msvc
 cmake -S . -B build -A Win32
 cmake --build build --config Release
 ```
@@ -469,6 +470,7 @@ cmake --build build --config Release
 On Linux, with GCC 13 or later and its 32 bit libraries:
 
 ```
+rustup target add i686-unknown-linux-gnu
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32 -DCMAKE_SHARED_LINKER_FLAGS=-m32 -DCMAKE_EXE_LINKER_FLAGS=-m32
 cmake --build build
 ```
@@ -479,7 +481,7 @@ The charts of this page come from [`docs/bench/charts.py`](docs/bench/charts.py)
 
 ## Tests
 
-The scripts in [`tests`](tests) run as the main script, print what they check and shut the server down. They work on the Los Santos airport, and the ones with bots need the NPC component of open.mp with `max_bots` set to three or more. GitHub Actions runs `issues`, `extras`, `finite`, `moving`, `wake`, `water` and `interiors` on open.mp for Linux at every push, on Ubuntu 20.04, Debian 12 and Ubuntu 24.04.
+The scripts in [`tests`](tests) run as the main script, print what they check and shut the server down. They work on the Los Santos airport, and the ones with bots need the NPC component of open.mp with `max_bots` set to three or more. GitHub Actions runs `issues`, `extras`, `finite`, `moving`, `wake`, `water`, `interiors` and `discs` on open.mp for Linux at every push, on Ubuntu 20.04, Debian 12 and Ubuntu 24.04, after `cargo test` in [`rust`](rust), which checks the disc tables on their own.
 
 | Script | What it checks |
 | --- | --- |
