@@ -32,8 +32,19 @@ jobs:
           curl -sSL https://github.com/Kitware/CMake/releases/download/v3.30.5/cmake-3.30.5-linux-x86_64.tar.gz | tar -xz -C /opt
           echo /opt/cmake-3.30.5-linux-x86_64/bin >> "$GITHUB_PATH"
 
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1 --target i686-unknown-linux-gnu
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Run the tests of the Rust core
+        env:
+          CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_LINKER: gcc-14
+        run: |
+          cd rust && cargo test --target i686-unknown-linux-gnu -j 4
 
       - name: Configure CMake
         run: |
@@ -150,7 +161,7 @@ jobs:
           chmod +x "$server/omp-server"
 
           failed=0
-          for name in issues extras finite moving wake water interiors; do
+          for name in issues extras finite moving wake water interiors discs; do
             "$pawncc" "$PWD/tests/$name.pwn" -iinclude "-i$includes" '-;+' '-(+' -d2 "-o$server/gamemodes/$name.amx" > "logs/$name-build.txt" 2>&1
             if [ ! -f "$server/gamemodes/$name.amx" ]; then
               echo "COMPILE FAILED: $name"
