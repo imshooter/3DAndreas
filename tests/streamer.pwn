@@ -8,7 +8,7 @@
 
 static
     Physic:gItem,
-    gObject,
+    STREAMER_TAG_OBJECT:gObject,
     gTicks
 ;
 

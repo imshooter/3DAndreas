@@ -754,7 +754,7 @@ native A3D_GetObjectID(Physic:physicid);
  * @return     - `true` the streamer object follows it
  *             - `false` `physicid` is not a moving physics object
  */
-native bool:A3D_AttachDynamicObject(Physic:physicid, objectid);
+native bool:A3D_AttachDynamicObject(Physic:physicid, {DynamicObject, _}:objectid);
 
 /**
  * @brief      Keep a number on a physics object, such as the item it stands for.
@@ -2516,8 +2516,8 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
      * a move from the position it stored last, which trails an object that is
      * still moving, so the position is read first to bring it up to date.
      */
-    forward @A3D_MoveDynamicObject(objectid, Float:x, Float:y, Float:z, Float:speed, Float:rx, Float:ry, Float:rz);
-    public @A3D_MoveDynamicObject(objectid, Float:x, Float:y, Float:z, Float:speed, Float:rx, Float:ry, Float:rz) {
+    forward @A3D_MoveDynamicObject(STREAMER_TAG_OBJECT:objectid, Float:x, Float:y, Float:z, Float:speed, Float:rx, Float:ry, Float:rz);
+    public @A3D_MoveDynamicObject(STREAMER_TAG_OBJECT:objectid, Float:x, Float:y, Float:z, Float:speed, Float:rx, Float:ry, Float:rz) {
         if (speed > 0.0) {
             new
                 Float:atX,
