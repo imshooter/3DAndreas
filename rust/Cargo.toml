@@ -1,0 +1,13 @@
+[package]
+name = "a3d_core"
+version = "0.9.1"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+panic = "abort"

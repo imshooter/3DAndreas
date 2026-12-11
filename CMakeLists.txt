@@ -132,10 +132,38 @@ if(MSVC)
     target_compile_options(3DAndreas PRIVATE /W3 /utf-8)
 endif()
 
+if(WIN32)
+    set(RUST_TARGET i686-pc-windows-msvc)
+    set(RUST_LIBRARY a3d_core.lib)
+    set(RUST_SYSTEM kernel32 ntdll userenv ws2_32 dbghelp synchronization)
+    set(RUST_FLAGS "-C target-feature=+crt-static")
+else()
+    set(RUST_TARGET i686-unknown-linux-gnu)
+    set(RUST_LIBRARY liba3d_core.a)
+    set(RUST_SYSTEM util rt pthread m dl)
+    set(RUST_FLAGS "")
+endif()
+
+file(GLOB_RECURSE RUST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rust/src/*.rs")
+set(RUST_DIR "${CMAKE_BINARY_DIR}/rust")
+set(RUST_OUTPUT "${RUST_DIR}/${RUST_TARGET}/release/${RUST_LIBRARY}")
+
+add_custom_command(
+    OUTPUT "${RUST_OUTPUT}"
+    COMMAND ${CMAKE_COMMAND} -E env "RUSTFLAGS=${RUST_FLAGS}" cargo build --release --target ${RUST_TARGET} --target-dir "${RUST_DIR}" -j 4
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/rust"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml" ${RUST_SOURCES}
+    USES_TERMINAL
+)
+add_custom_target(a3d_core DEPENDS "${RUST_OUTPUT}")
+add_dependencies(3DAndreas a3d_core)
+
 target_link_libraries(3DAndreas PRIVATE
     OMP-SDK
     Jolt
     Detour
+    "${RUST_OUTPUT}"
+    ${RUST_SYSTEM}
 )
 
 add_executable(phydb

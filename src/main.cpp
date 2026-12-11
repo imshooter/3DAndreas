@@ -302,6 +302,18 @@ public:
 		return insideMap(point, world, interior, depth);
 	}
 
+	bool tryDiscTable(int table, int disc, float speedX, float speedY, float limit, int count, A3D::DiscPlace* places, int* fallen, float* clearance, A3D::DiscTrial& trial) override {
+		return physics::tryDiscs(table, disc, speedX, speedY, limit, count, places, fallen, clearance, trial);
+	}
+
+	int getDiscPockets(int table, A3D::DiscCircle* pockets, int size) override {
+		return physics::discPockets(table, pockets, size);
+	}
+
+	bool getDisc(int table, int disc, A3D::DiscCircle& circle) override {
+		return physics::discCircle(table, disc, circle);
+	}
+
 	void reset() override {
 		state().restarted = true;
 	}

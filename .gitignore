@@ -2,3 +2,4 @@
 *.amx
 /install-backup-*/
 build.log
+/rust/target/

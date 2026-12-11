@@ -95,6 +95,43 @@ struct RayHit {
 	int material = 0;
 };
 
+/**
+ * @brief      Where a disc of a disc table stands and whether it is on the
+ *             table. Since 0.9.1.
+ */
+struct DiscPlace {
+	float x = 0.0f;
+	float y = 0.0f;
+	bool live = false;
+};
+
+/**
+ * @brief      A circle on a disc table: a disc or a pocket. Since 0.9.1.
+ */
+struct DiscCircle {
+	float x = 0.0f;
+	float y = 0.0f;
+	float radius = 0.0f;
+};
+
+/**
+ * @brief      What a strike tried on a copy of a disc table did. Since 0.9.1.
+ */
+struct DiscTrial {
+	/** The disc the struck one touched first, or `-1`. */
+	int firstTouch = -1;
+	/** The first disc other than the struck one to fall, or `-1`. */
+	int firstFallen = -1;
+	/** Walls touched by any disc after the first touch. */
+	int wallsAfterTouch = 0;
+	/** Whether a disc other than the struck one touched a wall after the first touch. */
+	bool otherTouchedWall = false;
+	/** Seconds until every disc stopped. */
+	float time = 0.0f;
+	/** How close the edge of the struck disc came to the edge of a pocket. */
+	float nearestPocket = 0.0f;
+};
+
 struct IComponent3DAndreas : public IComponent {
 	PROVIDE_UID(0x7a3c91e45d2b8f16);
 
@@ -164,6 +201,38 @@ struct IComponent3DAndreas : public IComponent {
 	 *                    inside a solid part
 	 */
 	virtual bool isPointInsideMap(Vector3 point, int world, int interior, float& depth) = 0;
+
+	/**
+	 * @brief      Strike a disc on a copy of a disc table, its discs placed as
+	 *             `places` says, and tell what happened, leaving the table as
+	 *             it was. A player of a game of discs, such as a pool player,
+	 *             tries its shots with it. Since 0.9.1.
+	 *
+	 * @param      count      The number of discs of the table.
+	 * @param      places     Where each disc starts and whether it is on the
+	 *                        table, given back as where it ends.
+	 * @param      fallen     Gets the pocket each disc fell in, or `-1`.
+	 * @param      clearance  Gets the closest gap between the struck disc and
+	 *                        each other one before its first touch, `-1` for
+	 *                        the struck one and the discs off the table.
+	 *
+	 * @return     `false` there is no such table, `count` is not its number of
+	 *             discs or the struck disc is off the table
+	 */
+	virtual bool tryDiscTable(int table, int disc, float speedX, float speedY, float limit, int count, DiscPlace* places, int* fallen, float* clearance, DiscTrial& trial) = 0;
+
+	/**
+	 * @brief      The pockets of a disc table. Since 0.9.1.
+	 *
+	 * @return     The pockets written to `pockets`, at most `size`
+	 */
+	virtual int getDiscPockets(int table, DiscCircle* pockets, int size) = 0;
+
+	/**
+	 * @brief      Where a disc of a disc table stands and its radius. Since
+	 *             0.9.1.
+	 */
+	virtual bool getDisc(int table, int disc, DiscCircle& circle) = 0;
 };
 
 }

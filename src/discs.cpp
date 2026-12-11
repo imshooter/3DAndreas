@@ -1,5 +1,6 @@
 #include "physics.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -64,6 +65,11 @@ struct DiscTable {
 std::vector<DiscTable> tables;
 std::vector<int> freeTables;
 
+/**
+ * Steps a trial may take, enough for a break of sixteen discs to settle.
+ */
+constexpr size_t TrialSteps = 8192;
+
 DiscTable* findTable(cell id) {
 	if (id < 0 || id >= cell(tables.size()) || !tables[size_t(id)].used) {
 		return nullptr;
@@ -78,225 +84,27 @@ Disc* findDisc(DiscTable& table, cell disc) {
 	return &table.discs[size_t(disc)];
 }
 
-float meetTime(float x, float y, float vx, float vy, float radius) {
-	float a = vx * vx + vy * vy;
-	float b = x * vx + y * vy;
-	if (a == 0.0f || b >= 0.0f) {
-		return -1.0f;
-	}
-	float c = x * x + y * y - radius * radius;
-	if (c <= 0.0f) {
-		return 0.0f;
-	}
-	float d = b * b - a * c;
-	if (d < 0.0f) {
-		return -1.0f;
-	}
-	return (-b - std::sqrt(d)) / a;
-}
-
-struct Running {
-	DiscTable& table;
-	std::vector<float> vx;
-	std::vector<float> vy;
-	std::vector<int> last;
-	size_t limit;
-
-	void add(int disc, DiscStepKind kind, float time, int other = -1, float speed = 0.0f) {
-		if (table.steps.size() == limit) {
-			return;
-		}
-		const Disc& d = table.discs[size_t(disc)];
-		int index = int(table.steps.size());
-		table.steps.push_back({ disc, kind, int(std::lround(time * 1000.0f)), d.x, d.y, -1, other, speed });
-		if (last[size_t(disc)] != -1) {
-			table.steps[size_t(last[size_t(disc)])].next = index;
-		}
-		last[size_t(disc)] = index;
-	}
+struct DiscRules {
+	float rolling;
+	float damping;
+	float stop;
+	float tick;
 };
 
+static_assert(sizeof(DiscWall) == 24 && sizeof(DiscPocket) == 12 && sizeof(Disc) == 20 && sizeof(DiscStep) == 32, "the disc records match the Rust core");
+
+extern "C" size_t a3d_run_discs(DiscRules rules, const DiscWall* walls, size_t wallCount, const DiscPocket* pockets, size_t pocketCount, Disc* discs, size_t discCount, size_t cue, float speedX, float speedY, float limit, size_t most, DiscStep* steps, size_t capacity);
+extern "C" void a3d_try_discs(DiscRules rules, const DiscWall* walls, size_t wallCount, const DiscPocket* pockets, size_t pocketCount, Disc* discs, size_t discCount, size_t cue, float speedX, float speedY, float limit, size_t most, int* fallen, float* clearance, A3D::DiscTrial* trial);
+
+DiscRules rulesOf(const DiscTable& table) {
+	return { table.rolling, table.damping, table.stop, table.tick };
+}
+
 int runTable(DiscTable& table, int cue, float speedX, float speedY, float limit, int most) {
-	size_t count = table.discs.size();
-	Running run { table, std::vector<float>(count, 0.0f), std::vector<float>(count, 0.0f), std::vector<int>(count, -1), size_t(most) };
-	table.steps.clear();
-	run.vx[size_t(cue)] = speedX;
-	run.vy[size_t(cue)] = speedY;
-	run.add(cue, DiscStepKind::Move, 0.0f);
-
-	float now = 0.0f;
-	float tick = table.tick;
-	size_t reserve = count * 3;
-	while (now < limit && table.steps.size() + reserve < run.limit) {
-		enum class Hit { Tick, Disc, Wall, End, Pocket };
-		float best = tick - now;
-		Hit hit = Hit::Tick;
-		int which = -1;
-		int other = -1;
-		float normalX = 0.0f;
-		float normalY = 0.0f;
-		bool moving = false;
-
-		for (size_t i = 0; i != count; ++i) {
-			const Disc& d = table.discs[i];
-			if (!d.live || (run.vx[i] == 0.0f && run.vy[i] == 0.0f)) {
-				continue;
-			}
-			moving = true;
-
-			for (size_t j = 0; j != count; ++j) {
-				const Disc& o = table.discs[j];
-				if (j == i || !o.live || (j < i && (run.vx[j] != 0.0f || run.vy[j] != 0.0f))) {
-					continue;
-				}
-				float t = meetTime(o.x - d.x, o.y - d.y, run.vx[j] - run.vx[i], run.vy[j] - run.vy[i], d.radius + o.radius);
-				if (t >= 0.0f && t < best) {
-					best = t;
-					hit = Hit::Disc;
-					which = int(i);
-					other = int(j);
-				}
-			}
-
-			for (size_t w = 0; w != table.walls.size(); ++w) {
-				const DiscWall& wall = table.walls[w];
-				float lx = wall.toX - wall.fromX;
-				float ly = wall.toY - wall.fromY;
-				float length = std::sqrt(lx * lx + ly * ly);
-				if (length == 0.0f) {
-					continue;
-				}
-				lx /= length;
-				ly /= length;
-				float nx = -ly;
-				float ny = lx;
-				float distance = nx * (d.x - wall.fromX) + ny * (d.y - wall.fromY);
-				if (distance < 0.0f) {
-					nx = -nx;
-					ny = -ny;
-					distance = -distance;
-				}
-				float closing = nx * run.vx[i] + ny * run.vy[i];
-				if (closing < 0.0f) {
-					float t = distance > d.radius ? (distance - d.radius) / -closing : 0.0f;
-					float along = lx * (d.x + run.vx[i] * t - wall.fromX) + ly * (d.y + run.vy[i] * t - wall.fromY);
-					if (t < best && along >= 0.0f && along <= length) {
-						best = t;
-						hit = Hit::Wall;
-						which = int(i);
-						other = int(w);
-						normalX = nx;
-						normalY = ny;
-					}
-				}
-				for (int end = 0; end != 2; ++end) {
-					float ex = end ? wall.toX : wall.fromX;
-					float ey = end ? wall.toY : wall.fromY;
-					float t = meetTime(d.x - ex, d.y - ey, run.vx[i], run.vy[i], d.radius);
-					if (t >= 0.0f && t < best) {
-						best = t;
-						hit = Hit::End;
-						which = int(i);
-						other = int(w);
-						normalX = ex;
-						normalY = ey;
-					}
-				}
-			}
-
-			for (size_t p = 0; p != table.pockets.size(); ++p) {
-				const DiscPocket& pocket = table.pockets[p];
-				float t = meetTime(d.x - pocket.x, d.y - pocket.y, run.vx[i], run.vy[i], pocket.radius + d.radius);
-				if (t >= 0.0f && t < best) {
-					best = t;
-					hit = Hit::Pocket;
-					which = int(i);
-					other = int(p);
-				}
-			}
-		}
-
-		if (!moving) {
-			break;
-		}
-
-		for (size_t i = 0; i != count; ++i) {
-			Disc& d = table.discs[i];
-			if (d.live) {
-				d.x += run.vx[i] * best;
-				d.y += run.vy[i] * best;
-			}
-		}
-		now += best;
-
-		switch (hit) {
-		case Hit::Tick:
-			for (size_t i = 0; i != count; ++i) {
-				if (!table.discs[i].live || (run.vx[i] == 0.0f && run.vy[i] == 0.0f)) {
-					continue;
-				}
-				float speed = std::sqrt(run.vx[i] * run.vx[i] + run.vy[i] * run.vy[i]);
-				float left = speed - (table.rolling + table.damping * speed) * table.tick;
-				float keep = left > table.stop ? left / speed : 0.0f;
-				run.vx[i] *= keep;
-				run.vy[i] *= keep;
-				run.add(int(i), DiscStepKind::Move, now);
-			}
-			tick = now + table.tick;
-			break;
-		case Hit::Disc: {
-			Disc& a = table.discs[size_t(which)];
-			Disc& b = table.discs[size_t(other)];
-			float gap = std::sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
-			float nx = gap > 0.0f ? (b.x - a.x) / gap : 1.0f;
-			float ny = gap > 0.0f ? (b.y - a.y) / gap : 0.0f;
-			float closing = (run.vx[size_t(which)] - run.vx[size_t(other)]) * nx + (run.vy[size_t(which)] - run.vy[size_t(other)]) * ny;
-			if (closing > 0.0f) {
-				float impulse = (1.0f + (a.bounce + b.bounce) * 0.5f) * 0.5f * closing;
-				run.vx[size_t(which)] -= impulse * nx;
-				run.vy[size_t(which)] -= impulse * ny;
-				run.vx[size_t(other)] += impulse * nx;
-				run.vy[size_t(other)] += impulse * ny;
-			}
-			run.add(which, DiscStepKind::Disc, now, other, closing);
-			run.add(other, DiscStepKind::Disc, now, which, closing);
-			break;
-		}
-		case Hit::Wall:
-		case Hit::End: {
-			Disc& d = table.discs[size_t(which)];
-			const DiscWall& wall = table.walls[size_t(other)];
-			float nx = normalX;
-			float ny = normalY;
-			if (hit == Hit::End) {
-				float gap = std::sqrt((d.x - normalX) * (d.x - normalX) + (d.y - normalY) * (d.y - normalY));
-				nx = gap > 0.0f ? (d.x - normalX) / gap : 0.0f;
-				ny = gap > 0.0f ? (d.y - normalY) / gap : 0.0f;
-			}
-			float normal = run.vx[size_t(which)] * nx + run.vy[size_t(which)] * ny;
-			if (normal < 0.0f) {
-				run.vx[size_t(which)] = (run.vx[size_t(which)] - normal * nx) * wall.keep - wall.bounce * normal * nx;
-				run.vy[size_t(which)] = (run.vy[size_t(which)] - normal * ny) * wall.keep - wall.bounce * normal * ny;
-			}
-			run.add(which, DiscStepKind::Wall, now, other, -normal);
-			break;
-		}
-		case Hit::Pocket:
-			table.discs[size_t(which)].live = false;
-			run.vx[size_t(which)] = 0.0f;
-			run.vy[size_t(which)] = 0.0f;
-			run.add(which, DiscStepKind::Pocket, now, other);
-			break;
-		}
-	}
-
-	for (size_t i = 0; i != count; ++i) {
-		if (table.discs[i].live && (run.vx[i] != 0.0f || run.vy[i] != 0.0f)) {
-			run.limit += 1;
-			run.add(int(i), DiscStepKind::Move, now);
-		}
-	}
-	return int(table.steps.size());
+	table.steps.resize(size_t(most) + table.discs.size());
+	size_t count = a3d_run_discs(rulesOf(table), table.walls.data(), table.walls.size(), table.pockets.data(), table.pockets.size(), table.discs.data(), table.discs.size(), size_t(cue), speedX, speedY, limit, size_t(most), table.steps.data(), table.steps.size());
+	table.steps.resize(count);
+	return int(count);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateDiscTable(AMX* amx, const cell* params) {
@@ -475,6 +283,46 @@ void forgetDiscs(AMX* amx) {
 void stopDiscs() {
 	tables.clear();
 	freeTables.clear();
+}
+
+bool tryDiscs(int id, int disc, float speedX, float speedY, float limit, int count, A3D::DiscPlace* places, int* fallen, float* clearance, A3D::DiscTrial& trial) {
+	DiscTable* table = findTable(id);
+	if (table == nullptr || count != int(table->discs.size()) || disc < 0 || disc >= count || !places[disc].live || !finite(speedX) || !finite(speedY) || !finite(limit) || limit <= 0.0f) {
+		return false;
+	}
+	std::vector<Disc> discs = table->discs;
+	for (int i = 0; i != count; ++i) {
+		discs[size_t(i)].x = places[i].x;
+		discs[size_t(i)].y = places[i].y;
+		discs[size_t(i)].live = places[i].live;
+	}
+	a3d_try_discs(rulesOf(*table), table->walls.data(), table->walls.size(), table->pockets.data(), table->pockets.size(), discs.data(), discs.size(), size_t(disc), speedX, speedY, limit, TrialSteps, fallen, clearance, &trial);
+	for (int i = 0; i != count; ++i) {
+		places[i] = { discs[size_t(i)].x, discs[size_t(i)].y, discs[size_t(i)].live };
+	}
+	return true;
+}
+
+int discPockets(int id, A3D::DiscCircle* pockets, int size) {
+	DiscTable* table = findTable(id);
+	if (table == nullptr) {
+		return 0;
+	}
+	int count = std::min(size, int(table->pockets.size()));
+	for (int i = 0; i != count; ++i) {
+		pockets[i] = { table->pockets[size_t(i)].x, table->pockets[size_t(i)].y, table->pockets[size_t(i)].radius };
+	}
+	return count;
+}
+
+bool discCircle(int id, int disc, A3D::DiscCircle& circle) {
+	DiscTable* table = findTable(id);
+	Disc* found = table != nullptr ? findDisc(*table, disc) : nullptr;
+	if (found == nullptr) {
+		return false;
+	}
+	circle = { found->x, found->y, found->radius };
+	return true;
 }
 
 }

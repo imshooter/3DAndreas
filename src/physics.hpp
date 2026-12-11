@@ -32,6 +32,8 @@
 #include "routing.hpp"
 #include "walkmesh.hpp"
 
+#include "../include/3DAndreas.hpp"
+
 namespace JPH {
 class BodyCreationSettings;
 }
@@ -1028,6 +1030,21 @@ void forgetDiscs(AMX* amx);
  * @brief      Destroy every table of discs.
  */
 void stopDiscs();
+
+/**
+ * @brief      Strike a disc on a copy of a disc table: see `tryDiscTable` of the C++ interface.
+ */
+bool tryDiscs(int id, int disc, float speedX, float speedY, float limit, int count, A3D::DiscPlace* places, int* fallen, float* clearance, A3D::DiscTrial& trial);
+
+/**
+ * @brief      The pockets of a disc table, at most `size`.
+ */
+int discPockets(int id, A3D::DiscCircle* pockets, int size);
+
+/**
+ * @brief      Where a disc of a disc table stands and its radius.
+ */
+bool discCircle(int id, int disc, A3D::DiscCircle& circle);
 
 float readFloat(const cell* params, int index);
 
