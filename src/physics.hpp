@@ -986,6 +986,17 @@ void registerScreenNatives(IPawnScript& script);
 void loadRoutes(PathGraph roads, PathGraph walks);
 
 /**
+ * @brief      The line a vehicle drives on the lanes of the roads, as `findRoadPath` of the C++
+ *             interface gives it.
+ */
+int roadPath(Vector3 from, Vector3 to, int type, float heading, int lane, A3D::RoadPoint* points, int size);
+
+/**
+ * @brief      How a land vehicle stands and drives, or `nullptr` for another model.
+ */
+const A3D::VehicleTraits* vehicleTraits(int modelid);
+
+/**
  * @brief      Stop building the route networks and reading the navigation mesh, and forget them.
  */
 void stopRoutes();

@@ -1841,6 +1841,17 @@ native bool:A3D_GetVehiclePositionOffset(vehicleid, Float:x, Float:y, Float:z, &
 native bool:A3D_GetVehiclePartPosition(vehicleid, A3D_PART:part, &Float:x, &Float:y, &Float:z);
 
 /**
+ * @brief      How far the position of a land vehicle is over level ground when it stands still, to
+ *             place one on the ground without a drop.
+ *
+ * @param      modelid  The model of the vehicle.
+ *
+ * @return     - the height in metres
+ *             - `0.0` the model is not a land vehicle players drive
+ */
+native Float:A3D_GetVehicleRestHeight(modelid);
+
+/**
  * @brief      Find the best route between two points along the paths of the game.
  *
  * Each end goes to the nearest point of a path the route can use, within `reach`. Height counts

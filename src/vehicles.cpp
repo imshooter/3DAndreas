@@ -1,4 +1,5 @@
 #include "physics.hpp"
+#include "vehicledata.hpp"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
@@ -47,6 +48,11 @@ void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector
 	s.vehicleMoving[vehicleid] = 0;
 }
 
+}
+
+const A3D::VehicleTraits* vehicleTraits(int modelid) {
+	int index = modelid - 400;
+	return index >= 0 && index < int(VehicleTraitsTable.size()) && VehicleTraitsTable[size_t(index)].height > 0.0f ? &VehicleTraitsTable[size_t(index)] : nullptr;
 }
 
 JPH::Quat vehicleRotation(const GTAQuat& rotation) {

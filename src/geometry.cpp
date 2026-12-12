@@ -168,6 +168,12 @@ cell AMX_NATIVE_CALL A3D_GetVehiclePartPosition(AMX* amx, const cell* params) {
 	return writeVector(amx, params, 3, vehicle->getPosition() + gameVector(rotation * joltVector(offset)));
 }
 
+cell AMX_NATIVE_CALL A3D_GetVehicleRestHeight(AMX* amx, const cell* params) {
+	const A3D::VehicleTraits* traits = vehicleTraits(params[1]);
+	float height = traits != nullptr ? traits->height : 0.0f;
+	return amx_ftoc(height);
+}
+
 cell AMX_NATIVE_CALL A3D_EulerToQuaternion(AMX* amx, const cell* params) {
 	GTAQuat rotation(readVector(params, 1));
 	writeFloat(amx, params[4], rotation.q.w);
@@ -215,6 +221,7 @@ const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_GetVehicleOffsetPosition", A3D_GetVehicleOffsetPosition },
 	{ "A3D_GetVehiclePositionOffset", A3D_GetVehiclePositionOffset },
 	{ "A3D_GetVehiclePartPosition", A3D_GetVehiclePartPosition },
+	{ "A3D_GetVehicleRestHeight", A3D_GetVehicleRestHeight },
 };
 
 }

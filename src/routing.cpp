@@ -24,6 +24,15 @@ constexpr float HighwaySpeed = 36.0f;
 constexpr float RoadSpeed = 22.0f;
 constexpr float QuietSpeed = 14.0f;
 constexpr float BoatSpeed = 15.0f;
+
+/**
+ * Metres a lane takes, the units of the median in half its width, and the cosine past which a corner
+ * is a turn back. Checked against the kerbs of the map: they stand 5.1 m from the middle of a road of
+ * one lane each way, and 7.3 m with a median of 24.
+ */
+constexpr float LaneWidth = 5.4f;
+constexpr float MedianUnits = 16.0f;
+constexpr float TurnBack = -0.5f;
 constexpr float RoadWalk = 1.25f;
 constexpr float HighwayWalk = 2.5f;
 
@@ -120,6 +129,44 @@ uint64_t cellKey(int32_t column, int32_t row) {
 	return (uint64_t(uint32_t(column)) << 32) | uint32_t(row);
 }
 
+}
+
+std::vector<LanePoint> laneLine(const RouteResult& route, int lane) {
+	struct Side {
+		float x = 0.0f;
+		float y = 0.0f;
+		float offset = 0.0f;
+	};
+	size_t count = route.points.size();
+	std::vector<LanePoint> line;
+	if (count < 2 || route.roads.size() != count) {
+		return line;
+	}
+	std::vector<Side> sides(count - 1);
+	for (size_t index = 0; index + 1 != count; ++index) {
+		const RoutePoint& a = route.points[index];
+		const RoutePoint& b = route.points[index + 1];
+		const RouteRoad& road = route.roads[index];
+		float length = std::max(std::hypot(b.x - a.x, b.y - a.y), 0.01f);
+		int lanes = std::max(int(road.lanes), 1);
+		float middle = road.oncoming == 0 ? 0.5f * float(1 - lanes) * LaneWidth : 0.5f * LaneWidth + float(road.median) / MedianUnits;
+		sides[index] = { (b.y - a.y) / length, (a.x - b.x) / length, middle + LaneWidth * float(std::clamp(lanes - 1 - lane, 0, lanes - 1)) };
+	}
+	line.reserve(count + 4);
+	for (size_t index = 0; index != count; ++index) {
+		const RoutePoint& point = route.points[index];
+		const Side& before = sides[index == 0 ? 0 : index - 1];
+		const Side& after = sides[index + 1 == count ? count - 2 : index];
+		float along = before.x * after.x + before.y * after.y;
+		if (along < TurnBack) {
+			line.push_back({ { point.x + before.x * before.offset, point.y + before.y * before.offset, point.z }, uint32_t(index) });
+			line.push_back({ { point.x + after.x * after.offset, point.y + after.y * after.offset, point.z }, uint32_t(index) });
+			continue;
+		}
+		float reach = 0.5f * (before.offset + after.offset) / (1.0f + along);
+		line.push_back({ { point.x + (before.x + after.x) * reach, point.y + (before.y + after.y) * reach, point.z }, uint32_t(index) });
+	}
+	return line;
 }
 
 PathGraph joinWalks(const PathGraph& walks, const PathGraph& roads) {
@@ -248,6 +295,7 @@ void RouteNetwork::clear() {
 	chains_.clear();
 	chainNodes_.clear();
 	chainOffsets_.clear();
+	chainLanes_.clear();
 	segmentChains_.clear();
 	gridColumns_ = 0;
 	gridRows_ = 0;
@@ -400,7 +448,7 @@ size_t RouteNetwork::memory() const {
 	if (!built()) {
 		return 0;
 	}
-	return bytesOf(nodes_) + bytesOf(degrees_) + bytesOf(junctionNodes_) + bytesOf(chains_) + bytesOf(chainNodes_) + bytesOf(chainOffsets_) + bytesOf(segmentChains_) + bytesOf(leaveX_) * 4 + bytesOf(startFirst_) + bytesOf(startStates_) + bytesOf(gridFirst_) + bytesOf(gridSegments_) + bytesOf(forwardCost_) * 6;
+	return bytesOf(nodes_) + bytesOf(degrees_) + bytesOf(junctionNodes_) + bytesOf(chains_) + bytesOf(chainNodes_) + bytesOf(chainOffsets_) + bytesOf(chainLanes_) + bytesOf(segmentChains_) + bytesOf(leaveX_) * 4 + bytesOf(startFirst_) + bytesOf(startStates_) + bytesOf(gridFirst_) + bytesOf(gridSegments_) + bytesOf(forwardCost_) * 6;
 }
 
 size_t RouteNetwork::componentSize(RouteType type) const {
@@ -435,6 +483,7 @@ void RouteNetwork::buildChains(const PathGraph& graph) {
 		uint32_t node;
 		uint8_t ways;
 		float length;
+		uint8_t lanes;
 	};
 	uint32_t count = uint32_t(graph.nodes.size());
 	nodes_ = graph.nodes;
@@ -445,7 +494,7 @@ void RouteNetwork::buildChains(const PathGraph& graph) {
 				return found;
 			}
 		}
-		sides[from].push_back({ to, 0, 0.0f });
+		sides[from].push_back({ to, 0, 0.0f, 0 });
 		return sides[from].back();
 	};
 	for (uint32_t node = 0; node != count; ++node) {
@@ -458,6 +507,7 @@ void RouteNetwork::buildChains(const PathGraph& graph) {
 			Side& ahead = side(node, link.target);
 			ahead.ways |= LinkForward | lanes;
 			ahead.length = link.length;
+			ahead.lanes = std::min<uint8_t>(link.lanes, 15);
 			Side& behind = side(link.target, node);
 			behind.ways |= flip(LinkForward | lanes);
 			behind.length = link.length;
@@ -514,6 +564,7 @@ void RouteNetwork::buildChains(const PathGraph& graph) {
 		uint32_t current = opening.node;
 		float length = opening.length;
 		while (true) {
+			chainLanes_.push_back(uint8_t(side(previous, current).lanes | (side(current, previous).lanes << 4)));
 			chainNodes_.push_back(current);
 			chainOffsets_.push_back(length);
 			segmentChains_.push_back(chainIndex);
@@ -528,6 +579,7 @@ void RouteNetwork::buildChains(const PathGraph& graph) {
 		}
 		mark(start, opening.node);
 		mark(current, previous);
+		chainLanes_.push_back(0);
 		chain.to = junctionOf[current];
 		chain.count = uint32_t(chainNodes_.size()) - chain.first;
 		chain.length = length;
@@ -1405,35 +1457,47 @@ void RouteNetwork::unpack(const std::vector<Arc>& arcs, uint32_t arc, std::vecto
 	}
 }
 
-void RouteNetwork::addPoints(uint32_t chain, float start, float end, std::vector<RoutePoint>& points) const {
-	auto add = [&](const RoutePoint& point) {
-		if (!points.empty()) {
-			const RoutePoint& last = points.back();
+void RouteNetwork::addPoints(uint32_t chain, float start, float end, float speed, RouteResult& result) const {
+	const Chain& found = chains_[chain];
+	const float* offsets = chainOffsets_.data() + found.first;
+	const uint8_t* lanes = chainLanes_.data() + found.first;
+	bool reverse = start > end;
+	auto add = [&](const RoutePoint& point, uint32_t segment) {
+		uint8_t both = lanes[std::min(segment, found.count - 2)];
+		uint8_t median = nodes_[chainNodes_[found.first + std::min(segment, found.count - 2)]].width;
+		RouteRoad road{ uint8_t(reverse ? both >> 4 : both & 15), uint8_t(reverse ? both & 15 : both >> 4), median, speed };
+		if (!result.points.empty()) {
+			const RoutePoint& last = result.points.back();
 			if (std::abs(last.x - point.x) < 0.01f && std::abs(last.y - point.y) < 0.01f && std::abs(last.z - point.z) < 0.01f) {
+				result.roads.back() = road;
 				return;
 			}
 		}
-		points.push_back(point);
+		result.points.push_back(point);
+		result.roads.push_back(road);
 	};
-	const Chain& found = chains_[chain];
-	const float* offsets = chainOffsets_.data() + found.first;
-	add(pointAt(chain, start));
-	if (start <= end) {
-		for (uint32_t index = uint32_t(std::upper_bound(offsets, offsets + found.count, start) - offsets); index < found.count && offsets[index] < end; ++index) {
+	if (!reverse) {
+		uint32_t index = uint32_t(std::upper_bound(offsets, offsets + found.count, start) - offsets);
+		add(pointAt(chain, start), index == 0 ? 0 : index - 1);
+		for (; index < found.count && offsets[index] < end; ++index) {
 			const PathNode& node = nodes_[chainNodes_[found.first + index]];
-			add({ node.x, node.y, node.z });
+			add({ node.x, node.y, node.z }, index);
 		}
+		add(pointAt(chain, end), index == 0 ? 0 : index - 1);
 	} else {
-		for (uint32_t index = uint32_t(std::lower_bound(offsets, offsets + found.count, start) - offsets); index-- != 0 && offsets[index] > end;) {
+		uint32_t index = uint32_t(std::lower_bound(offsets, offsets + found.count, start) - offsets);
+		add(pointAt(chain, start), index == 0 ? 0 : index - 1);
+		while (index-- != 0 && offsets[index] > end) {
 			const PathNode& node = nodes_[chainNodes_[found.first + index]];
-			add({ node.x, node.y, node.z });
+			add({ node.x, node.y, node.z }, index == 0 ? 0 : index - 1);
 		}
+		add(pointAt(chain, end), index == UINT32_MAX ? 0 : index);
 	}
-	add(pointAt(chain, end));
 }
 
 void RouteNetwork::assemble(const NetworkPlace& from, const NetworkPlace& to, RouteType type, const Hierarchy& hierarchy, const Ends& ends, const Found& found, float heading, RouteResult& result) const {
 	result.points.clear();
+	result.roads.clear();
 	result.turns.clear();
 	result.cost = found.cost;
 	bool facing = heading >= 0.0f && driving(type);
@@ -1444,7 +1508,7 @@ void RouteNetwork::assemble(const NetworkPlace& from, const NetworkPlace& to, Ro
 		return facing && (reverse ? along > Opposed : along < -Opposed);
 	};
 	if (found.direct) {
-		addPoints(from.chain, from.offset, to.offset, result.points);
+		addPoints(from.chain, from.offset, to.offset, speedOf(type, chains_[from.chain].flags), result);
 		result.length = ends.directLength;
 		result.time = ends.directTime;
 		if (against(!ends.directForward)) {
@@ -1460,7 +1524,7 @@ void RouteNetwork::assemble(const NetworkPlace& from, const NetworkPlace& to, Ro
 	}
 	uint32_t departure = arcs[found.source->arc].source;
 	const Chain& first = chains_[from.chain];
-	addPoints(from.chain, from.offset, (departure & 1) != 0 ? 0.0f : first.length, result.points);
+	addPoints(from.chain, from.offset, (departure & 1) != 0 ? 0.0f : first.length, speedOf(type, first.flags), result);
 	if (against((departure & 1) != 0)) {
 		result.turns.push_back({ 0, 180.0f });
 	}
@@ -1487,14 +1551,14 @@ void RouteNetwork::assemble(const NetworkPlace& from, const NetworkPlace& to, Ro
 		const Arc& arc = arcs[unpacked[next++]];
 		if (current < states) {
 			const Chain& chain = chains_[current >> 1];
-			addPoints(current >> 1, (current & 1) != 0 ? chain.length : 0.0f, (current & 1) != 0 ? 0.0f : chain.length, result.points);
+			addPoints(current >> 1, (current & 1) != 0 ? chain.length : 0.0f, (current & 1) != 0 ? 0.0f : chain.length, speedOf(type, chain.flags), result);
 		}
 		result.length += arc.length;
 		result.time += arc.time;
 		current = arc.target;
 	}
 	const Chain& last = chains_[to.chain];
-	addPoints(to.chain, (current & 1) != 0 ? last.length : 0.0f, to.offset, result.points);
+	addPoints(to.chain, (current & 1) != 0 ? last.length : 0.0f, to.offset, speedOf(type, last.flags), result);
 	result.length += found.target->length;
 	result.time += found.target->time;
 	std::vector<float> walked(result.points.size(), 0.0f);

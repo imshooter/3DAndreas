@@ -75,16 +75,47 @@ struct RouteTurn {
 };
 
 /**
+ * @brief      The road between a point of a route and the next: the lanes that go the way of the route,
+ *             those that come against it, the width of its median as the game keeps it, and the speed
+ *             the route counted on it.
+ */
+struct RouteRoad {
+	uint8_t lanes = 1;
+	uint8_t oncoming = 0;
+	uint8_t median = 0;
+	float speed = 0.0f;
+};
+
+/**
  * @brief      What a route found: its points, its turns, its length in metres, its time in seconds and
- *             what it cost by the weights of its type.
+ *             what it cost by the weights of its type. A route on the network has the road after each of
+ *             its points too.
  */
 struct RouteResult {
 	std::vector<RoutePoint> points;
+	std::vector<RouteRoad> roads;
 	std::vector<RouteTurn> turns;
 	float length = 0.0f;
 	float time = 0.0f;
 	float cost = 0.0f;
 };
+
+/**
+ * @brief      A point of a lane: where it is, and the point of the route it comes from.
+ */
+struct LanePoint {
+	RoutePoint point;
+	uint32_t from = 0;
+};
+
+/**
+ * @brief      The points of a route moved from the middle of the roads to one of their lanes on the right.
+ *             A turn back gives two points, one on each side of the road. Empty for a route without
+ *             roads.
+ *
+ * @param      lane  The lane where there are several, `0` the one by the kerb
+ */
+std::vector<LanePoint> laneLine(const RouteResult& route, int lane);
 
 /**
  * @brief      The paths of pedestrians joined to the roads, so a walk can go where there is no path.
@@ -310,7 +341,7 @@ private:
 	bool searchStates(const Hierarchy& hierarchy, const Ends& ends, const RoutePoint& target, Found& found) const;
 	void unpack(const std::vector<Arc>& arcs, uint32_t arc, std::vector<uint32_t>& unpacked) const;
 	void assemble(const NetworkPlace& from, const NetworkPlace& to, RouteType type, const Hierarchy& hierarchy, const Ends& ends, const Found& found, float heading, RouteResult& result) const;
-	void addPoints(uint32_t chain, float start, float end, std::vector<RoutePoint>& points) const;
+	void addPoints(uint32_t chain, float start, float end, float speed, RouteResult& result) const;
 	RoutePoint pointAt(uint32_t chain, float offset) const;
 	uint32_t startOf(uint32_t state) const;
 	uint32_t endOf(uint32_t state) const;
@@ -323,6 +354,7 @@ private:
 	std::vector<Chain> chains_;
 	std::vector<uint32_t> chainNodes_;
 	std::vector<float> chainOffsets_;
+	std::vector<uint8_t> chainLanes_;
 	std::vector<uint32_t> segmentChains_;
 	std::vector<float> leaveX_;
 	std::vector<float> leaveY_;

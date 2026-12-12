@@ -335,6 +335,19 @@ public:
 		return state().system != nullptr && physics::findGround(point, depth, world, flags, interior, z);
 	}
 
+	int findRoadPath(Vector3 from, Vector3 to, A3D::Road type, float heading, int lane, A3D::RoadPoint* points, int size) override {
+		return roadPath(from, to, int(type), heading, lane, points, size);
+	}
+
+	bool getVehicleTraits(int model, A3D::VehicleTraits& traits) override {
+		const A3D::VehicleTraits* found = vehicleTraits(model);
+		if (found == nullptr) {
+			return false;
+		}
+		traits = *found;
+		return true;
+	}
+
 	void reset() override {
 		state().restarted = true;
 	}

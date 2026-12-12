@@ -132,6 +132,43 @@ struct DiscTrial {
 	float nearestPocket = 0.0f;
 };
 
+/**
+ * @brief      How a route weighs the paths, the values of `A3D_ROUTE` in the
+ *             include that vehicles take on land. Since 0.9.1.
+ */
+enum Road : int {
+	RoadFastest,
+	RoadShortest,
+	RoadAnyWay,
+	RoadTraffic
+};
+
+/**
+ * @brief      A point of the line a vehicle drives, and the speed the road
+ *             after it is made for, in metres a second. Since 0.9.1.
+ */
+struct RoadPoint {
+	Vector3 position;
+	float speed = 0.0f;
+};
+
+/**
+ * @brief      How a land vehicle stands and drives, from the handling of the
+ *             game. Since 0.9.1.
+ */
+struct VehicleTraits {
+	/** How far its position is over level ground when it stands still. */
+	float height = 0.0f;
+	/** The speed its gears end at, in metres a second. */
+	float topSpeed = 0.0f;
+	/** `fEngineAcceleration` of handling.cfg. */
+	float acceleration = 0.0f;
+	/** `fBrakeDeceleration` of handling.cfg. */
+	float braking = 0.0f;
+	/** How far its front wheels turn, in degrees. */
+	float steeringLock = 0.0f;
+};
+
 struct IComponent3DAndreas : public IComponent {
 	PROVIDE_UID(0x7a3c91e45d2b8f16);
 
@@ -260,6 +297,29 @@ struct IComponent3DAndreas : public IComponent {
 	 * @return     `true` a surface was found, its height written to `z`
 	 */
 	virtual bool findGroundIn(Vector3 point, float depth, int world, int interior, uint32_t flags, float& z) = 0;
+
+	/**
+	 * @brief      The line a vehicle drives from a place to another, on the
+	 *             right hand lanes of the roads between them. It goes from the
+	 *             road nearest the first place to the one nearest the second.
+	 *             Since 0.9.1.
+	 *
+	 * @param      heading  The way the vehicle faces at the start, or a
+	 *                      negative value for either way
+	 * @param      lane     The lane to keep to where there are several, `0` the
+	 *                      one by the kerb
+	 *
+	 * @return     The points written to `points`, at most `size`, or `0`: no
+	 *             roads, none near a place or no way between them
+	 */
+	virtual int findRoadPath(Vector3 from, Vector3 to, Road type, float heading, int lane, RoadPoint* points, int size) = 0;
+
+	/**
+	 * @brief      How a land vehicle stands and drives. Since 0.9.1.
+	 *
+	 * @return     `false` the model is not a land vehicle players drive
+	 */
+	virtual bool getVehicleTraits(int model, VehicleTraits& traits) = 0;
 };
 
 }

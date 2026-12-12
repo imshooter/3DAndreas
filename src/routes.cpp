@@ -103,6 +103,13 @@ bool findPath(RouteType type, Vector3 from, Vector3 to, float heading, float rea
 	return places(network, from, to, type, reach, true, start, end) && network.route(start, end, type, heading, result);
 }
 
+/**
+ * The type of a route of `A3D::Road`, or the first one for a value that is not of it.
+ */
+RouteType roadType(int type) {
+	return type > int(RouteType::Fastest) && type <= int(RouteType::Traffic) ? RouteType(type) : RouteType::Fastest;
+}
+
 float spacing(const RoutePoint& a, const RoutePoint& b) {
 	return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
 }
@@ -582,6 +589,21 @@ const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_GetPlayerRoute", A3D_GetPlayerRoute },
 };
 
+}
+
+int roadPath(Vector3 from, Vector3 to, int type, float heading, int lane, A3D::RoadPoint* points, int size) {
+	RouteResult route;
+	if (points == nullptr || size <= 0 || !findPath(roadType(type), from, to, heading, DefaultReach, route)) {
+		return 0;
+	}
+	std::vector<LanePoint> line = laneLine(route, std::max(lane, 0));
+	int count = std::min(int(line.size()), size);
+	for (int index = 0; index != count; ++index) {
+		const LanePoint& found = line[size_t(index)];
+		points[index].position = Vector3(found.point.x, found.point.y, found.point.z);
+		points[index].speed = route.roads[found.from].speed;
+	}
+	return count;
 }
 
 void loadRoutes(PathGraph roads, PathGraph walks) {
