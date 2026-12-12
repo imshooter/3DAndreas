@@ -201,6 +201,7 @@ endif()
 add_executable(linetest
     tools/linetest.cpp
     src/routeline.cpp
+    src/routing.cpp
 )
 
 if(WIN32)

@@ -1,4 +1,5 @@
 #include "../src/routeline.hpp"
+#include "../src/routing.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -173,6 +174,36 @@ void testRandom() {
 	check(joined, "neighbouring squares of the line are no more than a width apart");
 }
 
+bool near(const LanePoint& point, float x, float y) {
+	return std::abs(point.point.x - x) < 0.01f && std::abs(point.point.y - y) < 0.01f;
+}
+
+RouteResult makeRoad(std::vector<RoutePoint> points, RouteRoad road) {
+	RouteResult route;
+	route.points = std::move(points);
+	route.roads.assign(route.points.size(), road);
+	return route;
+}
+
+void testLanes() {
+	std::vector<RoutePoint> north = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 50.0f, 0.0f }, { 0.0f, 100.0f, 0.0f } };
+	std::vector<LanePoint> line = laneLine(makeRoad(north, { 1, 1, 0, 22.0f }), 0);
+	check(line.size() == 3 && near(line[0], 2.7f, 0.0f) && near(line[1], 2.7f, 50.0f) && near(line[2], 2.7f, 100.0f), "a lane each way drives on the right");
+	check(near(laneLine(makeRoad(north, { 1, 1, 24, 22.0f }), 0)[1], 4.2f, 50.0f), "a median moves the lane out by half its width");
+	check(near(laneLine(makeRoad(north, { 1, 0, 0, 22.0f }), 0)[1], 0.0f, 50.0f), "the only lane of a one way road is its middle");
+	check(near(laneLine(makeRoad(north, { 2, 0, 0, 22.0f }), 0)[1], 2.7f, 50.0f), "the first of two lanes is the one by the kerb");
+	check(near(laneLine(makeRoad(north, { 2, 0, 0, 22.0f }), 1)[1], -2.7f, 50.0f), "the second one is beside it");
+	check(near(laneLine(makeRoad(north, { 2, 0, 0, 22.0f }), 9)[1], -2.7f, 50.0f), "a lane past the last is the last");
+
+	line = laneLine(makeRoad({ { 0.0f, 0.0f, 0.0f }, { 0.0f, 50.0f, 0.0f }, { 50.0f, 50.0f, 0.0f } }, { 1, 1, 0, 22.0f }), 0);
+	check(line.size() == 3 && near(line[1], 2.7f, 47.3f), "a right turn cuts inside the corner");
+	line = laneLine(makeRoad({ { 0.0f, 0.0f, 0.0f }, { 0.0f, 50.0f, 0.0f }, { -50.0f, 50.0f, 0.0f } }, { 1, 1, 0, 22.0f }), 0);
+	check(line.size() == 3 && near(line[1], 2.7f, 52.7f), "a left turn goes round it");
+	line = laneLine(makeRoad({ { 0.0f, 0.0f, 0.0f }, { 0.0f, 50.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } }, { 1, 1, 0, 22.0f }), 0);
+	check(line.size() == 4 && near(line[1], 2.7f, 50.0f) && near(line[2], -2.7f, 50.0f) && line[2].from == 1, "a turn back crosses to the other side");
+	check(laneLine(RouteResult(), 0).empty(), "a route without roads has no lane");
+}
+
 }
 
 int main() {
@@ -182,6 +213,7 @@ int main() {
 	testReroute();
 	testEdges();
 	testRandom();
+	testLanes();
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;
 }
