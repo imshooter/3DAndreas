@@ -667,6 +667,7 @@ bool loadDatabase(const std::string& path) {
 	s.hulls = std::move(database.hulls);
 	glazePanes();
 	indexWater();
+	loadWalkNodes(database.walks);
 	loadRoutes(std::move(database.roads), std::move(database.walks));
 	return true;
 }

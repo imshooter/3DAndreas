@@ -169,6 +169,25 @@ struct VehicleTraits {
 	float steeringLock = 0.0f;
 };
 
+/**
+ * @brief      What a link of the paths of pedestrians crosses, the values of
+ *             `A3D_CROSSING` in the include. Since 0.9.1.
+ */
+enum Crossing : int {
+	CrossingNone,
+	CrossingRoad,
+	CrossingLights
+};
+
+/**
+ * @brief      A link of a node of the paths of pedestrians: the node it goes
+ *             to and what it crosses on the way. Since 0.9.1.
+ */
+struct WalkLink {
+	int node = -1;
+	Crossing crossing = CrossingNone;
+};
+
 struct IComponent3DAndreas : public IComponent {
 	PROVIDE_UID(0x7a3c91e45d2b8f16);
 
@@ -320,6 +339,26 @@ struct IComponent3DAndreas : public IComponent {
 	 * @return     `false` the model is not a land vehicle players drive
 	 */
 	virtual bool getVehicleTraits(int model, VehicleTraits& traits) = 0;
+
+	/**
+	 * @brief      The node of the paths pedestrians of the game walk nearest a
+	 *             point, within `reach` metres, where height counts twice, so
+	 *             a path on a bridge above is farther than one beside. Since
+	 *             0.9.1.
+	 *
+	 * @return     The node, or `-1` for none
+	 */
+	virtual int findWalkNode(Vector3 point, float reach) = 0;
+
+	/**
+	 * @brief      A node of the paths of pedestrians: where it is, how wide the
+	 *             path is there in metres, and its links, as the peds of the
+	 *             game wander from node to node. Since 0.9.1.
+	 *
+	 * @return     How many links the node has, of which the first `size` are
+	 *             written to `links`, or `-1` for no such node
+	 */
+	virtual int getWalkNode(int node, Vector3& position, float& width, WalkLink* links, int size) = 0;
 };
 
 }

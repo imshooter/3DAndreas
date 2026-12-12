@@ -178,6 +178,12 @@ enum A3D_ROUTE {
     A3D_ROUTE_WALK
 };
 
+enum A3D_CROSSING {
+    A3D_CROSSING_NONE,
+    A3D_CROSSING_ROAD,
+    A3D_CROSSING_LIGHTS
+};
+
 enum A3D_TURN {
     A3D_TURN_NONE,
     A3D_TURN_SLIGHT_LEFT,
@@ -2076,6 +2082,49 @@ native A3D_FindNearestByRoute(Float:x, Float:y, Float:z, const Float:targetX[], 
  *             - `false` none is
  */
 native bool:A3D_GetNearestPathPoint(Float:x, Float:y, Float:z, &Float:pathX, &Float:pathY, &Float:pathZ, &Float:angle = 0.0, A3D_ROUTE:type = A3D_ROUTE_FASTEST, Float:reach = 100.0);
+
+/**
+ * @brief      Find the node of the paths pedestrians of the game walk nearest a point, where the peds of
+ *             the game wander from node to node. Height counts twice, so a path on a bridge above is
+ *             farther than one beside.
+ *
+ * @param      x      Point on the X axis.
+ * @param      y      Point on the Y axis.
+ * @param      z      Point on the Z axis.
+ * @param      reach  How far to look, in metres.
+ *
+ * @return     - the node
+ *             - `-1` none is within reach, or the database has no paths
+ */
+native A3D_FindWalkNode(Float:x, Float:y, Float:z, Float:reach = 50.0);
+
+/**
+ * @brief      Get where a node of the paths of pedestrians is, and how wide the path is there. The peds
+ *             of the game keep within half of it to either side of the node.
+ *
+ * @param      node   The node.
+ * @param      x      Where it is on the X axis.
+ * @param      y      Where it is on the Y axis.
+ * @param      z      Where it is on the Z axis.
+ * @param      width  How wide the path is, in metres.
+ *
+ * @return     - how many links the node has
+ *             - `-1` there is no such node
+ */
+native A3D_GetWalkNode(node, &Float:x, &Float:y, &Float:z, &Float:width = 0.0);
+
+/**
+ * @brief      Get a link of a node of the paths of pedestrians: the node it goes to, and whether it
+ *             crosses a road on the way, at traffic lights or not.
+ *
+ * @param      node      The node.
+ * @param      index     The link, from `0` to the count `A3D_GetWalkNode` gives, less one.
+ * @param      crossing  `A3D_CROSSING_NONE`, `A3D_CROSSING_ROAD` or `A3D_CROSSING_LIGHTS`.
+ *
+ * @return     - the node it goes to
+ *             - `-1` there is no such node or link
+ */
+native A3D_GetWalkNodeLink(node, index, &A3D_CROSSING:crossing = A3D_CROSSING_NONE);
 
 /**
  * @brief      Show a route on the radar and the map of a player as a line, which moves on as they go.

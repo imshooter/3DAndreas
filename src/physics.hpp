@@ -986,6 +986,32 @@ void registerScreenNatives(IPawnScript& script);
 void loadRoutes(PathGraph roads, PathGraph walks);
 
 /**
+ * @brief      Keep the paths of pedestrians of the database, as nodes the peds of the game wander
+ *             between, with a grid to find the nearest.
+ */
+void loadWalkNodes(const PathGraph& walks);
+
+/**
+ * @brief      Forget the paths of pedestrians.
+ */
+void stopWalkNodes();
+
+/**
+ * @brief      The nearest node of the paths of pedestrians, as `findWalkNode` of the C++ interface.
+ */
+int nearestWalkNode(Vector3 point, float reach);
+
+/**
+ * @brief      A node of the paths of pedestrians, as `getWalkNode` of the C++ interface.
+ */
+int walkNodeOf(int node, Vector3& position, float& width, A3D::WalkLink* links, int size);
+
+/**
+ * @brief      Register the natives that read the paths of pedestrians node by node.
+ */
+void registerWalkNodeNatives(IPawnScript& script);
+
+/**
  * @brief      The line a vehicle drives on the lanes of the roads, as `findRoadPath` of the C++
  *             interface gives it.
  */

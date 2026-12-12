@@ -93,6 +93,7 @@ add_library(3DAndreas SHARED
     src/sync.cpp
     src/vehicles.cpp
     src/walkmesh.cpp
+    src/walknodes.cpp
     src/walks.cpp
     src/water.cpp
     src/world.cpp

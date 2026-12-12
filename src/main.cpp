@@ -348,6 +348,14 @@ public:
 		return true;
 	}
 
+	int findWalkNode(Vector3 point, float reach) override {
+		return nearestWalkNode(point, reach);
+	}
+
+	int getWalkNode(int node, Vector3& position, float& width, A3D::WalkLink* links, int size) override {
+		return walkNodeOf(node, position, width, links, size);
+	}
+
 	void reset() override {
 		state().restarted = true;
 	}
@@ -384,6 +392,7 @@ public:
 			removePlayer(playerid);
 		}
 		stopRoutes();
+		stopWalkNodes();
 		stopDiscs();
 		stopWorld();
 		delete this;

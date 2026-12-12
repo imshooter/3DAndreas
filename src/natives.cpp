@@ -666,6 +666,7 @@ void registerNatives(IPawnScript& script) {
 	registerScreenNatives(script);
 	registerRouteNatives(script);
 	registerWalkNatives(script);
+	registerWalkNodeNatives(script);
 	registerDiscNatives(script);
 }
 
