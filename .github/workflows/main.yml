@@ -161,7 +161,7 @@ jobs:
           chmod +x "$server/omp-server"
 
           failed=0
-          for name in issues extras finite moving wake water interiors discs; do
+          for name in issues extras finite moving wake water interiors discs through; do
             "$pawncc" "$PWD/tests/$name.pwn" -iinclude "-i$includes" '-;+' '-(+' -d2 "-o$server/gamemodes/$name.amx" > "logs/$name-build.txt" 2>&1
             if [ ! -f "$server/gamemodes/$name.amx" ]; then
               echo "COMPILE FAILED: $name"
