@@ -233,6 +233,33 @@ struct IComponent3DAndreas : public IComponent {
 	 *             0.9.1.
 	 */
 	virtual bool getDisc(int table, int disc, DiscCircle& circle) = 0;
+
+	/**
+	 * @brief      Whether nothing of the kinds in `flags` lies between two
+	 *             points in a virtual world and an interior, `-1` for every
+	 *             one, passing the surfaces with any of the `through` flags of
+	 *             `Material`, such as `MaterialSeeThrough` for glass and
+	 *             fences. Since 0.9.1.
+	 */
+	virtual bool isLineOfSightIn(Vector3 from, Vector3 to, int world, int interior, uint32_t flags, uint32_t through) = 0;
+
+	/**
+	 * @brief      The first thing of the kinds in `flags` a segment touches in
+	 *             a virtual world and an interior, `-1` for every one, passing
+	 *             the surfaces with any of the `through` flags. Since 0.9.1.
+	 *
+	 * @return     `true` it touched something, written to `hit`
+	 */
+	virtual bool castRayIn(Vector3 from, Vector3 to, int world, int interior, uint32_t flags, uint32_t through, RayHit& hit) = 0;
+
+	/**
+	 * @brief      The height of the first surface under a point in a virtual
+	 *             world and an interior, `-1` for every one, at most `depth`
+	 *             below it. Since 0.9.1.
+	 *
+	 * @return     `true` a surface was found, its height written to `z`
+	 */
+	virtual bool findGroundIn(Vector3 point, float depth, int world, int interior, uint32_t flags, float& z) = 0;
 };
 
 }

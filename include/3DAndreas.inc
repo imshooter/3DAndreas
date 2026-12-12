@@ -835,11 +835,13 @@ native bool:A3D_GetStats(&active, &updates, &Float:milliseconds);
  * @param      worldid     Virtual world to look in, or `-1` for every world.
  * @param      flags       What the segment may hit.
  * @param      interiorid  Interior it applies to, or `-1` for every interior.
+ * @param      through     Surfaces the segment passes, such as `A3D_MATERIAL_SHOOT_THROUGH` for a
+ *                         shot.
  *
  * @return     - `true` something was hit
  *             - `false` the segment is clear
  */
-native bool:A3D_RayCast(Float:startX, Float:startY, Float:startZ, Float:endX, Float:endY, Float:endZ, &Float:x, &Float:y, &Float:z, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
+native bool:A3D_RayCast(Float:startX, Float:startY, Float:startZ, Float:endX, Float:endY, Float:endZ, &Float:x, &Float:y, &Float:z, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1, A3D_MATERIAL:through = A3D_MATERIAL:0);
 
 /**
  * @brief      Find the first thing a segment hits, and the direction its surface faces there.
@@ -865,11 +867,13 @@ native bool:A3D_RayCast(Float:startX, Float:startY, Float:startZ, Float:endX, Fl
  * @param      worldid     Virtual world to look in, or `-1` for every world.
  * @param      flags       What the segment may hit.
  * @param      interiorid  Interior it applies to, or `-1` for every interior.
+ * @param      through     Surfaces the segment passes, such as `A3D_MATERIAL_SHOOT_THROUGH` for a
+ *                         shot.
  *
  * @return     - `true` something was hit
  *             - `false` the segment is clear
  */
-native bool:A3D_RayCastNormal(Float:startX, Float:startY, Float:startZ, Float:endX, Float:endY, Float:endZ, &Float:x, &Float:y, &Float:z, &Float:normalX, &Float:normalY, &Float:normalZ, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
+native bool:A3D_RayCastNormal(Float:startX, Float:startY, Float:startZ, Float:endX, Float:endY, Float:endZ, &Float:x, &Float:y, &Float:z, &Float:normalX, &Float:normalY, &Float:normalZ, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1, A3D_MATERIAL:through = A3D_MATERIAL:0);
 
 /**
  * @brief      Find everything a segment hits, nearest first.
@@ -911,11 +915,13 @@ native A3D_RayCastAll(Float:startX, Float:startY, Float:startZ, Float:endX, Floa
  * @param      worldid     Virtual world to look in, or `-1` for every world.
  * @param      flags       What blocks the sight, the map and static objects by default.
  * @param      interiorid  Interior it applies to, or `-1` for every interior.
+ * @param      through     Surfaces the sight passes, such as `A3D_MATERIAL_SEE_THROUGH` for glass
+ *                         and fences.
  *
  * @return     - `true` the points see each other
  *             - `false` something stands between them
  */
-native bool:A3D_IsLineOfSight(Float:x1, Float:y1, Float:z1, Float:x2, Float:y2, Float:z2, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_MAP | A3D_COLLIDE_STATIC, interiorid = -1);
+native bool:A3D_IsLineOfSight(Float:x1, Float:y1, Float:z1, Float:x2, Float:y2, Float:z2, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_MAP | A3D_COLLIDE_STATIC, interiorid = -1, A3D_MATERIAL:through = A3D_MATERIAL:0);
 
 /**
  * @brief      Find the ground under a point.

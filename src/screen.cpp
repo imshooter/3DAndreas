@@ -106,7 +106,7 @@ cell AMX_NATIVE_CALL A3D_GetScreenTarget(AMX* amx, const cell* params) {
 	ownBodies(*player, own, ride);
 	Vector3 end = view.position + throughScreen(view, readFloat(params, 2), readFloat(params, 3)) * readFloat(params, 10);
 	QueryHit hit;
-	if (!castRay(view.position, end, view.world, uint32_t(params[11]), false, hit, view.interior, own, ride)) {
+	if (!castRay(view.position, end, view.world, uint32_t(params[11]), false, hit, view.interior, 0, own, ride)) {
 		return false;
 	}
 	writeVector(amx, params, 4, toPoint(hit.point));

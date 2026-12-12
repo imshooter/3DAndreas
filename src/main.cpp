@@ -314,6 +314,27 @@ public:
 		return physics::discCircle(table, disc, circle);
 	}
 
+	bool isLineOfSightIn(Vector3 from, Vector3 to, int world, int interior, uint32_t flags, uint32_t through) override {
+		return state().system == nullptr || !blocked(from, to, world, flags, interior, through);
+	}
+
+	bool castRayIn(Vector3 from, Vector3 to, int world, int interior, uint32_t flags, uint32_t through, A3D::RayHit& hit) override {
+		QueryHit found;
+		if (state().system == nullptr || !physics::castRay(from, to, world, flags, true, found, interior, through)) {
+			return false;
+		}
+		hit.point = toPoint(found.point);
+		hit.normal = Vector3(found.normal.GetX(), found.normal.GetY(), found.normal.GetZ());
+		hit.type = int(found.type);
+		hit.id = found.id;
+		hit.material = found.material;
+		return true;
+	}
+
+	bool findGroundIn(Vector3 point, float depth, int world, int interior, uint32_t flags, float& z) override {
+		return state().system != nullptr && physics::findGround(point, depth, world, flags, interior, z);
+	}
+
 	void reset() override {
 		state().restarted = true;
 	}

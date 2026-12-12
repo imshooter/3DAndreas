@@ -576,8 +576,7 @@ const JPH::PhysicsMaterial* surfaceMaterial(uint8_t surface) {
 	return &surfaceMaterials[surface];
 }
 
-uint8_t surfaceOf(const JPH::Body& body, const JPH::SubShapeID& part) {
-	const JPH::PhysicsMaterial* material = body.GetShape()->GetMaterial(part);
+uint8_t surfaceOf(const JPH::PhysicsMaterial* material) {
 	uintptr_t address = reinterpret_cast<uintptr_t>(material);
 	uintptr_t first = reinterpret_cast<uintptr_t>(&surfaceMaterials[0]);
 	if (address < first || address >= first + sizeof surfaceMaterials) {
@@ -624,6 +623,36 @@ void stopWorld() {
 	JPH::Factory::sInstance = nullptr;
 }
 
+/**
+ * Gives the panes the game breaks as glass the surface GLASS. Their collision says DEFAULT or even
+ * concrete, and only the flags of their line in the .ide files tell them apart from a wall.
+ */
+void glazePanes() {
+	State& s = state();
+	auto glass = std::find_if(s.surfaces.begin(), s.surfaces.end(), [](const Surface& surface) { return surface.name == "GLASS"; });
+	if (glass == s.surfaces.end()) {
+		return;
+	}
+	uint8_t pane = uint8_t(glass - s.surfaces.begin());
+	auto glaze = [pane](uint8_t& material) {
+		if ((materialFlags(material) & A3D::MaterialGlass) == 0) {
+			material = pane;
+		}
+	};
+	for (int modelid : { 1649, 1651, 3034, 3850, 3851, 3857, 3858, 3859, 19325, 19466 }) {
+		auto found = s.models.find(modelid);
+		if (found == s.models.end()) {
+			continue;
+		}
+		for (Face& face : found->second.faces) {
+			glaze(face.material);
+		}
+		for (Box& box : found->second.boxes) {
+			glaze(box.material);
+		}
+	}
+}
+
 bool loadDatabase(const std::string& path) {
 	State& s = state();
 	Database database;
@@ -636,6 +665,7 @@ bool loadDatabase(const std::string& path) {
 	s.surfaces = std::move(database.surfaces);
 	s.waters = std::move(database.waters);
 	s.hulls = std::move(database.hulls);
+	glazePanes();
 	indexWater();
 	loadRoutes(std::move(database.roads), std::move(database.walks));
 	return true;

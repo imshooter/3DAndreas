@@ -89,7 +89,7 @@ void inspect(const JPH::BodyID& id, const JPH::SubShapeID& part, JPH::Vec3Arg di
 		return;
 	}
 	const JPH::Body& body = lock.GetBody();
-	hit.material = surfaceOf(body, part);
+	hit.material = surfaceOf(body.GetShape()->GetMaterial(part));
 	if (!normal) {
 		return;
 	}
@@ -230,17 +230,37 @@ Vector3 toPoint(JPH::RVec3Arg point) {
 namespace {
 
 /**
- * The nearest hit of a ray among the bodies `layers` and `filter` let through: its fraction along
- * the ray, and its point and result. Something round the ray only grazed is passed, and the search
+ * A collector that does not see the surfaces with any of the `through` flags of `A3D_MATERIAL`.
+ */
+template <typename Collector>
+class PassingCollector final : public Collector {
+public:
+	explicit PassingCollector(uint32_t through) :
+		through_(through) {
+	}
+
+	void AddHit(const JPH::RayCastResult& result) override {
+		if (through_ == 0 || (materialFlags(surfaceOf(this->GetContext()->GetMaterial(result.mSubShapeID2))) & through_) == 0) {
+			Collector::AddHit(result);
+		}
+	}
+
+private:
+	uint32_t through_;
+};
+
+/**
+ * The nearest hit of a ray among the bodies `layers` and `filter` let through, past the surfaces
+ * with the `through` flags: its fraction along the ray, and its point and result. Something round the ray only grazed is passed, and the search
  * goes on beyond it.
  */
-bool nearestHit(const JPH::RRayCast& ray, const JPH::BroadPhaseLayerFilter& layers, const QueryFilter& filter, float& fraction, JPH::RVec3& point, JPH::RayCastResult& result) {
+bool nearestHit(const JPH::RRayCast& ray, const JPH::BroadPhaseLayerFilter& layers, const QueryFilter& filter, uint32_t through, float& fraction, JPH::RVec3& point, JPH::RayCastResult& result) {
 	State& s = state();
 	float margin = RefineMargin / ray.mDirection.Length();
 	float start = 0.0f;
 	while (start < 1.0f) {
 		JPH::RRayCast rest(ray.GetPointOnRay(start), ray.mDirection * (1.0f - start));
-		JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
+		PassingCollector<JPH::ClosestHitCollisionCollector<JPH::CastRayCollector>> collector(through);
 		s.system->GetNarrowPhaseQuery().CastRay(rest, raySettings(), collector, layers, {}, filter);
 		if (!collector.HadHit()) {
 			return false;
@@ -260,7 +280,7 @@ bool nearestHit(const JPH::RRayCast& ray, const JPH::BroadPhaseLayerFilter& laye
 
 }
 
-bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, QueryHit& hit, int interior, JPH::BodyID first, JPH::BodyID second) {
+bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, QueryHit& hit, int interior, uint32_t through, JPH::BodyID first, JPH::BodyID second) {
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
 	if (direction.IsNearZero()) {
 		return false;
@@ -270,7 +290,7 @@ bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, Q
 	float fraction = 0.0f;
 	JPH::RVec3 point;
 	JPH::RayCastResult result;
-	bool met = nearestHit(ray, JPH::BroadPhaseLayerFilter(), filter, fraction, point, result);
+	bool met = nearestHit(ray, JPH::BroadPhaseLayerFilter(), filter, through, fraction, point, result);
 	float water;
 	if ((flags & CollideWater) != 0 && waterAlong(from, to, water) && (!met || water < fraction)) {
 		hit.point = ray.GetPointOnRay(water);
@@ -316,7 +336,7 @@ bool findGround(Vector3 from, float depth, int world, uint32_t flags, int interi
 		float fraction = 0.0f;
 		JPH::RVec3 point;
 		JPH::RayCastResult result;
-		if (nearestHit(ray, withoutMap(), filter, fraction, point, result) && (!found || float(point.GetZ()) > height)) {
+		if (nearestHit(ray, withoutMap(), filter, 0, fraction, point, result) && (!found || float(point.GetZ()) > height)) {
 			found = true;
 			height = float(point.GetZ());
 		}
@@ -333,7 +353,7 @@ bool findGround(Vector3 from, float depth, int world, uint32_t flags, int interi
 	return true;
 }
 
-bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior) {
+bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, uint32_t through) {
 	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
 	if (direction.IsNearZero()) {
@@ -343,7 +363,7 @@ bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior) 
 	if ((flags & CollideWater) != 0 && waterAlong(from, to, water)) {
 		return true;
 	}
-	JPH::AnyHitCollisionCollector<JPH::CastRayCollector> collector;
+	PassingCollector<JPH::AnyHitCollisionCollector<JPH::CastRayCollector>> collector(through);
 	QueryFilter filter(world, flags, interior);
 	s.system->GetNarrowPhaseQuery().CastRay(JPH::RRayCast(toJoltPoint(from), direction), raySettings(), collector, {}, {}, filter);
 	return collector.HadHit();
@@ -494,7 +514,7 @@ namespace {
 
 cell AMX_NATIVE_CALL A3D_RayCast(AMX* amx, const cell* params) {
 	QueryHit hit;
-	if (!castRay(readVector(params, 1), readVector(params, 4), params[13], uint32_t(params[14]), false, hit, optional(params, 15, -1))) {
+	if (!castRay(readVector(params, 1), readVector(params, 4), params[13], uint32_t(params[14]), false, hit, optional(params, 15, -1), uint32_t(optional(params, 16, 0)))) {
 		return false;
 	}
 	writeVector(amx, params, 7, toPoint(hit.point));
@@ -506,7 +526,7 @@ cell AMX_NATIVE_CALL A3D_RayCast(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_RayCastNormal(AMX* amx, const cell* params) {
 	QueryHit hit;
-	if (!castRay(readVector(params, 1), readVector(params, 4), params[16], uint32_t(params[17]), true, hit, optional(params, 18, -1))) {
+	if (!castRay(readVector(params, 1), readVector(params, 4), params[16], uint32_t(params[17]), true, hit, optional(params, 18, -1), uint32_t(optional(params, 19, 0)))) {
 		return false;
 	}
 	writeVector(amx, params, 7, toPoint(hit.point));
@@ -542,7 +562,7 @@ cell AMX_NATIVE_CALL A3D_RayCastAll(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL A3D_IsLineOfSight(AMX* amx, const cell* params) {
-	return !blocked(readVector(params, 1), readVector(params, 4), params[7], uint32_t(params[8]), optional(params, 9, -1));
+	return !blocked(readVector(params, 1), readVector(params, 4), params[7], uint32_t(params[8]), optional(params, 9, -1), uint32_t(optional(params, 10, 0)));
 }
 
 cell AMX_NATIVE_CALL A3D_FindGround(AMX* amx, const cell* params) {
@@ -806,7 +826,7 @@ cell AMX_NATIVE_CALL A3D_GetPlayerTarget(AMX* amx, const cell* params) {
 	ownBodies(*player, own, ride);
 	Vector3 end = aim.camPos + aim.camFrontVector / length * readFloat(params, 8);
 	QueryHit hit;
-	if (!castRay(aim.camPos, end, player->getVirtualWorld(), uint32_t(params[9]), false, hit, int(player->getInterior()), own, ride)) {
+	if (!castRay(aim.camPos, end, player->getVirtualWorld(), uint32_t(params[9]), false, hit, int(player->getInterior()), 0, own, ride)) {
 		return false;
 	}
 	writeVector(amx, params, 2, toPoint(hit.point));

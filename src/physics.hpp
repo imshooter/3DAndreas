@@ -497,9 +497,9 @@ const ModelSettings* findModelSettings(int modelid);
 const ModelSettings& modelValues(int modelid, const JPH::Shape& shape);
 
 /**
- * @brief      The surface of the game a part of a body is made of, `0` for the default surface.
+ * @brief      The surface of the game a part of a shape is made of, `0` for the default surface.
  */
-uint8_t surfaceOf(const JPH::Body& body, const JPH::SubShapeID& part);
+uint8_t surfaceOf(const JPH::PhysicsMaterial* material);
 
 /**
  * @brief      The Jolt material of a surface of the game.
@@ -896,9 +896,10 @@ Vector3 toPoint(JPH::RVec3Arg point);
  * @brief      The first thing a segment hits, the water too when `flags` has `CollideWater`.
  *
  * Triangles are hit from both sides, as the collision of the game is one sided. A segment that
- * starts inside a box, a sphere or a ped passes out of it unseen.
+ * starts inside a box, a sphere or a ped passes out of it unseen. It passes the surfaces with any
+ * of the `through` flags of `A3D_MATERIAL`, as `MaterialSeeThrough` for glass and fences.
  */
-bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, QueryHit& hit, int interior = -1, JPH::BodyID first = JPH::BodyID(), JPH::BodyID second = JPH::BodyID());
+bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, QueryHit& hit, int interior = -1, uint32_t through = 0, JPH::BodyID first = JPH::BodyID(), JPH::BodyID second = JPH::BodyID());
 
 /**
  * @brief      The height of the first thing straight under a point, within `depth`, as a downward
@@ -909,7 +910,7 @@ bool findGround(Vector3 from, float depth, int world, uint32_t flags, int interi
 /**
  * @brief      Whether anything of the kinds asked for lies between two points.
  */
-bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior = -1);
+bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior = -1, uint32_t through = 0);
 
 /**
  * @brief      Everything a segment hits, nearest first, the water too when `flags` has
