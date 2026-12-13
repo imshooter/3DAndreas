@@ -77,6 +77,7 @@ void updateVehicles(float elapsed) {
 			s.vehicleRotations.resize(vehicleid + 1);
 			s.vehicleSeenAt.resize(vehicleid + 1, 0.0);
 			s.vehicleMoving.resize(vehicleid + 1, 0);
+			s.vehicleNear.resize(vehicleid + 1, 1);
 		}
 		int model = vehicle->getModel();
 		int world = vehicle->getVirtualWorld();
@@ -97,6 +98,18 @@ void updateVehicles(float elapsed) {
 			continue;
 		}
 		bool fresh = position != s.vehiclePositions[vehicleid] || synced.q != s.vehicleRotations[vehicleid];
+		if (!livelyNear(position, world, interior, s.vehicleNear[vehicleid])) {
+			if (fresh || s.vehicleMoving[vehicleid] != 0) {
+				s.vehiclePositions[vehicleid] = position;
+				s.vehicleRotations[vehicleid] = synced.q;
+				s.vehicleSeenAt[vehicleid] = s.now;
+				s.vehicleMoving[vehicleid] = 0;
+				bodies.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+				bodies.DeactivateBody(id);
+				bodies.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z), vehicleRotation(synced), JPH::EActivation::DontActivate);
+			}
+			continue;
+		}
 		if (fresh) {
 			float distance = glm::distance(position, s.vehiclePositions[vehicleid]);
 			s.vehiclePositions[vehicleid] = position;
@@ -111,6 +124,7 @@ void updateVehicles(float elapsed) {
 		double since = s.now - s.vehicleSeenAt[vehicleid];
 		Vector3 velocity = vehicle->getVelocity();
 		JPH::RVec3 target = carriedPosition(position, velocity, since);
+
 		if (!fresh && (since >= SyncLead || glm::length(velocity) * GameVelocity < StillVehicle)) {
 			if (s.vehicleMoving[vehicleid] == 0) {
 				continue;

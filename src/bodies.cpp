@@ -3,7 +3,9 @@
 #include <Jolt/Physics/Body/BodyActivationListener.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 
@@ -23,6 +25,15 @@ constexpr float MinimumTravel = 0.001f;
 constexpr float PlayerMass = 80.0f;
 constexpr float PlayerCatchUp = 1.0f;
 constexpr float PlayerLag = 1.0f;
+
+/**
+ * The body of a player asleep away from every physics object, the only bodies it meets, moves once it
+ * is `CalmShift` metres from its player, as queries need it no nearer. Physics objects are looked for
+ * within `LivelyReach` metres every `LookEvery` seconds.
+ */
+constexpr float CalmShift = 0.05f;
+constexpr float LivelyReach = 15.0f;
+constexpr double LookEvery = 0.25;
 
 bool hitOf(uint64_t data, Hit& hit, int& hitid) {
 	hitid = indexOf(data);
@@ -158,6 +169,8 @@ void updatePlayers(float elapsed) {
 			s.playerInteriors.resize(playerid + 1, -1);
 			s.playerSeen.resize(playerid + 1);
 			s.playerSeenAt.resize(playerid + 1, 0.0);
+			s.playerPace.resize(playerid + 1, 0.0f);
+			s.playerNear.resize(playerid + 1, 1);
 		}
 		JPH::BodyID& id = s.playerBodies[playerid];
 		if (player->getState() != PlayerState_OnFoot) {
@@ -171,6 +184,7 @@ void updatePlayers(float elapsed) {
 			removePlayer(playerid);
 		}
 		if (position != s.playerSeen[playerid]) {
+			s.playerPace[playerid] = glm::distance(position, s.playerSeen[playerid]) / float(std::max(s.now - s.playerSeenAt[playerid], 0.001));
 			s.playerSeen[playerid] = position;
 			s.playerSeenAt[playerid] = s.now;
 		}
@@ -180,13 +194,27 @@ void updatePlayers(float elapsed) {
 		}
 		JPH::RVec3 target = carriedPosition(position, player->getVelocity(), s.now - s.playerSeenAt[playerid]);
 		JPH::RVec3 now = bodies.GetPosition(id);
+		bool awake = bodies.IsActive(id);
+		if (!livelyNear(position, world, interior, s.playerNear[playerid])) {
+			if (awake) {
+				bodies.SetLinearVelocity(id, JPH::Vec3::sZero());
+				bodies.DeactivateBody(id);
+			}
+			if ((now - target).LengthSq() > CalmShift * CalmShift) {
+				bodies.SetPosition(id, target, JPH::EActivation::DontActivate);
+			}
+			continue;
+		}
+		if (!awake) {
+			bodies.ActivateBody(id);
+		}
 		if ((now - target).Length() > PlayerLag) {
 			bodies.SetPosition(id, target, JPH::EActivation::Activate);
 			bodies.SetLinearVelocity(id, JPH::Vec3::sZero());
 			continue;
 		}
 		JPH::Vec3 want = JPH::Vec3(target - now) / elapsed;
-		float limit = glm::length(player->getVelocity()) * GameVelocity + PlayerCatchUp;
+		float limit = std::max(glm::length(player->getVelocity()) * GameVelocity, s.playerPace[playerid]) + PlayerCatchUp;
 		if (want.Length() > limit) {
 			want = want.Normalized() * limit;
 		}
@@ -404,6 +432,7 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	}
 	bool dynamic = kind == Kind::Object;
 	bool zone = kind == Kind::Zone;
+	s.dynamics += dynamic;
 	if (!dynamic) {
 		model = nullptr;
 	}
@@ -423,6 +452,7 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	}
 	JPH::BodyID id = addBody(settings, world, interior, dynamic || zone ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
 	if (id.IsInvalid()) {
+		s.dynamics -= dynamic;
 		s.freeBodies.push_back(index);
 		return InvalidPhys;
 	}
@@ -472,6 +502,7 @@ bool destroyBody(int index) {
 	bodies.DestroyBody(body->id);
 	rememberBody(body->id, 0);
 	hideBody(*body);
+	s.dynamics -= body->kind == Kind::Object;
 	*body = Body();
 	s.accelerated.erase(std::remove(s.accelerated.begin(), s.accelerated.end(), index), s.accelerated.end());
 	s.rolling.erase(std::remove(s.rolling.begin(), s.rolling.end(), index), s.rolling.end());
@@ -575,6 +606,26 @@ void removePlayer(int playerid) {
 	s.playerInteriors[playerid] = -1;
 }
 
+bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively) {
+	State& s = state();
+	if (s.dynamics == 0) {
+		lively = 0;
+		return false;
+	}
+	if (!s.lookAround) {
+		return lively != 0;
+	}
+	JPH::Vec3 centre(position.x, position.y, position.z);
+	JPH::AABox box(centre - JPH::Vec3::sReplicate(LivelyReach), centre + JPH::Vec3::sReplicate(LivelyReach));
+	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
+	Context place{ world, interior };
+	s.system->GetBroadPhaseQuery().CollideAABox(box, found, withoutMap(), {});
+	lively = std::any_of(found.mHits.begin(), found.mHits.end(), [&](const JPH::BodyID& id) {
+		return kindOf(recalledData(id)) == Kind::Object && s.bodyContexts[id.GetIndex()].matches(place);
+	});
+	return lively != 0;
+}
+
 void step(double elapsed) {
 	State& s = state();
 	if (s.restarted || !s.orphans.empty()) {
@@ -593,12 +644,21 @@ void step(double elapsed) {
 	}
 	auto start = std::chrono::steady_clock::now();
 	float delta = float(steps * interval);
+	s.lookAround = s.now >= s.lookDue;
+	if (s.lookAround) {
+		s.lookDue = s.now + LookEvery;
+	}
 	updatePlayers(delta);
 	updateVehicles(delta);
 	updateActors(delta);
 	applyAccelerations();
 	applyBuoyancy(delta);
 	applyTravel(delta);
+	if (s.travelling.empty() && s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody) == 0) {
+		s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+		dispatchEvents();
+		return;
+	}
 	s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
 	finishTravel();
 	applyRollingFriction(delta);

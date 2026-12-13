@@ -35,6 +35,7 @@ void updateActors(float elapsed) {
 			s.actorWorlds.resize(actorid + 1, -1);
 			s.actorPositions.resize(actorid + 1);
 			s.actorMoving.resize(actorid + 1, 0);
+			s.actorNear.resize(actorid + 1, 1);
 		}
 		int world = actor->getVirtualWorld();
 		JPH::BodyID& id = s.actorBodies[actorid];
@@ -56,8 +57,10 @@ void updateActors(float elapsed) {
 		}
 		float distance = glm::distance(position, s.actorPositions[actorid]);
 		s.actorPositions[actorid] = position;
-		if (distance > ActorTeleport) {
+		if (distance > ActorTeleport || !livelyNear(position, world, -1, s.actorNear[actorid])) {
 			s.actorMoving[actorid] = 0;
+			bodies.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+			bodies.DeactivateBody(id);
 			bodies.SetPosition(id, target, JPH::EActivation::DontActivate);
 			continue;
 		}

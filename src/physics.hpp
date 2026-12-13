@@ -396,6 +396,12 @@ struct State {
 	std::vector<int> floating;
 	std::vector<int> travelling;
 	std::vector<int> objectBodies;
+	int dynamics = 0;
+	bool lookAround = false;
+	double lookDue = 0.0;
+	std::vector<uint8_t> playerNear;
+	std::vector<uint8_t> vehicleNear;
+	std::vector<uint8_t> actorNear;
 	std::vector<int> orphans;
 	bool restarted = false;
 	std::vector<JPH::BodyID> playerBodies;
@@ -403,6 +409,7 @@ struct State {
 	std::vector<int> playerInteriors;
 	std::vector<Vector3> playerSeen;
 	std::vector<double> playerSeenAt;
+	std::vector<float> playerPace;
 	std::unordered_map<int, JPH::ShapeRefC> vehicleShapes;
 	std::vector<JPH::BodyID> vehicleBodies;
 	std::vector<int> vehicleModels;
@@ -731,6 +738,18 @@ void removePlayer(int playerid);
  * @param      elapsed  Seconds the next step lasts.
  */
 void updateVehicles(float elapsed);
+
+/**
+ * @brief      Whether a physics object, the only body that meets players,
+ *             vehicles and actors, is near a place, when the bodies are looked
+ *             round, `lookAround`, or as it was the last time. The body of a
+ *             player, vehicle or actor with none near is only placed where the
+ *             server has it, for queries, and asleep, and a step with nothing
+ *             awake simulates nothing.
+ *
+ * @param      lively  Where the answer of the last time is kept.
+ */
+bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively);
 
 void removeVehicle(int vehicleid);
 
