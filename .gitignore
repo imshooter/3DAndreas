@@ -3,3 +3,4 @@
 /install-backup-*/
 build.log
 /rust/target/
+__pycache__/
