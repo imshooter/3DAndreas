@@ -526,7 +526,7 @@ En Windows, `run-interiors.ps1` ejecuta las pruebas de interiores en un servidor
 
 `-ContactCache` las ejecuta con la caché de contactos activada. `-Test water`, `-Test wake` y `-Test finite` ejecutan esas pruebas, `-Test restart -Side restart-side` ejecuta la prueba de reinicio con su script secundario, y `-Test interiors-legacy -LegacyInclude` ejecuta las natives antiguas contra un servidor que todavía tiene el include de la 0.7.2. El agua decide qué hay debajo de ella en el mundo de la consulta y en todos los interiores, así una piscina en lo alto de un edificio no inunda la calle bajo su suelo. La interfaz de C++ comprueba todos los interiores, salvo `castRayAll` e `isPointInsideMap`, que reciben uno.
 
-Desde Git Bash, [`run.sh`](tests/run.sh) ejecuta cualquier prueba de la misma forma, con la carpeta de modelos del servidor para `custom.pwn` y `DB=` para otro `world.db`, y [`compare.sh`](tests/compare.sh) ejecuta pruebas con la compilación instalada y con la nueva y muestra dónde difiere su salida:
+Desde Git Bash, [`run.sh`](tests/run.sh) ejecuta cualquier prueba de la misma forma, con la carpeta de modelos del servidor para `custom.pwn`, `DB=` para otro `world.db` y `NAVMESH=1` para copiar el `navmesh.db` del servidor, y [`compare.sh`](tests/compare.sh) ejecuta pruebas con la compilación instalada y con la nueva y muestra dónde difiere su salida:
 
 ```
 SERVER=/c/path/to/server tests/run.sh moving

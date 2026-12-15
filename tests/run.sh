@@ -3,8 +3,9 @@
 # copy of the open.mp server in SERVER, with the freshly built 3DAndreas.dll, the
 # server's world.db and its models folder: SERVER=<folder> run.sh [script]
 # [timeout]. DLL=<path> runs another build, such as the installed one, and
-# DB=<path> another world.db. The copy binds 127.0.0.1 on a free port and ends
-# when the script stops it or at the timeout. Git Bash.
+# DB=<path> another world.db. NAVMESH=1 copies the server's navmesh.db too. The
+# copy binds 127.0.0.1 on a free port and ends when the script stops it or at the
+# timeout. Git Bash.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -28,6 +29,7 @@ for c in Actors Classes Console CustomModels GangZones LegacyNetwork NPCs Object
 done
 cp "$dll" "$run/components/3DAndreas.dll" || { echo "NO DLL"; exit 1; }
 cp "$db" "$run/scriptfiles/3dandreas/world.db" || exit 1
+[ -n "${NAVMESH:-}" ] && { cp "$server/scriptfiles/3dandreas/navmesh.db" "$run/scriptfiles/3dandreas/" || exit 1; }
 [ -d "$server/models" ] && cp -r "$server/models/." "$run/models/"
 [ -f "$root/scriptfiles/3dandreas/models.json" ] && cp "$root/scriptfiles/3dandreas/models.json" "$run/scriptfiles/3dandreas/"
 

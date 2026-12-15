@@ -526,7 +526,7 @@ No Windows, o `run-interiors.ps1` roda os testes de interiores num servidor novo
 
 `-ContactCache` roda os testes com o cache de contatos ligado. `-Test water`, `-Test wake` e `-Test finite` rodam esses testes, `-Test restart -Side restart-side` roda o teste de reinício com o script paralelo, e `-Test interiors-legacy -LegacyInclude` roda as natives antigas num servidor que ainda tem o include da 0.7.2. A água decide o que fica embaixo dela no mundo da consulta e em todos os interiores, então uma piscina no alto de um prédio não alaga a rua embaixo do piso dela. A interface em C++ confere todos os interiores, menos `castRayAll` e `isPointInsideMap`, que recebem um só.
 
-No Git Bash, o [`run.sh`](tests/run.sh) roda qualquer teste do mesmo jeito, com a pasta de modelos do servidor para o `custom.pwn` e `DB=` para outro `world.db`, e o [`compare.sh`](tests/compare.sh) roda testes na compilação instalada e na nova e mostra onde a saída deles muda:
+No Git Bash, o [`run.sh`](tests/run.sh) roda qualquer teste do mesmo jeito, com a pasta de modelos do servidor para o `custom.pwn`, `DB=` para outro `world.db` e `NAVMESH=1` para copiar o `navmesh.db` do servidor, e o [`compare.sh`](tests/compare.sh) roda testes na compilação instalada e na nova e mostra onde a saída deles muda:
 
 ```
 SERVER=/c/path/to/server tests/run.sh moving

@@ -526,7 +526,7 @@ cmake --build build
 
 `-ContactCache` запускает их с включённым кэшем контактов. `-Test water`, `-Test wake` и `-Test finite` запускают эти тесты, `-Test restart -Side restart-side` — тест перезапуска с побочным скриптом, а `-Test interiors-legacy -LegacyInclude` — старые нативы на сервере, где ещё лежит инклуд 0.7.2. Вода решает, что находится под ней, в мире запроса и во всех интерьерах, поэтому бассейн высоко в здании не затопит улицу под его полом. Интерфейс C++ проверяет все интерьеры, кроме `castRayAll` и `isPointInsideMap`, которые принимают один.
 
-Из Git Bash [`run.sh`](tests/run.sh) так же запускает любой тест — с папкой моделей сервера для `custom.pwn` и `DB=` для другого `world.db`, — а [`compare.sh`](tests/compare.sh) запускает тесты на установленной и на свежей сборке и показывает, где их вывод расходится:
+Из Git Bash [`run.sh`](tests/run.sh) так же запускает любой тест — с папкой моделей сервера для `custom.pwn`, `DB=` для другого `world.db` и `NAVMESH=1`, чтобы скопировать `navmesh.db` сервера, — а [`compare.sh`](tests/compare.sh) запускает тесты на установленной и на свежей сборке и показывает, где их вывод расходится:
 
 ```
 SERVER=/c/path/to/server tests/run.sh moving
