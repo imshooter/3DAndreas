@@ -240,4 +240,7 @@ if(NOT MSVC)
         target_link_libraries(${target} PRIVATE Threads::Threads)
         target_link_options(${target} PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL)
     endforeach()
+
+    # The standard library of Rust brings its debug information, which would double the component.
+    target_link_options(3DAndreas PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug>)
 endif()
