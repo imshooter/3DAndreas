@@ -512,7 +512,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`versus.pwn`](tests/versus.pwn) | The comparison with ColAndreas and MapAndreas, which [`versus.sh`](tests/versus.sh) runs on each of them and on a server with none. |
 | [`routes.pwn`](tests/routes.pwn) | Routes of every type, their points, turns and progress, measures, the nearest place by road, ids that do not exist and the cost of each native. |
 | [`walks.pwn`](tests/walks.pwn) | The navigation mesh: walk points, random points, straight walks and walks. Needs `navmesh.db`. |
-| [`issues.pwn`](tests/issues.pwn) | The cases reported against ColAndreas: water above dry ground, the open sea, ground under an object at 1687 metres, removals of every model, long rays onto the crowns of trees, the box of a turned model and ids that do not exist. |
+| [`issues.pwn`](tests/issues.pwn) | The cases reported against ColAndreas: water above dry ground, the open sea, ground under an object at 1687 metres, removals of every model, long rays onto the crowns of trees, points under a road over a floor made inside out, the box of a turned model and ids that do not exist. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: a platform that rises with a crate on it, arrives, turns, stops, and a zone moved over a resting crate. |
 | [`discs.pwn`](tests/discs.pwn) | Tables of discs: a knock, a wall and its end, a pocket, a disc slowed to a stop, a run cut at its steps, values that are refused, and the tables of a gamemode gone after a restart. |
 | [`custom.pwn`](tests/custom.pwn) | The collision of custom models from their .dff files, a file without one, and a model asked for before it is added. Needs the model files named at its top in the models folder. |

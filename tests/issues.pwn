@@ -5,7 +5,8 @@
  * Checks the cases reported against ColAndreas that a collision library can get wrong: water
  * whose quad lies above dry ground, the open sea beyond the map, ground under an object high in
  * the sky, removals of every model, rays that end on the water, long rays onto the crowns of
- * trees, the box of a turned model and ids that do not exist.
+ * trees, points under a deck over a floor made inside out, the box of a turned model and ids that
+ * do not exist.
  */
 
 #define STUNT_X 2320.40234
@@ -133,6 +134,16 @@ static stock FarSpheres() {
     Check(A3D_RayCastAll(edgeX, edgeY, edgeTop, edgeX, edgeY, edgeBottom, xs, ys, zs, types, hitids, materials, .flags = A3D_COLLIDE_MAP, .interiorid = 0) == 1 && floatabs(zs[0] - near) < 0.01, "the list of a ray from 250 metres passes by it too");
 }
 
+static stock InsideMap() {
+    new
+        Float:depth
+    ;
+
+    Check(!A3D_IsPointInsideMap(1260.0, -1852.0, 6.8), "a point under a road over the rail trench of Market is in the open");
+    Check(!A3D_IsPointInsideMap(1356.0, -1936.0, 15.97), "a point under a bridge over the trench is in the open");
+    Check(A3D_IsPointInsideMap(2500.0, -1670.0, 9.351, depth) && floatabs(depth - 3.0) < 0.01, "a point three metres under a road is inside");
+}
+
 static stock Removals() {
     new const
         removed = A3D_RemoveBuilding(-1, 2495.0, -1680.0, 13.0, 60.0, 77)
@@ -244,6 +255,7 @@ public OnGameModeInit() {
     HighGround();
     Rays();
     FarSpheres();
+    InsideMap();
     Removals();
     Bounds();
     Invalid();

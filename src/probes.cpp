@@ -22,7 +22,11 @@ constexpr float SpotLift = 0.05f;
 constexpr float TrajectoryStep = 1.0f / 30.0f;
 constexpr float FullTurn = 6.28318531f;
 
-bool firstSurface(Vector3 from, float reach, int world, int interior, bool& behind, float& distance) {
+/**
+ * The first face of the map straight up or down from a point, the map object it belongs to, whether it
+ * is seen from behind and how far it is.
+ */
+bool firstSurface(Vector3 from, float reach, int world, int interior, JPH::BodyID& body, bool& behind, float& distance) {
 	State& s = state();
 	JPH::RRayCast ray(toJoltPoint(from), JPH::Vec3(0.0f, 0.0f, reach));
 	JPH::RayCastSettings settings;
@@ -40,6 +44,7 @@ bool firstSurface(Vector3 from, float reach, int world, int interior, bool& behi
 		return false;
 	}
 	JPH::Vec3 normal = lock.GetBody().GetWorldSpaceSurfaceNormal(collector.mHit.mSubShapeID2, ray.GetPointOnRay(collector.mHit.mFraction));
+	body = collector.mHit.mBodyID;
 	behind = normal.GetZ() * reach > 0.0f;
 	distance = collector.mHit.mFraction * std::abs(reach);
 	return true;
@@ -169,14 +174,16 @@ bool insideMap(Vector3 point, int world, int interior, float& depth) {
 		depth = 0.0f;
 		return true;
 	}
+	JPH::BodyID roof;
 	bool behind = false;
 	float above = 0.0f;
-	if (!firstSurface(point, ProbeReach, world, interior, behind, above) || !behind) {
+	if (!firstSurface(point, ProbeReach, world, interior, roof, behind, above) || !behind) {
 		return false;
 	}
+	JPH::BodyID floor;
 	bool under = false;
 	float below = 0.0f;
-	if (firstSurface(point, -ProbeReach, world, interior, under, below) && !under) {
+	if (firstSurface(point, -ProbeReach, world, interior, floor, under, below) && (!under || floor != roof)) {
 		return false;
 	}
 	depth = above;
