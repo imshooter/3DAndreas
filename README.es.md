@@ -7,7 +7,7 @@
 > [!NOTE]
 > 3DAndreas es experimental y ya funciona en producción. Sus natives todavía pueden cambiar entre versiones. Fue hecho con Claude Opus 5.5, un modelo de [Anthropic](https://www.anthropic.com), y Astra, un modelo de [OpenAI](https://openai.com).
 
-Un componente de open.mp que lleva física, consultas al mapa y rutas a San Andreas. Simula objetos sobre el mapa real con [Jolt Physics](https://github.com/jrouwe/JoltPhysics). Dice qué toca un rayo, dónde está el suelo, qué cruza una forma, dónde hay agua y qué tiene un jugador en pantalla. También encuentra el camino a cualquier lugar por carretera, en barco o a pie. Se carga desde la carpeta `components`, lee su configuración de `config.json` y su mapa de una base de datos construida con los archivos del juego.
+Un componente de open.mp, y un plugin de SA-MP 0.3.7, que lleva física, consultas al mapa y rutas a San Andreas. Simula objetos sobre el mapa real con [Jolt Physics](https://github.com/jrouwe/JoltPhysics). Dice qué toca un rayo, dónde está el suelo, qué cruza una forma, dónde hay agua y qué tiene un jugador en pantalla. También encuentra el camino a cualquier lugar por carretera, en barco o a pie. En open.mp se carga desde la carpeta `components` y lee su configuración de `config.json`, en SA-MP desde `plugins` y `server.cfg`, y los dos leen el mapa de una base de datos construida con los archivos del juego.
 
 ## Demo
 
@@ -52,7 +52,7 @@ A la izquierda, un bot juega al billar contra un jugador en una mesa que calcula
 - **La pantalla.** Dónde aparece un punto del mundo en la pantalla de un jugador y qué muestra un punto de la pantalla, en unidades de text draw.
 - **Geometría.** La rotación que apoya un objeto en una pendiente, reflejos, desplazamientos respecto a objetos y vehículos, las partes de un vehículo y cuaterniones.
 - **Rutas.** El camino más rápido o el más corto por carretera, respetando las calles de sentido único del juego o recorriéndolas en ambos sentidos para los servicios de emergencia. También los caminos por las carreteras que usa el tráfico, en barco y a pie. Las jerarquías de contracción encuentran cada ruta en algunas decenas de microsegundos. Una ruta cobra sus giros y da sus puntos, indicaciones giro a giro y el progreso de un jugador sobre ella. Una sola búsqueda encuentra, por carretera, el más cercano de muchos lugares.
-- **Una línea de GPS.** Una ruta aparece en el radar y en el mapa de un jugador como una línea que avanza con él, completa cuando cabe, dibujada con gang zones enviadas directamente a su cliente. El script se entera cuando llega, cuando se desvía o cuando se acerca al próximo giro.
+- **Una línea de GPS.** Una ruta aparece en el radar y en el mapa de un jugador como una línea que avanza con él, completa cuando cabe, dibujada con gang zones enviadas directamente a su cliente, o en SA-MP con gang zones globales que solo ve él. El script se entera cuando llega, cuando se desvía o cuando se acerca al próximo giro.
 - **Caminar por todas partes.** Una malla de navegación opcional de todo el mapa, construida con [Recast](https://github.com/recastnavigation/recastnavigation), dice por dónde puede caminar un peatón: caminos desde un patio hasta una puerta, lugares aleatorios a los que se puede llegar a pie y si una caminata en línea recta está libre.
 - **Mesas de discos.** Círculos que se deslizan sobre un plano y chocan entre sí, con las bandas y las troneras de una mesa. Se calcula de una vez una tirada entera de billar, de un disco de hockey o de una piedra de curling, en pasos que un script reproduce moviendo objetos.
 
@@ -253,7 +253,7 @@ Cada escenario de [`tests/stress.pwn`](tests/stress.pwn) se ejecutó durante un 
 
 ![El costo sigue a lo que se mueve](docs/bench/motion.svg)
 
-Las cajas en reposo cuestan el 0,05% de un núcleo, sean 100 o 2.000. Lo que cuesta es lo que se mueve: 50 bots caminando entre 2.000 cajas mantienen más cajas en movimiento que 50 patadas cada dos segundos.
+Las cajas en reposo cuestan el 0,05% de un núcleo, sean 100 o 2.000. El plugin de SA-MP lee lo que guarda el servidor a través de sus natives: con 1.000 vehículos estacionados y 200 actores, [`tests/bench.pwn`](tests/bench.pwn) tardó 8,5 ms por segundo allí, frente a 5,5 ms en open.mp. Lo que cuesta es lo que se mueve: 50 bots caminando entre 2.000 cajas mantienen más cajas en movimiento que 50 patadas cada dos segundos.
 
 ![Los jugadores nunca reciben más de max_updates](docs/bench/updates.svg)
 
@@ -272,10 +272,21 @@ El README de esa rama cuenta cómo se midió y qué frenó a Rapier.
 ## Instalación
 
 1. Descarga la última versión en [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. Extrae el zip `windows-x86` o `linux-x86` en la carpeta del servidor. Contiene `components/3DAndreas.dll` o `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, y `world.db`, `models.json` y `navmesh.db` en `scriptfiles/3dandreas`. La malla de navegación es opcional y ocupa unos 65 MB de memoria, las rutas unos 30 MB y las columnas de suelo 57 MB.
-3. Añade `#include <3DAndreas>` a los scripts que lo usan, después de `streamer.inc` cuando un script muestra los objetos con física mediante objetos del streamer.
+2. En open.mp, extrae el zip `windows-x86` o `linux-x86` en la carpeta del servidor. Contiene `components/3DAndreas.dll` o `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, y `world.db`, `models.json` y `navmesh.db` en `scriptfiles/3dandreas`. La malla de navegación es opcional y ocupa unos 65 MB de memoria, las rutas unos 30 MB y las columnas de suelo 57 MB.
+3. En SA-MP 0.3.7, extrae en su lugar el zip `samp-windows-x86` o `samp-linux-x86`, que contiene `plugins/3DAndreas.dll` o `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` y la misma `scriptfiles/3dandreas`, y añade `3DAndreas.dll` o `3DAndreas.so` a la línea `plugins` de `server.cfg`.
+4. Añade `#include <3DAndreas>` a los scripts que lo usan, después de `streamer.inc` cuando un script muestra los objetos con física mediante objetos del streamer.
 
-Probado con open.mp 1.6.7 en Windows, Ubuntu 20.04, Debian 12 y Ubuntu 24.04. La versión de Linux necesita glibc 2.27 o posterior y lleva su propia biblioteca de C++.
+Probado con open.mp 1.6.7 en Windows, Ubuntu 20.04, Debian 12 y Ubuntu 24.04, y con SA-MP 0.3.7-R2 en Windows. Las versiones de Linux necesitan glibc 2.27 o posterior y llevan su propia biblioteca de C++.
+
+### En SA-MP
+
+El plugin tiene todas las natives y callbacks del componente, con el mismo código. SA-MP no da a los plugins ni sus natives ni sus eventos, así que cambia en algunas cosas:
+
+- El include nombra las natives del servidor que llama el plugin en una public propia, `@A3D_ServerNatives`, porque un plugin solo las encuentra en los scripts. Basta un script que lo incluya.
+- Los jugadores, vehículos y actores se leen una vez por tick, y un objeto de 3DAndreas que un script destruyó se nota en menos de un cuarto de segundo.
+- Un vehículo que ningún cliente sincronizó todavía gira según el ángulo con el que se creó, porque el servidor no guarda su rotación, y un vehículo vacío se queda en el interior del último jugador que se sentó en él.
+- La línea de GPS usa gang zones globales, cada cuadrado una de las 1.024 del servidor, que solo ve ese jugador.
+- SA-MP 0.3.7 no tiene modelos personalizados, y la interfaz de C++ es de open.mp.
 
 ## Uso
 
@@ -415,7 +426,7 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
 | `floor` | Altura por debajo de la cual se detiene un objeto que cae. |
 | `vehicles` | Si los vehículos participan en el mundo físico y en las consultas. |
 
-La página [Configuración](https://github.com/imshooter/3DAndreas/wiki/Configuration-es) de la wiki explica cuándo cambiar cada uno.
+En SA-MP las mismas claves van en `server.cfg`, una por línea, como `3dandreas.threads 2`. La página [Configuración](https://github.com/imshooter/3DAndreas/wiki/Configuration-es) de la wiki explica cuándo cambiar cada uno.
 
 ## Ajustes de modelos
 
@@ -455,7 +466,7 @@ navbuild world.db navmesh.db --threads 4
 
 ## Otros componentes
 
-Otros componentes de open.mp llegan a 3DAndreas en C++ mediante [`include/3DAndreas.hpp`](include/3DAndreas.hpp), con `components->queryComponent<A3D::IComponent3DAndreas>()`. Pueden comprobar líneas de visión, lanzar rayos para el primer impacto o para todos, encontrar el suelo en las columnas, saber si un punto está dentro del mapa, leer las propiedades de las superficies y los modelos en movimiento, buscar caminatas en la malla de navegación, y golpear un disco en una copia de una mesa de discos para ver qué haría la tirada, como hace el cerebro de billar de NPCAI. La página [Otros componentes](https://github.com/imshooter/3DAndreas/wiki/Other-Components-es) de la wiki cuenta más.
+Otros componentes de open.mp, no los plugins de SA-MP, llegan a 3DAndreas en C++ mediante [`include/3DAndreas.hpp`](include/3DAndreas.hpp), con `components->queryComponent<A3D::IComponent3DAndreas>()`. Pueden comprobar líneas de visión, lanzar rayos para el primer impacto o para todos, encontrar el suelo en las columnas, saber si un punto está dentro del mapa, leer las propiedades de las superficies y los modelos en movimiento, buscar caminatas en la malla de navegación, y golpear un disco en una copia de una mesa de discos para ver qué haría la tirada, como hace el cerebro de billar de NPCAI. La página [Otros componentes](https://github.com/imshooter/3DAndreas/wiki/Other-Components-es) de la wiki cuenta más.
 
 ## Compilación
 
@@ -477,13 +488,13 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_
 cmake --build build
 ```
 
-El componente se escribe en `build/Release/3DAndreas.dll` o `build/3DAndreas.so`, con el constructor de la base de datos, `phydb`, y el de la malla de navegación, `navbuild`, al lado. `routebench` compara las jerarquías con A* y las mide sin servidor, y `linetest` comprueba cómo se dibuja la línea de una ruta. La versión de Linux se compila en Ubuntu 20.04, como hace [`.github/workflows/main.yml`](.github/workflows/main.yml).
+El componente se escribe en `build/Release/3DAndreas.dll` o `build/3DAndreas.so`, y el plugin de SA-MP, el objetivo `3DAndreasPlugin`, en `build/samp/Release/3DAndreas.dll` o `build/samp/3DAndreas.so`, con el constructor de la base de datos, `phydb`, y el de la malla de navegación, `navbuild`, al lado. `routebench` compara las jerarquías con A* y las mide sin servidor, y `linetest` comprueba cómo se dibuja la línea de una ruta. La versión de Linux se compila en Ubuntu 20.04, como hace [`.github/workflows/main.yml`](.github/workflows/main.yml).
 
 Los gráficos de esta página salen de [`docs/bench/charts.py`](docs/bench/charts.py), que lee las mediciones de [`results.json`](docs/bench/results.json), y los iconos de las funciones, de [`docs/art/art.py`](docs/art/art.py). Ambos son Python simple, sin paquetes que instalar.
 
 ## Pruebas
 
-Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo que comprueban y apagan el servidor. Trabajan en el aeropuerto de Los Santos, y los que usan bots necesitan el componente de NPC de open.mp con `max_bots` en tres o más. GitHub Actions ejecuta `issues`, `extras`, `finite`, `moving`, `wake`, `water`, `interiors` y `discs` en open.mp para Linux en cada push, en Ubuntu 20.04, Debian 12 y Ubuntu 24.04, después de `cargo test` en [`rust`](rust), que comprueba las mesas de discos por separado.
+Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo que comprueban y apagan el servidor. Trabajan en el aeropuerto de Los Santos, y los que usan bots necesitan el componente de NPC de open.mp con `max_bots` en cuatro o más. GitHub Actions ejecuta `issues`, `extras`, `finite`, `moving`, `wake`, `water`, `interiors`, `discs`, `through`, `rest` y `vehiclesearch` en open.mp para Linux en cada push, en Ubuntu 20.04, Debian 12 y Ubuntu 24.04, después de `cargo test` en [`rust`](rust), que comprueba las mesas de discos por separado, y compila el plugin de SA-MP.
 
 | Script | Qué comprueba |
 | --- | --- |
@@ -501,6 +512,11 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`queries.pwn`](tests/queries.pwn) | Rayos, suelo, visión, barridos, solapamientos, mundos, bots y vehículos dentro de formas, y el costo de cada native. |
 | [`vehicles.pwn`](tests/vehicles.pwn) | Vehículos en el mundo físico, explosiones y el objetivo de un jugador. |
 | [`parked.pwn`](tests/parked.pwn) | Lo que cuestan mil vehículos estacionados. |
+| [`vehiclesearch.pwn`](tests/vehiclesearch.pwn) | `A3D_GetVehiclesInSphere`, que busca en el broadphase, frente a una búsqueda de todos los vehículos en Pawn: vehículos estacionados en tres mundos e interiores, bots conduciendo hasta 250 m/s, sitios ocupados en el mismo callback y un teletransporte. |
+| [`bench.pwn`](tests/bench.pwn) | Lo que cuestan por segundo 1.000 vehículos estacionados y 200 actores, en open.mp y en SA-MP. |
+| [`benchquery.pwn`](tests/benchquery.pwn) | El tiempo de las búsquedas de vehículos y de actores y de las posiciones relativas a vehículos entre 1.000 vehículos, en open.mp y en SA-MP. |
+| [`samp.pwn`](tests/samp.pwn) | El plugin de SA-MP: el mapa, un coche y hacia dónde mira, un actor, un bot de samp-npc con [`a3didle.pwn`](tests/a3didle.pwn), una pelota y el objeto que la muestra, una ruta y un vehículo destruido. |
+| [`reload.pwn`](tests/reload.pwn) | El plugin de SA-MP con un filterscript, [`a3dfs.pwn`](tests/a3dfs.pwn), que se descarga, y un reinicio del gamemode. |
 | [`database.pwn`](tests/database.pwn) | La superficie de los impactos, el agua y los objetos que flotan, los datos de modelos y los nombres y propiedades de las superficies. |
 | [`buildings.pwn`](tests/buildings.pwn) | Edificios quitados para todos los mundos y para uno, solapamientos de modelos, datos extra, rotaciones y reflejos. |
 | [`extras.pwn`](tests/extras.pwn) | Los números extra de los objetos con física: las ocho posiciones, las claves de `A3D_EXTRA_KEY`, lo que conserva un objeto cuando se va otra clave o vuelve su id, y el costo de una clave frente a una posición. |
@@ -531,6 +547,13 @@ Desde Git Bash, [`run.sh`](tests/run.sh) ejecuta cualquier prueba de la misma fo
 ```
 SERVER=/c/path/to/server tests/run.sh moving
 SERVER=/c/path/to/server tests/compare.sh water wake features
+```
+
+[`run-samp.sh`](tests/run-samp.sh) ejecuta un test en una copia de un servidor de SA-MP 0.3.7, con los includes de SA-MP en su carpeta `include`, `world.db` y `navmesh.db` de `WORLD`, el compilador en `PAWNCC` y `FILTERSCRIPTS` para los filterscripts que carga un test:
+
+```
+SAMP=/c/path/to/samp WORLD=/c/path/to/scriptfiles/3dandreas PAWNCC=/c/path/to/pawncc.exe tests/run-samp.sh samp
+FILTERSCRIPTS=a3dfs SAMP=... WORLD=... PAWNCC=... tests/run-samp.sh reload
 ```
 
 ## Agradecimientos

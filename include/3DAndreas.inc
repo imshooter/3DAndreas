@@ -4,7 +4,7 @@
 #define _INC_3DANDREAS
 
 /**
- * Natives and callbacks of the 3DAndreas component.
+ * Natives and callbacks of 3DAndreas, a component of open.mp and a plugin of SA-MP 0.3.7.
  *
  * A physics object is a body simulated by the component. A moving one shows as a global object
  * that the component creates and moves, or as a streamer object attached with
@@ -24,7 +24,11 @@
  * Players on foot and actors are upright capsules and vehicles take the shape of their collision in
  * the game, the bonnet lower than the roof, or the box of their size for a model without one, moved
  * with them, so physics objects bounce off them and queries find them. `3dandreas.vehicles` set to
- * `false` in config.json leaves vehicles out.
+ * `false` in config.json, or in server.cfg on SA-MP, leaves vehicles out.
+ *
+ * On SA-MP the plugin reads the players, vehicles and actors once a tick, and a vehicle no client
+ * synced yet turns by the angle it was made with. An empty vehicle takes the interior of the last
+ * player who sat in it, `0` before.
  *
  * Bodies and queries belong to a virtual world and an interior, `-1` meaning every one. Players,
  * vehicles and the camera follow theirs, and each piece of the map keeps the interior of the game.
@@ -2582,6 +2586,60 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
 /**
  * # Calls
  */
+
+#if !defined _INC_open_mp
+    /**
+     * Never called. The plugin of SA-MP calls these natives of the server
+     * itself, which a plugin is not given: the server writes each one into the
+     * native table of every script that names it, where the plugin reads it.
+     */
+    forward @A3D_ServerNatives();
+    public @A3D_ServerNatives() {
+        new
+            Float:value
+        ;
+
+        GetPlayerPoolSize();
+        IsPlayerConnected(0);
+        IsPlayerNPC(0);
+        GetPlayerState(0);
+        GetPlayerPos(0, value, value, value);
+        GetPlayerVelocity(0, value, value, value);
+        GetPlayerVirtualWorld(0);
+        GetPlayerInterior(0);
+        GetPlayerVehicleID(0);
+        GetPlayerCameraPos(0, value, value, value);
+        GetPlayerCameraFrontVector(0, value, value, value);
+        GetPlayerCameraZoom(0);
+        GetPlayerCameraAspectRatio(0);
+        GetVehiclePoolSize();
+        GetVehicleModel(0);
+        GetVehiclePos(0, value, value, value);
+        GetVehicleRotationQuat(0, value, value, value, value);
+        GetVehicleVelocity(0, value, value, value);
+        GetVehicleVirtualWorld(0);
+        GetVehicleZAngle(0, value);
+        GetActorPoolSize();
+        IsValidActor(0);
+        GetActorPos(0, value, value, value);
+        GetActorVirtualWorld(0);
+        CreateObject(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        IsValidObject(0);
+        GetObjectModel(0);
+        IsObjectMoving(0);
+        StopObject(0);
+        SetObjectPos(0, 0.0, 0.0, 0.0);
+        SetObjectRot(0, 0.0, 0.0, 0.0);
+        MoveObject(0, 0.0, 0.0, 0.0, 0.0);
+        DestroyObject(0);
+        GangZoneCreate(0.0, 0.0, 0.0, 0.0);
+        GangZoneShowForPlayer(0, 0, 0);
+        GangZoneHideForPlayer(0, 0);
+        GangZoneDestroy(0);
+
+        return 0;
+    }
+#endif
 
 #if defined _streamer_included
     /**

@@ -7,7 +7,7 @@
 > [!NOTE]
 > 3DAndreas is experimental and already runs in production. Its natives may still change between versions. It was made with Claude Opus 5.5, a model by [Anthropic](https://www.anthropic.com), and Astra, a model by [OpenAI](https://openai.com).
 
-An open.mp component that brings physics, map queries and routes to San Andreas. It simulates objects on the real map with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), tells what a ray hits, where the ground is, what a shape overlaps, where the water lies and what a player has on screen, and finds the way anywhere by road, by boat or on foot. It loads from the `components` folder, reads its settings from `config.json` and its map from a database built from the files of the game.
+An open.mp component, and a plugin of SA-MP 0.3.7, that brings physics, map queries and routes to San Andreas. It simulates objects on the real map with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), tells what a ray hits, where the ground is, what a shape overlaps, where the water lies and what a player has on screen, and finds the way anywhere by road, by boat or on foot. On open.mp it loads from the `components` folder and reads its settings from `config.json`, on SA-MP from `plugins` and `server.cfg`, and both read the map from a database built from the files of the game.
 
 ## Demo
 
@@ -52,7 +52,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 - **The screen.** Where a point of the world shows on the screen of a player, and what a point of the screen shows, in text draw units.
 - **Geometry.** The rotation that stands an object on a slope, reflections, offsets from objects and vehicles, the parts of a vehicle, and quaternions.
 - **Routes.** The fastest or the shortest way by road, keeping to the one way streets of the game or driving them both ways for the emergency services, and the ways on the roads the traffic drives, by boat and on foot. Contraction hierarchies find each route in some tens of microseconds. A route pays for its turns and gives its points, turn by turn directions and the progress of a player along it. One search finds the nearest of many places by road.
-- **A GPS line.** A route shows on the radar and the map of a player as a line that moves on as they go, whole when it fits, drawn with gang zones sent straight to their client. The script hears when they arrive, stray or come near the next turn.
+- **A GPS line.** A route shows on the radar and the map of a player as a line that moves on as they go, whole when it fits, drawn with gang zones sent straight to their client, or on SA-MP with global gang zones shown to them alone. The script hears when they arrive, stray or come near the next turn.
 - **Walking anywhere.** An optional navigation mesh of the whole map, built with [Recast](https://github.com/recastnavigation/recastnavigation), tells where a pedestrian can walk: walks from a yard to a door, random spots that can be walked to, and whether a straight walk is clear.
 - **Tables of discs.** Circles that slide on a plane and knock each other, the walls and the pockets of a table, worked out at once for a whole shot of pool, a puck or a curling stone, as steps a script plays back with moves of objects.
 
@@ -253,7 +253,7 @@ Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAn
 
 ![The cost follows what moves](docs/bench/motion.svg)
 
-Boxes left alone cost 0.05% of one core, whether there are 100 or 2,000 of them. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
+Boxes left alone cost 0.05% of one core, whether there are 100 or 2,000 of them. The plugin of SA-MP reads what the server holds through its natives: with 1,000 parked vehicles and 200 actors [`tests/bench.pwn`](tests/bench.pwn) took 8.5 ms a second there, against 5.5 ms on open.mp. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
 
 ![Players never get more than max_updates](docs/bench/updates.svg)
 
@@ -272,10 +272,21 @@ The README of that branch tells how it was measured and what held Rapier back.
 ## Installation
 
 1. Download the latest release from [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. Extract the `windows-x86` or the `linux-x86` zip into the folder of the server. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 57 MB.
-3. Add `#include <3DAndreas>` to the scripts that use it, after `streamer.inc` when a script shows physics objects with streamer objects.
+2. On open.mp, extract the `windows-x86` or the `linux-x86` zip into the folder of the server. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 57 MB.
+3. On SA-MP 0.3.7, extract the `samp-windows-x86` or the `samp-linux-x86` zip instead, which holds `plugins/3DAndreas.dll` or `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` and the same `scriptfiles/3dandreas`, and add `3DAndreas.dll` or `3DAndreas.so` to the `plugins` line of `server.cfg`.
+4. Add `#include <3DAndreas>` to the scripts that use it, after `streamer.inc` when a script shows physics objects with streamer objects.
 
-Tested with open.mp 1.6.7 on Windows, Ubuntu 20.04, Debian 12 and Ubuntu 24.04. The Linux build needs glibc 2.27 or later and carries its own C++ library.
+Tested with open.mp 1.6.7 on Windows, Ubuntu 20.04, Debian 12 and Ubuntu 24.04, and with SA-MP 0.3.7-R2 on Windows. The Linux builds need glibc 2.27 or later and carry their own C++ library.
+
+### On SA-MP
+
+The plugin has every native and callback of the component, from the same code. SA-MP gives plugins neither its natives nor its events, so it differs in a few ways:
+
+- The include names the natives of the server the plugin calls in a public of its own, `@A3D_ServerNatives`, as a plugin finds them only in the scripts. Any script that includes it is enough.
+- Players, vehicles and actors are read once a tick, and an object of 3DAndreas a script destroyed is noticed within a quarter of a second.
+- A vehicle no client synced yet turns by the angle it was made with, since the server keeps no rotation for it, and an empty vehicle stays in the interior of the last player who sat in it.
+- The GPS line uses global gang zones, each square one of the 1,024 of the server, shown to that player alone.
+- SA-MP 0.3.7 has no custom models, and the C++ interface is open.mp's.
 
 ## Usage
 
@@ -415,7 +426,7 @@ Every setting is optional. These are the defaults:
 | `floor` | Height under which a falling object is stopped. |
 | `vehicles` | Whether vehicles take part in the physics world and in the queries. |
 
-The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
+On SA-MP the same keys go in `server.cfg`, one to a line, as `3dandreas.threads 2`. The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
 
 ## Model settings
 
@@ -455,7 +466,7 @@ navbuild world.db navmesh.db --threads 4
 
 ## Other components
 
-Other open.mp components reach 3DAndreas in C++ through [`include/3DAndreas.hpp`](include/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. They can check lines of sight, cast rays for the first hit or for all of them, find the ground from the columns, tell whether a point is inside the map, read surface flags and moving models, find walks on the navigation mesh, and strike a disc on a copy of a disc table to see what the shot would do, as the pool brain of NPCAI does. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
+Other open.mp components, not SA-MP plugins, reach 3DAndreas in C++ through [`include/3DAndreas.hpp`](include/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. They can check lines of sight, cast rays for the first hit or for all of them, find the ground from the columns, tell whether a point is inside the map, read surface flags and moving models, find walks on the navigation mesh, and strike a disc on a copy of a disc table to see what the shot would do, as the pool brain of NPCAI does. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
 
 ## Building
 
@@ -477,13 +488,13 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_
 cmake --build build
 ```
 
-The component is written to `build/Release/3DAndreas.dll` or `build/3DAndreas.so`, with the database builder `phydb` and the navigation mesh builder `navbuild` beside it. `routebench` checks the hierarchies against A* and times them without a server, and `linetest` checks how the line of a route is drawn. The Linux release is built on Ubuntu 20.04, as [`.github/workflows/main.yml`](.github/workflows/main.yml) does.
+The component is written to `build/Release/3DAndreas.dll` or `build/3DAndreas.so`, and the plugin of SA-MP, the target `3DAndreasPlugin`, to `build/samp/Release/3DAndreas.dll` or `build/samp/3DAndreas.so`, with the database builder `phydb` and the navigation mesh builder `navbuild` beside it. `routebench` checks the hierarchies against A* and times them without a server, and `linetest` checks how the line of a route is drawn. The Linux release is built on Ubuntu 20.04, as [`.github/workflows/main.yml`](.github/workflows/main.yml) does.
 
 The charts of this page come from [`docs/bench/charts.py`](docs/bench/charts.py), which reads the measurements in [`results.json`](docs/bench/results.json), and the icons of the features from [`docs/art/art.py`](docs/art/art.py). Both are plain Python with no packages to install.
 
 ## Tests
 
-The scripts in [`tests`](tests) run as the main script, print what they check and shut the server down. They work on the Los Santos airport, and the ones with bots need the NPC component of open.mp with `max_bots` set to three or more. GitHub Actions runs `issues`, `extras`, `finite`, `moving`, `wake`, `water`, `interiors` and `discs` on open.mp for Linux at every push, on Ubuntu 20.04, Debian 12 and Ubuntu 24.04, after `cargo test` in [`rust`](rust), which checks the disc tables on their own.
+The scripts in [`tests`](tests) run as the main script, print what they check and shut the server down. They work on the Los Santos airport, and the ones with bots need the NPC component of open.mp with `max_bots` set to four or more. GitHub Actions runs `issues`, `extras`, `finite`, `moving`, `wake`, `water`, `interiors`, `discs`, `through`, `rest` and `vehiclesearch` on open.mp for Linux at every push, on Ubuntu 20.04, Debian 12 and Ubuntu 24.04, after `cargo test` in [`rust`](rust), which checks the disc tables on their own, and builds the plugin of SA-MP.
 
 | Script | What it checks |
 | --- | --- |
@@ -501,6 +512,11 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`queries.pwn`](tests/queries.pwn) | Rays, ground, sight, sweeps, overlaps, worlds, bots and vehicles in shapes, and the cost of each native. |
 | [`vehicles.pwn`](tests/vehicles.pwn) | Vehicles in the physics world, explosions and the target of a player. |
 | [`parked.pwn`](tests/parked.pwn) | The time a thousand parked vehicles cost. |
+| [`vehiclesearch.pwn`](tests/vehiclesearch.pwn) | `A3D_GetVehiclesInSphere`, which looks in the broadphase, against a search of every vehicle in Pawn: parked vehicles in three worlds and interiors, bots driving up to 250 m/s, spots taken in the same callback and a teleport. |
+| [`bench.pwn`](tests/bench.pwn) | What 1,000 parked vehicles and 200 actors cost a second, on open.mp and on SA-MP. |
+| [`benchquery.pwn`](tests/benchquery.pwn) | The time of the searches for vehicles and actors and of vehicle offsets among 1,000 vehicles, on open.mp and on SA-MP. |
+| [`samp.pwn`](tests/samp.pwn) | The plugin of SA-MP: the map, a car and the way it faces, an actor, a bot of samp-npc running [`a3didle.pwn`](tests/a3didle.pwn), a ball and the object shown for it, a route and a vehicle destroyed. |
+| [`reload.pwn`](tests/reload.pwn) | The plugin of SA-MP through a filterscript, [`a3dfs.pwn`](tests/a3dfs.pwn), that unloads and a gamemode restart. |
 | [`database.pwn`](tests/database.pwn) | The surface of hits, water and floating objects, model data and the names and flags of surfaces. |
 | [`buildings.pwn`](tests/buildings.pwn) | Building removal for every world and for one, model overlaps, extra data, rotations and reflections. |
 | [`extras.pwn`](tests/extras.pwn) | The extra numbers of physics objects: the eight slots, the keys of `A3D_EXTRA_KEY`, what an object keeps after another key goes or its id comes back, and the cost of a key next to a slot. |
@@ -531,6 +547,13 @@ From Git Bash, [`run.sh`](tests/run.sh) runs any test the same way, with the mod
 ```
 SERVER=/c/path/to/server tests/run.sh moving
 SERVER=/c/path/to/server tests/compare.sh water wake features
+```
+
+[`run-samp.sh`](tests/run-samp.sh) runs a test on a copy of a SA-MP 0.3.7 server, with the includes of SA-MP in its `include` folder, `world.db` and `navmesh.db` from `WORLD`, the compiler in `PAWNCC` and `FILTERSCRIPTS` for the filterscripts a test loads:
+
+```
+SAMP=/c/path/to/samp WORLD=/c/path/to/scriptfiles/3dandreas PAWNCC=/c/path/to/pawncc.exe tests/run-samp.sh samp
+FILTERSCRIPTS=a3dfs SAMP=... WORLD=... PAWNCC=... tests/run-samp.sh reload
 ```
 
 ## Thanks to

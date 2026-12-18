@@ -59,25 +59,30 @@ jobs:
             -DCMAKE_SHARED_LINKER_FLAGS=-m32 \
             -DCMAKE_EXE_LINKER_FLAGS=-m32
 
-      - name: Build 3DAndreas and its tools
+      - name: Build 3DAndreas, its SA-MP plugin and its tools
         shell: bash
         run: |
           set -o pipefail
           cmake --build build \
-            --target 3DAndreas phydb navbuild routebench linetest \
+            --target 3DAndreas 3DAndreasPlugin phydb navbuild routebench linetest \
             --parallel 2 2>&1 | tee build.log || {
             grep -E -m 10 "error|undefined reference" build.log | cut -c 1-400 | sed 's/^/::error::/'
             exit 1
           }
 
-      - name: Check the library
+      - name: Check the libraries
         run: |
-          file build/3DAndreas.so
-          echo "Newest glibc it needs: $(objdump -T build/3DAndreas.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
-          if objdump -T build/3DAndreas.so | grep -q 'GLIBCXX\|CXXABI'; then
-            echo "ERROR: 3DAndreas.so needs the libstdc++ of the system."
-            exit 1
-          fi
+          for library in build/3DAndreas.so build/samp/3DAndreas.so; do
+            file "$library"
+            echo "Newest glibc $library needs: $(objdump -T "$library" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+            if objdump -T "$library" | grep -q 'GLIBCXX\|CXXABI'; then
+              echo "ERROR: $library needs the libstdc++ of the system."
+              exit 1
+            fi
+          done
+          for export in Supports Load Unload AmxLoad AmxUnload ProcessTick; do
+            objdump -T build/samp/3DAndreas.so | grep -qw "$export" || { echo "ERROR: the plugin does not export $export."; exit 1; }
+          done
 
       - name: Prepare the Linux build
         run: |
@@ -89,11 +94,28 @@ jobs:
           cp build/_deps/jolt-src/LICENSE dist/LICENSE-Jolt.txt
           cp build/_deps/recast-src/License.txt dist/LICENSE-Recast.txt
 
+      - name: Prepare the SA-MP plugin
+        run: |
+          mkdir -p dist-samp/plugins dist-samp/pawno/include
+          cp build/samp/3DAndreas.so dist-samp/plugins/
+          cp include/3DAndreas.inc dist-samp/pawno/include/
+          cp LICENSE dist-samp/LICENSE.txt
+          cp build/_deps/jolt-src/LICENSE dist-samp/LICENSE-Jolt.txt
+          cp build/_deps/recast-src/License.txt dist-samp/LICENSE-Recast.txt
+
       - name: Upload the Linux build
         uses: actions/upload-artifact@v4
         with:
           name: 3DAndreas-linux-x86
           path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the SA-MP plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3DAndreas-samp-linux-x86
+          path: dist-samp/
           if-no-files-found: error
           retention-days: 14
 
@@ -161,7 +183,7 @@ jobs:
           chmod +x "$server/omp-server"
 
           failed=0
-          for name in issues extras finite moving wake water interiors discs through rest; do
+          for name in issues extras finite moving wake water interiors discs through rest vehiclesearch; do
             "$pawncc" "$PWD/tests/$name.pwn" -iinclude "-i$includes" '-;+' '-(+' -d2 "-o$server/gamemodes/$name.amx" > "logs/$name-build.txt" 2>&1
             if [ ! -f "$server/gamemodes/$name.amx" ]; then
               echo "COMPILE FAILED: $name"

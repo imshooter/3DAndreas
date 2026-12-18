@@ -180,6 +180,28 @@ add_library(3DAndreas SHARED
 set_target_properties(3DAndreas PROPERTIES PREFIX "")
 target_link_libraries(3DAndreas PRIVATE 3DAndreasCore)
 
+# The SA-MP plugin, 3DAndreas too, in a folder of its own.
+add_library(3DAndreasPlugin SHARED
+    src/samp/host.cpp
+    src/samp/natives.cpp
+    src/samp/plugin.cpp
+)
+
+set_target_properties(3DAndreasPlugin PROPERTIES
+    PREFIX ""
+    OUTPUT_NAME 3DAndreas
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/samp"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/samp"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/samp"
+    PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/samp"
+)
+
+target_link_libraries(3DAndreasPlugin PRIVATE 3DAndreasCore)
+
+if(MSVC)
+    target_link_options(3DAndreasPlugin PRIVATE "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/src/samp/3DAndreas.def")
+endif()
+
 add_executable(phydb
     tools/builder.cpp
     src/database.cpp
@@ -249,11 +271,12 @@ if(NOT MSVC)
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
 
-    foreach(target 3DAndreas phydb routebench linetest navbuild)
+    foreach(target 3DAndreas 3DAndreasPlugin phydb routebench linetest navbuild)
         target_link_libraries(${target} PRIVATE Threads::Threads)
         target_link_options(${target} PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL)
     endforeach()
 
     # The standard library of Rust brings its debug information, which would double the component.
     target_link_options(3DAndreas PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug>)
+    target_link_options(3DAndreasPlugin PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug>)
 endif()
