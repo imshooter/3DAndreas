@@ -30,6 +30,8 @@ constexpr unsigned SupportsAmxNatives = 0x10000;
 constexpr unsigned SupportsProcessTick = 0x20000;
 
 const char* const ConfigFile = "scriptfiles/3dandreas/config.cfg";
+const char* const ServerConfigFile = "server.cfg";
+const char* const ServerConfigPrefix = "3dandreas.";
 
 std::chrono::steady_clock::time_point loadedAt;
 std::chrono::steady_clock::time_point tickedAt;
@@ -48,7 +50,8 @@ bool truth(const std::string& value) {
 /**
  * The settings of `scriptfiles/3dandreas/config.cfg`, one to a line under the names they have in
  * `config.json` on open.mp: `threads 2`. A line that starts with `#` is a comment, and a missing
- * file leaves every setting at its default.
+ * file leaves every setting at its default. Lines `3dandreas.` left in `server.cfg`, where the
+ * first build of 0.9.2 read them, are reported and not read.
  */
 physics::Settings readSettings() {
 	physics::Settings settings;
@@ -95,6 +98,13 @@ physics::Settings readSettings() {
 			settings.vehicles = truth(value);
 		} else {
 			physics::host::warn("[3DAndreas] %s: there is no setting %s.", ConfigFile, key.c_str());
+		}
+	}
+	std::ifstream server(ServerConfigFile);
+	while (std::getline(server, line)) {
+		if (trimmed(line).compare(0, std::char_traits<char>::length(ServerConfigPrefix), ServerConfigPrefix) == 0) {
+			physics::host::warn("[3DAndreas] %s: lines that start with %s are not read. Move them to %s without that prefix, as threads 2.", ServerConfigFile, ServerConfigPrefix, ConfigFile);
+			break;
 		}
 	}
 	return settings;
