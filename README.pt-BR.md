@@ -7,7 +7,7 @@
 > [!NOTE]
 > O 3DAndreas é experimental e já roda em produção. As natives ainda podem mudar de uma versão para outra. Ele foi feito com o Claude Opus 5.5, um modelo da [Anthropic](https://www.anthropic.com), e o Astra, um modelo da [OpenAI](https://openai.com).
 
-Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consultas ao mapa e rotas para San Andreas. Ele simula objetos no mapa real com o [Jolt Physics](https://github.com/jrouwe/JoltPhysics). Diz o que um raio acerta, onde fica o chão, o que uma forma atravessa, onde tem água e o que um jogador tem na tela. Também acha o caminho para qualquer lugar, pela estrada, de barco ou a pé. No open.mp ele é carregado da pasta `components` e lê as configurações do `config.json`, no SA-MP da pasta `plugins` e do `server.cfg`, e os dois leem o mapa de um banco de dados gerado a partir dos arquivos do jogo.
+Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consultas ao mapa e rotas para San Andreas. Ele simula objetos no mapa real com o [Jolt Physics](https://github.com/jrouwe/JoltPhysics). Diz o que um raio acerta, onde fica o chão, o que uma forma atravessa, onde tem água e o que um jogador tem na tela. Também acha o caminho para qualquer lugar, pela estrada, de barco ou a pé. No open.mp ele é carregado da pasta `components` e lê as configurações do `config.json`, no SA-MP da pasta `plugins` e do `scriptfiles/3dandreas/config.cfg`, e os dois leem o mapa de um banco de dados gerado a partir dos arquivos do jogo.
 
 ## Demonstração
 
@@ -426,7 +426,7 @@ Todas as configurações são opcionais. Estes são os valores padrão:
 | `floor` | Altura abaixo da qual um objeto caindo é parado. |
 | `vehicles` | Se os veículos fazem parte do mundo da física e das consultas. |
 
-No SA-MP as mesmas chaves vão no `server.cfg`, uma por linha, como `3dandreas.threads 2`. A página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR) da wiki explica quando mudar cada uma.
+No SA-MP as mesmas chaves vão no `scriptfiles/3dandreas/config.cfg`, uma por linha, como `threads 2`. A página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR) da wiki explica quando mudar cada uma.
 
 ## Configuração de modelos
 

@@ -3,7 +3,8 @@
 # isolated copy of a SA-MP 0.3.7 server with the freshly built plugin: SAMP=<folder> WORLD=<folder>
 # PAWNCC=<pawncc.exe> run-samp.sh [script] [timeout]. SAMP holds samp-server.exe, samp-npc.exe and
 # the includes in include/, WORLD world.db and navmesh.db. PLUGIN=<path> runs another build, and
-# FILTERSCRIPTS="<name> ..." builds tests/<name>.pwn as filterscripts the test may load. The
+# FILTERSCRIPTS="<name> ..." builds tests/<name>.pwn as filterscripts the test may load, and
+# CONFIG="<lines>" replaces the scriptfiles/3dandreas/config.cfg of the copy. The
 # test's bot runs tests/a3didle.pwn. The copy binds 127.0.0.1 on a free port and ends when the
 # script stops it or at the timeout. Git Bash.
 set -u
@@ -54,7 +55,9 @@ filterscripts
 announce 0
 query 0
 plugins 3DAndreas.dll
-3dandreas.threads 2
+EOF
+cat > "$run/scriptfiles/3dandreas/config.cfg" <<EOF
+${CONFIG:-threads 2}
 EOF
 
 cd "$run" && timeout "$limit" ./samp-server.exe > stdout.txt 2>&1

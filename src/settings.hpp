@@ -5,8 +5,8 @@
 namespace physics {
 
 /**
- * What the server configures, from `config.json` in open.mp and `server.cfg` in SA-MP, under the
- * same names: `3dandreas.threads`, `3dandreas.rate` and so on.
+ * What the server configures, from `config.json` under `3dandreas` in open.mp and from
+ * `scriptfiles/3dandreas/config.cfg` in SA-MP, under the same names: `threads`, `rate` and so on.
  */
 struct Settings {
 	std::string database = "scriptfiles/3dandreas/world.db";

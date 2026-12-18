@@ -7,7 +7,7 @@
 > [!NOTE]
 > 3DAndreas is experimental and already runs in production. Its natives may still change between versions. It was made with Claude Opus 5.5, a model by [Anthropic](https://www.anthropic.com), and Astra, a model by [OpenAI](https://openai.com).
 
-An open.mp component, and a plugin of SA-MP 0.3.7, that brings physics, map queries and routes to San Andreas. It simulates objects on the real map with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), tells what a ray hits, where the ground is, what a shape overlaps, where the water lies and what a player has on screen, and finds the way anywhere by road, by boat or on foot. On open.mp it loads from the `components` folder and reads its settings from `config.json`, on SA-MP from `plugins` and `server.cfg`, and both read the map from a database built from the files of the game.
+An open.mp component, and a plugin of SA-MP 0.3.7, that brings physics, map queries and routes to San Andreas. It simulates objects on the real map with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), tells what a ray hits, where the ground is, what a shape overlaps, where the water lies and what a player has on screen, and finds the way anywhere by road, by boat or on foot. On open.mp it loads from the `components` folder and reads its settings from `config.json`, on SA-MP from `plugins` and `scriptfiles/3dandreas/config.cfg`, and both read the map from a database built from the files of the game.
 
 ## Demo
 
@@ -426,7 +426,7 @@ Every setting is optional. These are the defaults:
 | `floor` | Height under which a falling object is stopped. |
 | `vehicles` | Whether vehicles take part in the physics world and in the queries. |
 
-On SA-MP the same keys go in `server.cfg`, one to a line, as `3dandreas.threads 2`. The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
+On SA-MP the same keys go in `scriptfiles/3dandreas/config.cfg`, one to a line, as `threads 2`. The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
 
 ## Model settings
 

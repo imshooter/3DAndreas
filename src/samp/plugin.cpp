@@ -3,6 +3,7 @@
 
 #include "../amxapi.hpp"
 #include "../core.hpp"
+#include "../host.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -28,8 +29,7 @@ constexpr unsigned SupportsVersion = 0x0200;
 constexpr unsigned SupportsAmxNatives = 0x10000;
 constexpr unsigned SupportsProcessTick = 0x20000;
 
-const char* const ConfigFile = "server.cfg";
-const char* const ConfigPrefix = "3dandreas.";
+const char* const ConfigFile = "scriptfiles/3dandreas/config.cfg";
 
 std::chrono::steady_clock::time_point loadedAt;
 std::chrono::steady_clock::time_point tickedAt;
@@ -46,7 +46,9 @@ bool truth(const std::string& value) {
 }
 
 /**
- * The settings of `server.cfg`, one to a line as the server writes its own: `3dandreas.threads 2`.
+ * The settings of `scriptfiles/3dandreas/config.cfg`, one to a line under the names they have in
+ * `config.json` on open.mp: `threads 2`. A line that starts with `#` is a comment, and a missing
+ * file leaves every setting at its default.
  */
 physics::Settings readSettings() {
 	physics::Settings settings;
@@ -55,10 +57,10 @@ physics::Settings readSettings() {
 	while (std::getline(file, line)) {
 		line = trimmed(line);
 		size_t space = line.find_first_of(" \t");
-		if (line.compare(0, std::char_traits<char>::length(ConfigPrefix), ConfigPrefix) != 0 || space == std::string::npos) {
+		if (space == std::string::npos || line[0] == '#') {
 			continue;
 		}
-		std::string key = line.substr(std::char_traits<char>::length(ConfigPrefix), space - std::char_traits<char>::length(ConfigPrefix));
+		std::string key = line.substr(0, space);
 		std::string value = trimmed(line.substr(space));
 		float number = float(std::atof(value.c_str()));
 		if (key == "database") {
@@ -91,6 +93,8 @@ physics::Settings readSettings() {
 			settings.maxUpdates = number;
 		} else if (key == "vehicles") {
 			settings.vehicles = truth(value);
+		} else {
+			physics::host::warn("[3DAndreas] %s: there is no setting %s.", ConfigFile, key.c_str());
 		}
 	}
 	return settings;

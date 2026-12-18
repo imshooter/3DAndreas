@@ -24,7 +24,8 @@
  * Players on foot and actors are upright capsules and vehicles take the shape of their collision in
  * the game, the bonnet lower than the roof, or the box of their size for a model without one, moved
  * with them, so physics objects bounce off them and queries find them. `3dandreas.vehicles` set to
- * `false` in config.json, or in server.cfg on SA-MP, leaves vehicles out.
+ * `false` in config.json, or `vehicles false` in scriptfiles/3dandreas/config.cfg on SA-MP, leaves
+ * vehicles out.
  *
  * On SA-MP the plugin reads the players, vehicles and actors once a tick, and a vehicle no client
  * synced yet turns by the angle it was made with. An empty vehicle takes the interior of the last
