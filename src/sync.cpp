@@ -135,17 +135,15 @@ void callMover(Body& body, Vector3 position, float speed, Vector3 rotation) {
 
 void place(Body& body, Vector3 position, Vector3 rotation) {
 	State& s = state();
-	if (body.sync == Sync::Object && s.objects != nullptr) {
-		IObject* object = s.objects->get(body.objectid);
-		if (object == nullptr) {
+	if (body.sync == Sync::Object) {
+		if (!host::objectExists(body.objectid)) {
 			return;
 		}
-		if (object->isMoving()) {
-			object->stop();
+		if (host::objectMoving(body.objectid)) {
+			host::stopObject(body.objectid);
 			++s.updates;
 		}
-		object->setPosition(position);
-		object->setRotation(GTAQuat(rotation));
+		host::placeObject(body.objectid, position, rotation);
 		s.updates += 2;
 	} else if (body.sync == Sync::Script) {
 		callMover(body, position, 0.0f, rotation);
@@ -165,12 +163,11 @@ void place(Body& body, Vector3 position, Vector3 rotation) {
 void move(Body& body, Vector3 client, Vector3 target, float speed, Vector3 rotation, float horizon) {
 	State& s = state();
 	Vector3 turnedFrom = clientRotation(body);
-	if (body.sync == Sync::Object && s.objects != nullptr) {
-		IObject* object = s.objects->get(body.objectid);
-		if (object == nullptr) {
+	if (body.sync == Sync::Object) {
+		if (!host::objectExists(body.objectid)) {
 			return;
 		}
-		object->move(ObjectMoveData { target, rotation, speed });
+		host::moveObject(body.objectid, target, rotation, speed);
 	} else if (body.sync == Sync::Script) {
 		callMover(body, target, speed, rotation);
 	}
@@ -332,16 +329,15 @@ void syncTeleport(Body& body) {
 void showBody(int index) {
 	State& s = state();
 	Body* body = findBody(index);
-	if (body == nullptr || body->kind != Kind::Object || body->modelid < 0 || body->sync != Sync::None || s.objects == nullptr) {
+	if (body == nullptr || body->kind != Kind::Object || body->modelid < 0 || body->sync != Sync::None || !host::hasObjects()) {
 		return;
 	}
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	JPH::RVec3 position = bodies.GetPosition(body->id);
-	IObject* object = s.objects->create(body->modelid, Vector3(float(position.GetX()), float(position.GetY()), float(position.GetZ())), toEuler(bodies.GetRotation(body->id)), s.settings.drawDistance);
-	if (object == nullptr) {
+	int objectid = host::createObject(body->modelid, Vector3(float(position.GetX()), float(position.GetY()), float(position.GetZ())), toEuler(bodies.GetRotation(body->id)), s.settings.drawDistance);
+	if (objectid < 0) {
 		return;
 	}
-	int objectid = object->getID();
 	if (objectid >= int(s.objectBodies.size())) {
 		s.objectBodies.resize(size_t(objectid) + 1, -1);
 	}
@@ -352,7 +348,7 @@ void showBody(int index) {
 
 void hideBody(Body& body) {
 	State& s = state();
-	if (body.sync != Sync::Object || s.objects == nullptr) {
+	if (body.sync != Sync::Object) {
 		return;
 	}
 	int objectid = body.objectid;
@@ -361,7 +357,7 @@ void hideBody(Body& body) {
 	if (objectid >= 0 && objectid < int(s.objectBodies.size())) {
 		s.objectBodies[size_t(objectid)] = -1;
 	}
-	s.objects->release(objectid);
+	host::destroyObject(objectid);
 }
 
 void loseObject(int objectid) {

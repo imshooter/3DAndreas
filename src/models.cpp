@@ -508,10 +508,7 @@ void report(const std::string& path, const char* format, ...) {
 	va_start(arguments, format);
 	std::vsnprintf(text, sizeof text, format, arguments);
 	va_end(arguments);
-	State& s = state();
-	if (s.core != nullptr) {
-		s.core->logLn(LogLevel::Warning, "[3DAndreas] %s: %s", path.c_str(), text);
-	}
+	host::warn("[3DAndreas] %s: %s", path.c_str(), text);
 }
 
 bool readModelId(const std::string& name, int& modelid) {

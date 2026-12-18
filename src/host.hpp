@@ -1,0 +1,147 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include <types.hpp>
+
+#include <glm/gtc/quaternion.hpp>
+
+/**
+ * What 3DAndreas asks of the server it runs in, open.mp as a component or SA-MP as a plugin. Each
+ * server gives its own definitions in `src/omp` and `src/samp`, and the rest of the sources know no
+ * server.
+ *
+ * The lists of players, vehicles and actors are read again at each call of `players`, `vehicles` and
+ * `actors`, or once a tick where reading them is dear, and stay valid until the next of the same call.
+ */
+namespace physics::host {
+
+enum class PedState : uint8_t {
+	None,
+	OnFoot,
+	Driver,
+	Passenger,
+	Wasted,
+	Spectating,
+	Other
+};
+
+/**
+ * A player or bot. `velocity` is in the units of the game.
+ */
+struct PlayerView {
+	int id = -1;
+	PedState state = PedState::None;
+	bool bot = false;
+	Vector3 position = Vector3(0.0f);
+	Vector3 velocity = Vector3(0.0f);
+	int world = 0;
+	int interior = 0;
+};
+
+/**
+ * The camera a player's client last sent: where it is, where it looks, its zoom as a field of view in
+ * degrees and the aspect ratio of the screen.
+ */
+struct AimView {
+	Vector3 position = Vector3(0.0f);
+	Vector3 front = Vector3(0.0f);
+	float zoom = 0.0f;
+	float aspect = 0.0f;
+};
+
+/**
+ * A vehicle. Its rotation, the one the game syncs, and its velocity in the units of the game hold
+ * something only when it was read with its motion, which few ask for.
+ */
+struct VehicleView {
+	int id = -1;
+	int model = 0;
+	Vector3 position = Vector3(0.0f);
+	int world = 0;
+	int interior = 0;
+	glm::quat rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+	Vector3 velocity = Vector3(0.0f);
+};
+
+/**
+ * An actor. Actors have no interior.
+ */
+struct ActorView {
+	int id = -1;
+	Vector3 position = Vector3(0.0f);
+	int world = 0;
+};
+
+/**
+ * Write a line to the log of the server, as information or as a warning, with the arguments of
+ * `printf`. The sources share the formatting, and each server gives `printLine` and `warnLine`.
+ */
+void print(const char* format, ...);
+void warn(const char* format, ...);
+void printLine(const char* text);
+void warnLine(const char* text);
+
+const std::vector<PlayerView>& players();
+bool player(int playerid, PlayerView& view);
+bool aim(int playerid, AimView& view);
+
+/**
+ * The vehicle a player sits in, `-1` on foot.
+ */
+int playerVehicle(int playerid);
+
+/**
+ * Whether the server has vehicles, actors and objects at all.
+ */
+bool hasVehicles();
+bool hasActors();
+bool hasObjects();
+
+const std::vector<VehicleView>& vehicles(bool motion = false);
+bool vehicle(int vehicleid, VehicleView& view, bool motion = false);
+
+/**
+ * Read the vehicles of the server now if this tick has not, where a server reads them once a tick,
+ * so the sources hear of the vehicles made since. Nothing where they are read at each call.
+ */
+void readVehicles();
+
+const std::vector<ActorView>& actors();
+
+/**
+ * A global object, which every player sees.
+ *
+ * @return     - the object
+ *             - `-1` none could be made
+ */
+int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance);
+bool objectExists(int objectid);
+bool objectMoving(int objectid);
+void stopObject(int objectid);
+void placeObject(int objectid, Vector3 position, Vector3 rotation);
+void moveObject(int objectid, Vector3 target, Vector3 rotation, float speed);
+void destroyObject(int objectid);
+
+/**
+ * Show one player a square of the map, as a gang zone of its own.
+ *
+ * @param      colour  RGBA.
+ *
+ * @return     - what `hideSquare` takes
+ *             - `-1` the player has no gang zone free
+ */
+int showSquare(int playerid, float x, float y, float size, uint32_t colour);
+void hideSquare(int playerid, int square);
+
+/**
+ * The model file of a custom model of the server.
+ *
+ * @return     - `true` the model is a custom model, and `path` is its file
+ *             - `false` it is not, or the server has none
+ */
+bool customModelFile(int modelid, std::string& path);
+
+}

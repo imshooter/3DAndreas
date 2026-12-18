@@ -109,11 +109,6 @@ bool partOffset(int model, int part, Vector3& offset) {
 	return false;
 }
 
-IVehicle* vehicleOf(cell vehicleid) {
-	State& s = state();
-	return s.vehicles == nullptr ? nullptr : s.vehicles->get(vehicleid);
-}
-
 cell AMX_NATIVE_CALL A3D_GetOffsetPosition(AMX* amx, const cell* params) {
 	JPH::Quat rotation = toJolt(readVector(params, 4));
 	return writeVector(amx, params, 10, readVector(params, 1) + gameVector(rotation * joltVector(readVector(params, 7))));
@@ -140,32 +135,43 @@ cell AMX_NATIVE_CALL A3D_GetLookRotation(AMX* amx, const cell* params) {
 	return writeVector(amx, params, 7, toEuler((heading * pitch).Normalized()));
 }
 
-cell AMX_NATIVE_CALL A3D_GetVehicleOffsetPosition(AMX* amx, const cell* params) {
-	IVehicle* vehicle = vehicleOf(params[1]);
-	if (vehicle == nullptr) {
+/**
+ * A vehicle and its rotation for Jolt.
+ */
+bool vehicleOf(cell vehicleid, host::VehicleView& vehicle, JPH::Quat& rotation) {
+	if (!host::vehicle(vehicleid, vehicle, true)) {
 		return false;
 	}
-	JPH::Quat rotation = vehicleRotation(vehicle->getRotation());
-	return writeVector(amx, params, 5, vehicle->getPosition() + gameVector(rotation * joltVector(readVector(params, 2))));
+	rotation = vehicleRotation(vehicle.rotation);
+	return true;
+}
+
+cell AMX_NATIVE_CALL A3D_GetVehicleOffsetPosition(AMX* amx, const cell* params) {
+	host::VehicleView vehicle;
+	JPH::Quat rotation;
+	if (!vehicleOf(params[1], vehicle, rotation)) {
+		return false;
+	}
+	return writeVector(amx, params, 5, vehicle.position + gameVector(rotation * joltVector(readVector(params, 2))));
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehiclePositionOffset(AMX* amx, const cell* params) {
-	IVehicle* vehicle = vehicleOf(params[1]);
-	if (vehicle == nullptr) {
+	host::VehicleView vehicle;
+	JPH::Quat rotation;
+	if (!vehicleOf(params[1], vehicle, rotation)) {
 		return false;
 	}
-	JPH::Quat rotation = vehicleRotation(vehicle->getRotation());
-	return writeVector(amx, params, 5, gameVector(rotation.Conjugated() * joltVector(readVector(params, 2) - vehicle->getPosition())));
+	return writeVector(amx, params, 5, gameVector(rotation.Conjugated() * joltVector(readVector(params, 2) - vehicle.position)));
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehiclePartPosition(AMX* amx, const cell* params) {
-	IVehicle* vehicle = vehicleOf(params[1]);
+	host::VehicleView vehicle;
+	JPH::Quat rotation;
 	Vector3 offset;
-	if (vehicle == nullptr || !partOffset(vehicle->getModel(), params[2], offset)) {
+	if (!vehicleOf(params[1], vehicle, rotation) || !partOffset(vehicle.model, params[2], offset)) {
 		return false;
 	}
-	JPH::Quat rotation = vehicleRotation(vehicle->getRotation());
-	return writeVector(amx, params, 3, vehicle->getPosition() + gameVector(rotation * joltVector(offset)));
+	return writeVector(amx, params, 3, vehicle.position + gameVector(rotation * joltVector(offset)));
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehicleRestHeight(AMX* amx, const cell* params) {
@@ -226,8 +232,8 @@ const AMX_NATIVE_INFO natives[] = {
 
 }
 
-void registerGeometryNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerGeometryNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 }

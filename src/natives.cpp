@@ -36,10 +36,8 @@ Vector3 readVector(const cell* params, int index) {
 }
 
 cell* addressOf(AMX* amx, cell address) {
-	State& s = state();
-	IPawnScript* script = s.pawn->getScript(amx);
 	cell* target = nullptr;
-	if (script == nullptr || script->GetAddr(address, &target) != AMX_ERR_NONE) {
+	if (amxapi::getAddr(amx, address, &target) != AMX_ERR_NONE) {
 		return nullptr;
 	}
 	return target;
@@ -593,10 +591,9 @@ cell AMX_NATIVE_CALL A3D_RemoveExtra(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_GetStats(AMX* amx, const cell* params) {
 	State& s = state();
-	IPawnScript* script = s.pawn->getScript(amx);
-	cell* active = nullptr;
-	cell* updates = nullptr;
-	if (script == nullptr || script->GetAddr(params[1], &active) != AMX_ERR_NONE || script->GetAddr(params[2], &updates) != AMX_ERR_NONE) {
+	cell* active = addressOf(amx, params[1]);
+	cell* updates = addressOf(amx, params[2]);
+	if (active == nullptr || updates == nullptr) {
 		return false;
 	}
 	int players = int(std::count_if(s.playerBodies.begin(), s.playerBodies.end(), [](const JPH::BodyID& id) {
@@ -657,17 +654,17 @@ const AMX_NATIVE_INFO natives[] = {
 
 }
 
-void registerNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
-	registerQueryNatives(script);
-	registerMapNatives(script);
-	registerGeometryNatives(script);
-	registerProbeNatives(script);
-	registerScreenNatives(script);
-	registerRouteNatives(script);
-	registerWalkNatives(script);
-	registerWalkNodeNatives(script);
-	registerDiscNatives(script);
+void registerNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
+	registerQueryNatives(amx);
+	registerMapNatives(amx);
+	registerGeometryNatives(amx);
+	registerProbeNatives(amx);
+	registerScreenNatives(amx);
+	registerRouteNatives(amx);
+	registerWalkNatives(amx);
+	registerWalkNodeNatives(amx);
+	registerDiscNatives(amx);
 }
 
 }

@@ -269,14 +269,12 @@ cell AMX_NATIVE_CALL A3D_GetModelPhysics(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL A3D_GetMaterialName(AMX* amx, const cell* params) {
-	State& s = state();
 	const Surface* surface = surfaceAt(params[1]);
-	IPawnScript* script = s.pawn->getScript(amx);
 	cell* target = addressOf(amx, params[2]);
-	if (surface == nullptr || script == nullptr || target == nullptr || params[3] <= 0) {
+	if (surface == nullptr || target == nullptr || params[3] <= 0) {
 		return false;
 	}
-	script->SetString(target, StringView(surface->name), false, false, size_t(params[3]));
+	amxapi::setString(target, surface->name.c_str(), false, size_t(params[3]));
 	return true;
 }
 
@@ -337,8 +335,8 @@ void forgetRemovals(AMX* amx) {
 	}
 }
 
-void registerMapNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerMapNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 }

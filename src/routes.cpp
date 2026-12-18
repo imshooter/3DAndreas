@@ -1,7 +1,5 @@
 #include "physics.hpp"
 
-#include <Server/Components/GangZones/gangzones.hpp>
-
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -21,9 +19,6 @@ constexpr uint32_t BehindSegments = 16;
 constexpr uint32_t AheadSegments = 64;
 constexpr double DisplayInterval = 0.2;
 constexpr int MaxSquares = 512;
-constexpr int ShowGangZoneRPC = 108;
-constexpr int HideGangZoneRPC = 120;
-constexpr int RouteSquareZone = -2;
 constexpr float SlightTurn = 60.0f;
 constexpr float SharpTurn = 120.0f;
 constexpr float BackTurn = 160.0f;
@@ -205,56 +200,27 @@ void nextTurn(const Route& route, float position, Turn& turn, float& distance) {
 	}
 }
 
-void sendShow(IPlayer& player, const LineSquare& square, uint32_t colour) {
-	uint8_t data[22];
-	int16_t id = int16_t(square.clientid);
-	float half = square.size * 0.5f;
-	float corners[4] = { square.x - half, square.y - half, square.x + half, square.y + half };
-	std::memcpy(data, &id, sizeof id);
-	std::memcpy(data + 2, corners, sizeof corners);
-	std::memcpy(data + 18, &colour, sizeof colour);
-	player.sendRPC(ShowGangZoneRPC, Span<uint8_t>(data, sizeof data * 8), OrderingChannel_SyncRPC);
-}
-
-void sendHide(IPlayer& player, int clientid) {
-	int16_t id = int16_t(clientid);
-	uint8_t data[2];
-	std::memcpy(data, &id, sizeof id);
-	player.sendRPC(HideGangZoneRPC, Span<uint8_t>(data, sizeof data * 8), OrderingChannel_SyncRPC);
-}
-
-void hideSquares(IPlayer* player, RouteDisplay& display) {
-	IPlayerGangZoneData* data = player != nullptr ? queryExtension<IPlayerGangZoneData>(*player) : nullptr;
+void hideSquares(int playerid, RouteDisplay& display) {
 	for (const LineSquare& square : display.shown) {
-		if (data != nullptr) {
-			sendHide(*player, square.clientid);
-			data->releaseClientID(square.clientid);
-		}
+		host::hideSquare(playerid, square.clientid);
 	}
 	display.shown.clear();
 }
 
-void draw(IPlayer& player, RouteDisplay& display, const Route& route) {
-	IPlayerGangZoneData* data = queryExtension<IPlayerGangZoneData>(player);
-	if (data == nullptr) {
-		return;
-	}
+void draw(int playerid, RouteDisplay& display, const Route& route) {
 	std::vector<LineSquare> wanted;
 	planLine(route.result.points, route.along, display.position, display.width, display.squares, wanted);
 	LineChange change = compareLine(display.shown, wanted);
 	for (const LineSquare& square : change.hidden) {
-		sendHide(player, square.clientid);
-		data->releaseClientID(square.clientid);
+		host::hideSquare(playerid, square.clientid);
 	}
 	std::vector<LineSquare> shown = std::move(change.kept);
 	for (LineSquare& square : change.added) {
-		int clientid = data->reserveClientID();
-		if (clientid == INVALID_GANG_ZONE_ID) {
+		int clientid = host::showSquare(playerid, square.x, square.y, square.size, display.colour);
+		if (clientid < 0) {
 			break;
 		}
-		data->setClientID(clientid, RouteSquareZone);
 		square.clientid = clientid;
-		sendShow(player, square, display.colour);
 		shown.push_back(square);
 	}
 	std::sort(shown.begin(), shown.end(), lineBefore);
@@ -267,7 +233,7 @@ void hideDisplay(int playerid) {
 		return;
 	}
 	RouteDisplay& display = s.routeDisplays[size_t(playerid)];
-	hideSquares(s.players != nullptr ? s.players->get(playerid) : nullptr, display);
+	hideSquares(playerid, display);
 	display = RouteDisplay();
 }
 
@@ -518,18 +484,18 @@ cell AMX_NATIVE_CALL A3D_GetNearestPathPoint(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_ShowRouteForPlayer(AMX* amx, const cell* params) {
 	State& s = state();
-	IPlayer* player = s.players->get(params[1]);
+	host::PlayerView player;
 	Route* route = findRoute(params[2]);
 	float width = readFloat(params, 4);
-	if (player == nullptr || player->isBot() || route == nullptr || width <= 0.0f || params[5] <= 0) {
+	if (!host::player(params[1], player) || player.bot || route == nullptr || width <= 0.0f || params[5] <= 0) {
 		return false;
 	}
-	int playerid = player->getID();
+	int playerid = player.id;
 	if (playerid >= int(s.routeDisplays.size())) {
 		s.routeDisplays.resize(size_t(playerid) + 1);
 	}
 	RouteDisplay& display = s.routeDisplays[size_t(playerid)];
-	uint32_t colour = Colour::FromRGBA(uint32_t(params[3])).ABGR();
+	uint32_t colour = uint32_t(params[3]);
 	std::vector<LineSquare> shown;
 	if (display.route >= 0 && display.colour == colour && display.width == width) {
 		shown = std::move(display.shown);
@@ -542,11 +508,11 @@ cell AMX_NATIVE_CALL A3D_ShowRouteForPlayer(AMX* amx, const cell* params) {
 	display.colour = colour;
 	display.width = width;
 	display.squares = std::min(int(params[5]), MaxSquares);
-	Progress progress = follow(*route, player->getPosition(), 0.0f, 0);
+	Progress progress = follow(*route, player.position, 0.0f, 0);
 	display.position = progress.position;
 	display.segment = progress.segment;
 	display.closest = progress.away;
-	draw(*player, display, *route);
+	draw(playerid, display, *route);
 	return true;
 }
 
@@ -647,9 +613,9 @@ void updateRoutes() {
 		std::chrono::steady_clock::time_point readyAt = std::max({ s.roadNetwork.readyAt(), s.walkNetwork.readyAt(), s.walkMesh.readyAt() });
 		double seconds = std::chrono::duration<double>(readyAt - s.routesStarted).count();
 		if (s.walkMesh.loaded()) {
-			s.core->printLn("3DAndreas " A3D_VERSION ": routes on %u road and %u path junctions, and %u tiles of navigation mesh in %.1f MB, ready in %.1f s", unsigned(s.roadNetwork.junctionCount()), unsigned(s.walkNetwork.junctionCount()), unsigned(s.walkMesh.tileCount()), double(s.walkMesh.byteCount()) / 1048576.0, seconds);
+			host::print("3DAndreas " A3D_VERSION ": routes on %u road and %u path junctions, and %u tiles of navigation mesh in %.1f MB, ready in %.1f s", unsigned(s.roadNetwork.junctionCount()), unsigned(s.walkNetwork.junctionCount()), unsigned(s.walkMesh.tileCount()), double(s.walkMesh.byteCount()) / 1048576.0, seconds);
 		} else {
-			s.core->printLn("3DAndreas " A3D_VERSION ": routes on %u road and %u path junctions, ready in %.1f s, without %s", unsigned(s.roadNetwork.junctionCount()), unsigned(s.walkNetwork.junctionCount()), seconds, s.settings.navmesh.c_str());
+			host::print("3DAndreas " A3D_VERSION ": routes on %u road and %u path junctions, ready in %.1f s, without %s", unsigned(s.roadNetwork.junctionCount()), unsigned(s.walkNetwork.junctionCount()), seconds, s.settings.navmesh.c_str());
 		}
 	}
 	if (s.now - s.routesUpdatedAt < DisplayInterval) {
@@ -661,17 +627,17 @@ void updateRoutes() {
 		if (display.route < 0) {
 			continue;
 		}
-		IPlayer* player = s.players->get(playerid);
+		host::PlayerView player;
 		Route* route = findRoute(display.route);
-		if (player == nullptr || route == nullptr) {
+		if (!host::player(playerid, player) || route == nullptr) {
 			hideDisplay(playerid);
 			continue;
 		}
 		int routeid = display.route;
-		Progress progress = follow(*route, player->getPosition(), display.position, display.segment);
+		Progress progress = follow(*route, player.position, display.position, display.segment);
 		display.position = progress.position;
 		display.segment = progress.segment;
-		draw(*player, display, *route);
+		draw(playerid, display, *route);
 		auto found = s.scripts.find(route->owner);
 		Script* script = found == s.scripts.end() ? nullptr : &found->second;
 		float remaining = std::max(route->along.back() - progress.position, 0.0f);
@@ -706,8 +672,8 @@ void updateRoutes() {
 	}
 }
 
-void registerRouteNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerRouteNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 }

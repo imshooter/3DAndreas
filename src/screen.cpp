@@ -24,30 +24,31 @@ struct View {
 	int interior = 0;
 };
 
-bool viewOf(IPlayer& player, View& view) {
-	const PlayerAimData& aim = player.getAimData();
-	float length = glm::length(aim.camFrontVector);
+/**
+ * The view of the player a native names first, and the player.
+ */
+bool viewer(const cell* params, View& view, host::PlayerView& player) {
+	host::AimView aim;
+	if (!host::player(params[1], player) || !host::aim(params[1], aim)) {
+		return false;
+	}
+	float length = glm::length(aim.front);
 	if (length <= 0.0f) {
 		return false;
 	}
-	view.position = aim.camPos;
-	view.front = aim.camFrontVector / length;
+	view.position = aim.position;
+	view.front = aim.front / length;
 	Vector3 right = glm::cross(view.front, Vector3(0.0f, 0.0f, 1.0f));
 	float side = glm::length(right);
 	view.right = side > 0.0001f ? right / side : Vector3(1.0f, 0.0f, 0.0f);
 	view.up = glm::cross(view.right, view.front);
-	float fieldOfView = aim.camZoom > 1.0f ? aim.camZoom : DefaultFieldOfView;
-	float aspectRatio = aim.aspectRatio > 0.5f ? aim.aspectRatio : DefaultAspectRatio;
+	float fieldOfView = aim.zoom > 1.0f ? aim.zoom : DefaultFieldOfView;
+	float aspectRatio = aim.aspect > 0.5f ? aim.aspect : DefaultAspectRatio;
 	view.wide = std::tan(fieldOfView * 0.5f * DegreesToRadians);
 	view.tall = view.wide / aspectRatio;
-	view.world = player.getVirtualWorld();
-	view.interior = int(player.getInterior());
+	view.world = player.world;
+	view.interior = player.interior;
 	return true;
-}
-
-IPlayer* viewer(const cell* params, View& view) {
-	IPlayer* player = state().players->get(params[1]);
-	return player != nullptr && viewOf(*player, view) ? player : nullptr;
 }
 
 bool project(const View& view, Vector3 point, float& x, float& y) {
@@ -78,9 +79,10 @@ Vector3 throughScreen(const View& view, float x, float y) {
 
 cell AMX_NATIVE_CALL A3D_WorldToScreen(AMX* amx, const cell* params) {
 	View view;
+	host::PlayerView player;
 	float x;
 	float y;
-	if (viewer(params, view) == nullptr || !project(view, readVector(params, 2), x, y)) {
+	if (!viewer(params, view, player) || !project(view, readVector(params, 2), x, y)) {
 		return false;
 	}
 	writeFloat(amx, params[5], x);
@@ -89,7 +91,8 @@ cell AMX_NATIVE_CALL A3D_WorldToScreen(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_ScreenToWorld(AMX* amx, const cell* params) {
 	View view;
-	if (viewer(params, view) == nullptr) {
+	host::PlayerView player;
+	if (!viewer(params, view, player)) {
 		return false;
 	}
 	return writeVector(amx, params, 4, throughScreen(view, readFloat(params, 2), readFloat(params, 3)));
@@ -97,13 +100,13 @@ cell AMX_NATIVE_CALL A3D_ScreenToWorld(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_GetScreenTarget(AMX* amx, const cell* params) {
 	View view;
-	IPlayer* player = viewer(params, view);
-	if (player == nullptr) {
+	host::PlayerView player;
+	if (!viewer(params, view, player)) {
 		return false;
 	}
 	JPH::BodyID own;
 	JPH::BodyID ride;
-	ownBodies(*player, own, ride);
+	ownBodies(player, own, ride);
 	Vector3 end = view.position + throughScreen(view, readFloat(params, 2), readFloat(params, 3)) * readFloat(params, 10);
 	QueryHit hit;
 	if (!castRay(view.position, end, view.world, uint32_t(params[11]), false, hit, view.interior, 0, own, ride)) {
@@ -118,74 +121,75 @@ cell AMX_NATIVE_CALL A3D_GetScreenTarget(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_IsPointOnScreen(AMX* amx, const cell* params) {
 	View view;
-	return viewer(params, view) != nullptr && onScreen(view, readVector(params, 2), params[5] != 0);
+	host::PlayerView player;
+	return viewer(params, view, player) && onScreen(view, readVector(params, 2), params[5] != 0);
 }
 
 cell AMX_NATIVE_CALL A3D_GetPlayersOnScreen(AMX* amx, const cell* params) {
-	State& s = state();
 	View view;
-	IPlayer* player = viewer(params, view);
-	if (player == nullptr) {
+	host::PlayerView player;
+	if (!viewer(params, view, player)) {
 		return 0;
 	}
 	bool sight = params[4] != 0;
 	float range = readFloat(params, 5);
 	std::vector<std::pair<float, int>> found;
-	for (IPlayer* other : s.players->entries()) {
-		if (other == player || !present(*other) || other->getVirtualWorld() != view.world || int(other->getInterior()) != view.interior) {
+	for (const host::PlayerView& other : host::players()) {
+		if (other.id == player.id || !present(other) || other.world != view.world || other.interior != view.interior) {
 			continue;
 		}
-		Vector3 target = other->getPosition() + Vector3(0.0f, 0.0f, ChestHeight);
+		Vector3 target = other.position + Vector3(0.0f, 0.0f, ChestHeight);
 		float distance = glm::distance(target, view.position);
 		if (distance <= range && onScreen(view, target, sight)) {
-			found.emplace_back(distance, other->getID());
+			found.emplace_back(distance, other.id);
 		}
 	}
 	return writeNearest(amx, found, params[2], params[3]);
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehiclesOnScreen(AMX* amx, const cell* params) {
-	State& s = state();
 	View view;
-	IPlayer* player = viewer(params, view);
-	if (player == nullptr || s.vehicles == nullptr) {
+	host::PlayerView player;
+	if (!viewer(params, view, player) || !host::hasVehicles()) {
 		return 0;
 	}
-	IPlayerVehicleData* data = queryExtension<IPlayerVehicleData>(player);
-	IVehicle* ride = data != nullptr ? data->getVehicle() : nullptr;
+	int ride = host::playerVehicle(player.id);
 	bool sight = params[4] != 0;
 	float range = readFloat(params, 5);
+	std::vector<int> candidates;
 	std::vector<std::pair<float, int>> found;
-	for (IVehicle* vehicle : *s.vehicles) {
-		if (vehicle == ride || vehicle->getVirtualWorld() != view.world || vehicle->getInterior() != view.interior) {
+	vehiclesAround(view.position, range, candidates);
+	for (int vehicleid : candidates) {
+		host::VehicleView vehicle;
+		if (vehicleid == ride || !host::vehicle(vehicleid, vehicle) || vehicle.world != view.world || vehicle.interior != view.interior) {
 			continue;
 		}
-		Vector3 target = vehicle->getPosition();
+		Vector3 target = vehicle.position;
 		float distance = glm::distance(target, view.position);
 		if (distance <= range && onScreen(view, target, sight)) {
-			found.emplace_back(distance, vehicle->getID());
+			found.emplace_back(distance, vehicle.id);
 		}
 	}
 	return writeNearest(amx, found, params[2], params[3]);
 }
 
 cell AMX_NATIVE_CALL A3D_GetActorsOnScreen(AMX* amx, const cell* params) {
-	State& s = state();
 	View view;
-	if (viewer(params, view) == nullptr || s.actors == nullptr) {
+	host::PlayerView player;
+	if (!viewer(params, view, player) || !host::hasActors()) {
 		return 0;
 	}
 	bool sight = params[4] != 0;
 	float range = readFloat(params, 5);
 	std::vector<std::pair<float, int>> found;
-	for (IActor* actor : *s.actors) {
-		if (actor->getVirtualWorld() != view.world) {
+	for (const host::ActorView& actor : host::actors()) {
+		if (actor.world != view.world) {
 			continue;
 		}
-		Vector3 target = actor->getPosition() + Vector3(0.0f, 0.0f, ChestHeight);
+		Vector3 target = actor.position + Vector3(0.0f, 0.0f, ChestHeight);
 		float distance = glm::distance(target, view.position);
 		if (distance <= range && onScreen(view, target, sight)) {
-			found.emplace_back(distance, actor->getID());
+			found.emplace_back(distance, actor.id);
 		}
 	}
 	return writeNearest(amx, found, params[2], params[3]);
@@ -203,8 +207,8 @@ const AMX_NATIVE_INFO natives[] = {
 
 }
 
-void registerScreenNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerScreenNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 }

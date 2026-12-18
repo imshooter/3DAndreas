@@ -71,15 +71,19 @@ FetchContent_Declare(recast
 
 FetchContent_MakeAvailable(omp-sdk pawn jolt recast)
 
-add_library(3DAndreas SHARED
+# The sources every server shares: physics, map, routes and natives, which reach the server only
+# through src/host.hpp.
+add_library(3DAndreasCore STATIC
     src/actors.cpp
+    src/amxapi.cpp
     src/bodies.cpp
     src/columns.cpp
+    src/core.cpp
     src/database.cpp
     src/discs.cpp
     src/geometry.cpp
     src/hull.cpp
-    src/main.cpp
+    src/log.cpp
     src/map.cpp
     src/models.cpp
     src/natives.cpp
@@ -99,14 +103,14 @@ add_library(3DAndreas SHARED
     src/world.cpp
 )
 
-set_target_properties(3DAndreas PROPERTIES PREFIX "")
+set_target_properties(3DAndreasCore PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-target_include_directories(3DAndreas PRIVATE
+target_include_directories(3DAndreasCore PUBLIC
     "${pawn_SOURCE_DIR}/source"
     "${pawn_SOURCE_DIR}/source/linux"
 )
 
-target_compile_definitions(3DAndreas PRIVATE
+target_compile_definitions(3DAndreasCore PUBLIC
     HAVE_STDINT_H=1
     PAWN_CELL_SIZE=32
     A3D_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
@@ -117,11 +121,11 @@ target_compile_definitions(3DAndreas PRIVATE
 
 # Ensure RTTI is enabled when compiling the plugin
 if(NOT MSVC)
-    target_compile_options(3DAndreas PRIVATE -frtti -fvisibility=hidden -fvisibility-inlines-hidden)
+    target_compile_options(3DAndreasCore PUBLIC -frtti -fvisibility=hidden -fvisibility-inlines-hidden)
 endif()
 
 if(WIN32)
-    target_compile_definitions(3DAndreas PRIVATE
+    target_compile_definitions(3DAndreasCore PUBLIC
         HAVE_ALLOCA_H=0
         WIN32_LEAN_AND_MEAN
         NOMINMAX
@@ -130,7 +134,7 @@ if(WIN32)
 endif()
 
 if(MSVC)
-    target_compile_options(3DAndreas PRIVATE /W3 /utf-8)
+    target_compile_options(3DAndreasCore PUBLIC /W3 /utf-8)
 endif()
 
 if(WIN32)
@@ -157,15 +161,24 @@ add_custom_command(
     USES_TERMINAL
 )
 add_custom_target(a3d_core DEPENDS "${RUST_OUTPUT}")
-add_dependencies(3DAndreas a3d_core)
+add_dependencies(3DAndreasCore a3d_core)
 
-target_link_libraries(3DAndreas PRIVATE
+target_link_libraries(3DAndreasCore PUBLIC
     OMP-SDK
     Jolt
     Detour
     "${RUST_OUTPUT}"
     ${RUST_SYSTEM}
 )
+
+# The open.mp component.
+add_library(3DAndreas SHARED
+    src/omp/component.cpp
+    src/omp/host.cpp
+)
+
+set_target_properties(3DAndreas PROPERTIES PREFIX "")
+target_link_libraries(3DAndreas PRIVATE 3DAndreasCore)
 
 add_executable(phydb
     tools/builder.cpp

@@ -205,8 +205,8 @@ int walkNodeOf(int node, Vector3& position, float& width, A3D::WalkLink* links, 
 	return count;
 }
 
-void registerWalkNodeNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerWalkNodeNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 }

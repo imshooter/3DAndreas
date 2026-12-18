@@ -1,0 +1,29 @@
+#pragma once
+
+#include <string>
+
+namespace physics {
+
+/**
+ * What the server configures, from `config.json` in open.mp and `server.cfg` in SA-MP, under the
+ * same names: `3dandreas.threads`, `3dandreas.rate` and so on.
+ */
+struct Settings {
+	std::string database = "scriptfiles/3dandreas/world.db";
+	std::string models = "scriptfiles/3dandreas/models.json";
+	std::string navmesh = "scriptfiles/3dandreas/navmesh.db";
+	int threads = 2;
+	float rate = 60.0f;
+	float syncError = 0.1f;
+	float syncHorizon = 0.3f;
+	float collisionSpeed = 1.0f;
+	float bounceSpeed = 0.1f;
+	float contactDistance = 0.02f;
+	bool contactCache = false;
+	float drawDistance = 0.0f;
+	float floor = -100.0f;
+	float maxUpdates = 1000.0f;
+	bool vehicles = true;
+};
+
+}

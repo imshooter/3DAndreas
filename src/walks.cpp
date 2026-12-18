@@ -52,8 +52,8 @@ const AMX_NATIVE_INFO natives[] = {
 
 }
 
-void registerWalkNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerWalkNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 }

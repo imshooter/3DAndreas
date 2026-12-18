@@ -4,6 +4,8 @@
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 
@@ -17,6 +19,12 @@ namespace physics {
 namespace {
 
 constexpr float VehicleTeleport = 30.0f;
+
+/**
+ * What a search for vehicles widens by beyond how far the bodies of vehicles may be from the places
+ * the server has for them.
+ */
+constexpr float LeadSlack = 1.0f;
 constexpr float StillVehicle = 0.01f;
 constexpr float ThereSquared = 0.000001f;
 
@@ -73,19 +81,22 @@ const A3D::VehicleTraits* vehicleTraits(int modelid) {
 	return index >= 0 && index < int(VehicleTraitsTable.size()) && VehicleTraitsTable[size_t(index)].height > 0.0f ? &VehicleTraitsTable[size_t(index)] : nullptr;
 }
 
-JPH::Quat vehicleRotation(const GTAQuat& rotation) {
-	JPH::Quat quat(-rotation.q.x, -rotation.q.y, -rotation.q.z, rotation.q.w);
+JPH::Quat vehicleRotation(const glm::quat& rotation) {
+	JPH::Quat quat(-rotation.x, -rotation.y, -rotation.z, rotation.w);
 	return quat.LengthSq() > 0.0f ? quat.Normalized() : JPH::Quat::sIdentity();
 }
 
 void updateVehicles(float elapsed) {
 	State& s = state();
-	if (s.vehicles == nullptr || !s.settings.vehicles) {
+	if (!host::hasVehicles() || !s.settings.vehicles) {
 		return;
 	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	for (IVehicle* vehicle : *s.vehicles) {
-		int vehicleid = vehicle->getID();
+	const std::vector<host::VehicleView>& vehicles = host::vehicles(true);
+	float fastestSquared = 0.0f;
+	s.bodilessVehicles.clear();
+	for (const host::VehicleView& vehicle : vehicles) {
+		int vehicleid = vehicle.id;
 		if (vehicleid >= int(s.vehicleBodies.size())) {
 			s.vehicleBodies.resize(vehicleid + 1);
 			s.vehicleModels.resize(vehicleid + 1, -1);
@@ -97,29 +108,34 @@ void updateVehicles(float elapsed) {
 			s.vehicleMoving.resize(vehicleid + 1, 0);
 			s.vehicleNear.resize(vehicleid + 1, 1);
 		}
-		int model = vehicle->getModel();
-		int world = vehicle->getVirtualWorld();
-		int interior = vehicle->getInterior();
+		int model = vehicle.model;
+		int world = vehicle.world;
+		int interior = vehicle.interior;
 		JPH::BodyID& id = s.vehicleBodies[vehicleid];
 		if (!id.IsInvalid() && (s.vehicleModels[vehicleid] != model || s.vehicleWorlds[vehicleid] != world || s.vehicleInteriors[vehicleid] != interior)) {
 			removeVehicle(vehicleid);
 		}
-		Vector3 position = vehicle->getPosition();
-		GTAQuat synced = vehicle->getRotation();
+		Vector3 position = vehicle.position;
+		const glm::quat& synced = vehicle.rotation;
+		const Vector3& velocity = vehicle.velocity;
+		fastestSquared = std::max(fastestSquared, glm::dot(velocity, velocity));
 		if (id.IsInvalid()) {
 			JPH::ShapeRefC shape = vehicleShape(model);
 			if (shape != nullptr) {
 				createVehicleBody(vehicleid, shape, model, position, vehicleRotation(synced), world, interior);
-				s.vehicleRotations[vehicleid] = synced.q;
+				s.vehicleRotations[vehicleid] = synced;
 				s.vehicleSeenAt[vehicleid] = s.now;
+			}
+			if (id.IsInvalid()) {
+				s.bodilessVehicles.push_back(vehicleid);
 			}
 			continue;
 		}
-		bool fresh = position != s.vehiclePositions[vehicleid] || synced.q != s.vehicleRotations[vehicleid];
+		bool fresh = position != s.vehiclePositions[vehicleid] || synced != s.vehicleRotations[vehicleid];
 		if (!livelyNear(position, world, interior, s.vehicleNear[vehicleid])) {
 			if (fresh || s.vehicleMoving[vehicleid] != 0) {
 				s.vehiclePositions[vehicleid] = position;
-				s.vehicleRotations[vehicleid] = synced.q;
+				s.vehicleRotations[vehicleid] = synced;
 				s.vehicleSeenAt[vehicleid] = s.now;
 				s.vehicleMoving[vehicleid] = 0;
 				bodies.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
@@ -131,7 +147,7 @@ void updateVehicles(float elapsed) {
 		if (fresh) {
 			float distance = glm::distance(position, s.vehiclePositions[vehicleid]);
 			s.vehiclePositions[vehicleid] = position;
-			s.vehicleRotations[vehicleid] = synced.q;
+			s.vehicleRotations[vehicleid] = synced;
 			s.vehicleSeenAt[vehicleid] = s.now;
 			if (distance > VehicleTeleport) {
 				s.vehicleMoving[vehicleid] = 0;
@@ -140,7 +156,6 @@ void updateVehicles(float elapsed) {
 			}
 		}
 		double since = s.now - s.vehicleSeenAt[vehicleid];
-		Vector3 velocity = vehicle->getVelocity();
 		JPH::RVec3 target = carriedPosition(position, velocity, since);
 
 		if (!fresh && (since >= SyncLead || glm::length(velocity) * GameVelocity < StillVehicle)) {
@@ -155,10 +170,46 @@ void updateVehicles(float elapsed) {
 		s.vehicleMoving[vehicleid] = 1;
 		bodies.MoveKinematic(id, target, vehicleRotation(synced), elapsed);
 	}
+	s.vehicleSpeed = std::sqrt(fastestSquared) * GameVelocity;
+	s.vehiclesReadAt = std::chrono::steady_clock::now();
+}
+
+void addVehicle(int vehicleid) {
+	State& s = state();
+	if (std::find(s.bodilessVehicles.begin(), s.bodilessVehicles.end(), vehicleid) == s.bodilessVehicles.end()) {
+		s.bodilessVehicles.push_back(vehicleid);
+	}
+}
+
+void vehiclesAround(Vector3 centre, float radius, std::vector<int>& vehicles) {
+	State& s = state();
+	vehicles.clear();
+	host::readVehicles();
+	if (!s.settings.vehicles || s.system == nullptr) {
+		for (const host::VehicleView& vehicle : host::vehicles()) {
+			vehicles.push_back(vehicle.id);
+		}
+		return;
+	}
+	float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - s.vehiclesReadAt).count();
+	float lead = s.vehicleSpeed * (float(SyncLead) + since) + LeadSlack;
+	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> collector;
+	s.system->GetBroadPhaseQuery().CollideSphere(JPH::Vec3(centre.x, centre.y, centre.z), radius + lead, collector, onlyMoving(), onlyPlayerLayer());
+	for (const JPH::BodyID& id : collector.mHits) {
+		uint64_t data = recalledData(id);
+		int vehicleid = indexOf(data);
+		if (kindOf(data) == Kind::Vehicle && vehicleid >= 0 && vehicleid < int(s.vehicleBodies.size()) && s.vehicleBodies[size_t(vehicleid)] == id) {
+			vehicles.push_back(vehicleid);
+		}
+	}
+	vehicles.insert(vehicles.end(), s.bodilessVehicles.begin(), s.bodilessVehicles.end());
+	std::sort(vehicles.begin(), vehicles.end());
+	vehicles.erase(std::unique(vehicles.begin(), vehicles.end()), vehicles.end());
 }
 
 void removeVehicle(int vehicleid) {
 	State& s = state();
+	s.bodilessVehicles.erase(std::remove(s.bodilessVehicles.begin(), s.bodilessVehicles.end(), vehicleid), s.bodilessVehicles.end());
 	if (vehicleid < 0 || vehicleid >= int(s.vehicleBodies.size()) || s.vehicleBodies[vehicleid].IsInvalid()) {
 		return;
 	}

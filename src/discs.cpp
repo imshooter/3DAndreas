@@ -267,8 +267,8 @@ const AMX_NATIVE_INFO natives[] = {
 
 }
 
-void registerDiscNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerDiscNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 void forgetDiscs(AMX* amx) {

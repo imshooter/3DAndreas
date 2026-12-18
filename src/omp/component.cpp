@@ -1,18 +1,17 @@
-#include "physics.hpp"
+#include "server.hpp"
 
-#include "../include/3DAndreas.hpp"
+#include "../core.hpp"
+#include "../physics.hpp"
 
-#include <chrono>
+#include "../../include/3DAndreas.hpp"
 
 using namespace physics;
 
 namespace {
 
-constexpr int ExtraBodies = 20000;
 const char* const OwnDatabase = "scriptfiles/3dandreas/world.db";
 const char* const OwnModels = "scriptfiles/3dandreas/models.json";
 const char* const OwnNavmesh = "scriptfiles/3dandreas/navmesh.db";
-const char* const ColAndreasDatabase = "scriptfiles/colandreas/ColAndreas.cadb";
 
 float readNumber(IConfig& config, const char* key, float fallback) {
 	float* value = config.getFloat(key);
@@ -27,10 +26,6 @@ void defaultNumber(IEarlyConfig& config, bool defaults, const char* key, float v
 	if (defaults || config.getType(key) == ConfigOptionType_None) {
 		config.setFloat(key, value);
 	}
-}
-
-double since(std::chrono::steady_clock::time_point start) {
-	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
 }
@@ -78,75 +73,50 @@ public:
 	}
 
 	void onLoad(ICore* core) override {
-		State& s = state();
+		omp::Server& s = omp::server();
 		s.core = core;
 		s.players = &core->getPlayers();
-		s.random.seed(std::random_device()());
 		IConfig& config = core->getConfig();
+		Settings settings;
 		StringView database = config.getString("3dandreas.database");
 		if (!database.empty()) {
-			s.settings.database = std::string(database.data(), database.size());
+			settings.database = std::string(database.data(), database.size());
 		}
 		StringView models = config.getString("3dandreas.models");
 		if (!models.empty()) {
-			s.settings.models = std::string(models.data(), models.size());
+			settings.models = std::string(models.data(), models.size());
 		}
 		StringView navmesh = config.getString("3dandreas.navmesh");
 		if (!navmesh.empty()) {
-			s.settings.navmesh = std::string(navmesh.data(), navmesh.size());
+			settings.navmesh = std::string(navmesh.data(), navmesh.size());
 		}
 		int* threads = config.getInt("3dandreas.threads");
 		if (threads != nullptr) {
-			s.settings.threads = *threads;
+			settings.threads = *threads;
 		}
-		s.settings.rate = std::max(readNumber(config, "3dandreas.rate", 60.0f), 10.0f);
-		s.settings.syncError = readNumber(config, "3dandreas.sync_error", 0.1f);
-		s.settings.syncHorizon = std::max(readNumber(config, "3dandreas.sync_horizon", 0.3f), 0.05f);
-		s.settings.collisionSpeed = readNumber(config, "3dandreas.collision_speed", 1.0f);
-		s.settings.bounceSpeed = std::max(readNumber(config, "3dandreas.bounce_speed", 0.1f), 0.0f);
-		s.settings.contactDistance = std::max(readNumber(config, "3dandreas.contact_distance", 0.02f), 0.0005f);
+		settings.rate = readNumber(config, "3dandreas.rate", 60.0f);
+		settings.syncError = readNumber(config, "3dandreas.sync_error", 0.1f);
+		settings.syncHorizon = readNumber(config, "3dandreas.sync_horizon", 0.3f);
+		settings.collisionSpeed = readNumber(config, "3dandreas.collision_speed", 1.0f);
+		settings.bounceSpeed = readNumber(config, "3dandreas.bounce_speed", 0.1f);
+		settings.contactDistance = readNumber(config, "3dandreas.contact_distance", 0.02f);
 		bool* contactCache = config.getBool("3dandreas.contact_cache");
-		s.settings.contactCache = contactCache != nullptr && *contactCache;
-		s.settings.drawDistance = readNumber(config, "3dandreas.draw_distance", 0.0f);
-		s.settings.floor = readNumber(config, "3dandreas.floor", -100.0f);
-		s.settings.maxUpdates = std::max(readNumber(config, "3dandreas.max_updates", 1000.0f), 10.0f);
+		settings.contactCache = contactCache != nullptr && *contactCache;
+		settings.drawDistance = readNumber(config, "3dandreas.draw_distance", 0.0f);
+		settings.floor = readNumber(config, "3dandreas.floor", -100.0f);
+		settings.maxUpdates = readNumber(config, "3dandreas.max_updates", 1000.0f);
 		bool* vehicles = config.getBool("3dandreas.vehicles");
-		s.settings.vehicles = vehicles == nullptr || *vehicles;
-
-		auto start = std::chrono::steady_clock::now();
-		bool loaded = loadDatabase(s.settings.database);
-		if (!loaded && s.settings.database == OwnDatabase && loadDatabase(ColAndreasDatabase)) {
-			s.settings.database = ColAndreasDatabase;
-			loaded = true;
-		}
-		double read = since(start);
-		s.walkMesh.load(s.settings.navmesh);
-		start = std::chrono::steady_clock::now();
-		int described = loadModelSettings(s.settings.models);
-		double settings = since(start);
-		startWorld(int(s.placements.size()) + ExtraBodies);
-		listen();
-		start = std::chrono::steady_clock::now();
-		int built = loaded ? buildMap() : 0;
-		double map = since(start);
+		settings.vehicles = vehicles == nullptr || *vehicles;
+		physics::start(settings);
 		core->getEventDispatcher().addEventHandler(this);
 		s.players->getPlayerConnectDispatcher().addEventHandler(this);
-		if (!loaded) {
-			core->logLn(LogLevel::Warning, "[3DAndreas] %s could not be read, so bodies collide only with each other and with static bodies.", s.settings.database.c_str());
-		}
-		core->printLn("3DAndreas " A3D_VERSION ": %i map objects from %u models, %u water polygons and %u surfaces of %s, read in %.0f ms and built in %.0f ms, %i threads", built, unsigned(s.models.size()), unsigned(s.waters.size()), unsigned(s.surfaces.size()), s.settings.database.c_str(), read, map, s.settings.threads);
-		if (described >= 0) {
-			core->printLn("3DAndreas " A3D_VERSION ": %i models described by %s, read in %.1f ms", described, s.settings.models.c_str(), settings);
-		}
-		if (loaded && s.colAndreas) {
-			core->logLn(LogLevel::Warning, "[3DAndreas] %s is a ColAndreas database, so hits carry no surface and there is no water. Build %s with phydb.", s.settings.database.c_str(), OwnDatabase);
-		}
 	}
 
 	void onInit(IComponentList* components) override {
-		State& s = state();
+		omp::Server& s = omp::server();
 		s.pawn = components->queryComponent<IPawnComponent>();
 		if (s.pawn != nullptr) {
+			amxapi::setFunctions(s.pawn->getAmxFunctions().data());
 			s.pawn->getEventDispatcher().addEventHandler(this);
 		}
 		s.objects = components->queryComponent<IObjectsComponent>();
@@ -165,55 +135,39 @@ public:
 	}
 
 	void onAmxLoad(IPawnScript& script) override {
-		State& s = state();
-		registerNatives(script);
-		s.scripts[script.GetAMX()].api = &script;
+		scriptLoaded(script.GetAMX());
 	}
 
 	void onAmxUnload(IPawnScript& script) override {
-		State& s = state();
-		forgetScript(script.GetAMX());
-		forgetRoutes(script.GetAMX());
-		forgetDiscs(script.GetAMX());
-		forgetRemovals(script.GetAMX());
-		s.scripts.erase(script.GetAMX());
+		scriptUnloaded(script.GetAMX());
 	}
 
 	void onTick(Microseconds elapsed, TimePoint now) override {
-		State& s = state();
-		if (s.system != nullptr) {
-			step(double(elapsed.count()) / 1000000.0);
-		}
-		updateRoutes();
-		if (!s.columnsStarted && s.mapBodies > 0) {
-			s.columnsStarted = true;
-			indexMap();
-		}
-		if (!s.columnsAnnounced && s.columns.ready()) {
-			s.columnsAnnounced = true;
-			s.core->printLn("3DAndreas " A3D_VERSION ": ground columns in %.1f MB, ready in %.1f s", double(s.columns.byteCount()) / 1048576.0, std::chrono::duration<double>(s.columns.readyAt() - s.columns.startedAt()).count());
-		}
+		physics::tick(double(elapsed.count()) / 1000000.0);
 	}
 
 	void onPlayerDisconnect(IPlayer& player, PeerDisconnectReason reason) override {
-		removePlayer(player.getID());
-		removeRoutePlayer(player.getID());
+		playerLeft(player.getID());
+	}
+
+	void onPoolEntryCreated(IVehicle& vehicle) override {
+		vehicleMade(vehicle.getID());
 	}
 
 	void onPoolEntryDestroyed(IVehicle& vehicle) override {
-		removeVehicle(vehicle.getID());
+		vehicleGone(vehicle.getID());
 	}
 
 	void onPoolEntryDestroyed(IActor& actor) override {
-		removeActor(actor.getID());
+		actorGone(actor.getID());
 	}
 
 	void onPoolEntryDestroyed(IObject& object) override {
-		loseObject(object.getID());
+		objectGone(object.getID());
 	}
 
 	void onFree(IComponent* component) override {
-		State& s = state();
+		omp::Server& s = omp::server();
 		if (component == s.objects) {
 			s.objects->getPoolEventDispatcher().removeEventHandler(this);
 			s.objects = nullptr;
@@ -232,6 +186,7 @@ public:
 		if (component == s.pawn && s.pawn != nullptr) {
 			s.pawn->getEventDispatcher().removeEventHandler(this);
 			s.pawn = nullptr;
+			amxapi::setFunctions(nullptr);
 		}
 	}
 
@@ -357,11 +312,11 @@ public:
 	}
 
 	void reset() override {
-		state().restarted = true;
+		restarted();
 	}
 
 	void free() override {
-		State& s = state();
+		omp::Server& s = omp::server();
 		if (s.core != nullptr) {
 			s.core->getEventDispatcher().removeEventHandler(this);
 			s.players->getPlayerConnectDispatcher().removeEventHandler(this);
@@ -379,22 +334,7 @@ public:
 			s.actors = nullptr;
 		}
 		s.customModels = nullptr;
-		for (int vehicleid = 0; vehicleid != int(s.vehicleBodies.size()); ++vehicleid) {
-			removeVehicle(vehicleid);
-		}
-		for (int actorid = 0; actorid != int(s.actorBodies.size()); ++actorid) {
-			removeActor(actorid);
-		}
-		for (int index = 0; index != int(s.bodies.size()); ++index) {
-			destroyBody(index);
-		}
-		for (int playerid = 0; playerid != int(s.playerBodies.size()); ++playerid) {
-			removePlayer(playerid);
-		}
-		stopRoutes();
-		stopWalkNodes();
-		stopDiscs();
-		stopWorld();
+		physics::stop();
 		delete this;
 	}
 };

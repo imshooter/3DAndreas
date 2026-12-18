@@ -489,25 +489,19 @@ cell writeNearest(AMX* amx, std::vector<std::pair<float, int>>& found, cell addr
 	return count;
 }
 
-bool present(IPlayer& player) {
-	PlayerState state = player.getState();
-	return state != PlayerState_None && state != PlayerState_Wasted && state != PlayerState_Spectating;
+bool present(const host::PlayerView& player) {
+	return player.state != host::PedState::None && player.state != host::PedState::Wasted && player.state != host::PedState::Spectating;
 }
 
 bool mapBetween(Vector3 from, Vector3 to, int world) {
 	return blocked(from, to, world, CollideMap);
 }
 
-void ownBodies(IPlayer& player, JPH::BodyID& own, JPH::BodyID& ride) {
+void ownBodies(const host::PlayerView& player, JPH::BodyID& own, JPH::BodyID& ride) {
 	State& s = state();
-	int playerid = player.getID();
-	own = playerid < int(s.playerBodies.size()) ? s.playerBodies[playerid] : JPH::BodyID();
-	ride = JPH::BodyID();
-	IPlayerVehicleData* data = queryExtension<IPlayerVehicleData>(player);
-	IVehicle* vehicle = data != nullptr ? data->getVehicle() : nullptr;
-	if (vehicle != nullptr && vehicle->getID() < int(s.vehicleBodies.size())) {
-		ride = s.vehicleBodies[vehicle->getID()];
-	}
+	own = player.id >= 0 && player.id < int(s.playerBodies.size()) ? s.playerBodies[player.id] : JPH::BodyID();
+	int vehicleid = host::playerVehicle(player.id);
+	ride = vehicleid >= 0 && vehicleid < int(s.vehicleBodies.size()) ? s.vehicleBodies[vehicleid] : JPH::BodyID();
 }
 
 namespace {
@@ -646,16 +640,15 @@ cell AMX_NATIVE_CALL A3D_IsModelColliding(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL A3D_GetPlayersInSphere(AMX* amx, const cell* params) {
-	State& s = state();
 	Vector3 centre = readVector(params, 1);
 	float radius = readFloat(params, 4);
 	bool sight = optional(params, 9, 0) != 0;
 	std::vector<std::pair<float, int>> found;
-	for (IPlayer* player : s.players->entries()) {
-		if (!present(*player) || !inPlace(player->getVirtualWorld(), int(player->getInterior()), params[7], params[8])) {
+	for (const host::PlayerView& player : host::players()) {
+		if (!present(player) || !inPlace(player.world, player.interior, params[7], params[8])) {
 			continue;
 		}
-		Vector3 position = player->getPosition();
+		Vector3 position = player.position;
 		float distance = glm::distance(position, centre);
 		if (distance > radius) {
 			continue;
@@ -663,13 +656,12 @@ cell AMX_NATIVE_CALL A3D_GetPlayersInSphere(AMX* amx, const cell* params) {
 		if (sight && blocked(centre, position + Vector3(0.0f, 0.0f, ChestHeight), params[7], CollideMap | CollideStatic, params[8])) {
 			continue;
 		}
-		found.emplace_back(distance, player->getID());
+		found.emplace_back(distance, player.id);
 	}
 	return writeNearest(amx, found, params[5], params[6]);
 }
 
 cell AMX_NATIVE_CALL A3D_GetPlayersInCone(AMX* amx, const cell* params) {
-	State& s = state();
 	Vector3 apex = readVector(params, 1);
 	Vector3 direction = readVector(params, 4);
 	float length = glm::length(direction);
@@ -682,11 +674,11 @@ cell AMX_NATIVE_CALL A3D_GetPlayersInCone(AMX* amx, const cell* params) {
 	int world = params[11];
 	bool sight = params[13] != 0;
 	std::vector<std::pair<float, int>> found;
-	for (IPlayer* player : s.players->entries()) {
-		if (player->getID() == params[14] || !present(*player) || !inPlace(player->getVirtualWorld(), int(player->getInterior()), world, params[12])) {
+	for (const host::PlayerView& player : host::players()) {
+		if (player.id == params[14] || !present(player) || !inPlace(player.world, player.interior, world, params[12])) {
 			continue;
 		}
-		Vector3 target = player->getPosition() + Vector3(0.0f, 0.0f, ChestHeight);
+		Vector3 target = player.position + Vector3(0.0f, 0.0f, ChestHeight);
 		float distance;
 		if (!inCone(apex, direction, cosine, range, target, distance)) {
 			continue;
@@ -694,25 +686,27 @@ cell AMX_NATIVE_CALL A3D_GetPlayersInCone(AMX* amx, const cell* params) {
 		if (sight && blocked(apex, target, world, CollideMap | CollideStatic, params[12])) {
 			continue;
 		}
-		found.emplace_back(distance, player->getID());
+		found.emplace_back(distance, player.id);
 	}
 	return writeNearest(amx, found, params[9], params[10]);
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehiclesInSphere(AMX* amx, const cell* params) {
-	State& s = state();
-	if (s.vehicles == nullptr) {
+	if (!host::hasVehicles()) {
 		return 0;
 	}
 	Vector3 centre = readVector(params, 1);
 	float radius = readFloat(params, 4);
 	bool sight = optional(params, 9, 0) != 0;
+	std::vector<int> candidates;
 	std::vector<std::pair<float, int>> found;
-	for (IVehicle* vehicle : *s.vehicles) {
-		if (!inPlace(vehicle->getVirtualWorld(), vehicle->getInterior(), params[7], params[8])) {
+	vehiclesAround(centre, radius, candidates);
+	for (int vehicleid : candidates) {
+		host::VehicleView vehicle;
+		if (!host::vehicle(vehicleid, vehicle) || !inPlace(vehicle.world, vehicle.interior, params[7], params[8])) {
 			continue;
 		}
-		Vector3 position = vehicle->getPosition();
+		Vector3 position = vehicle.position;
 		float distance = glm::distance(position, centre);
 		if (distance > radius) {
 			continue;
@@ -720,14 +714,13 @@ cell AMX_NATIVE_CALL A3D_GetVehiclesInSphere(AMX* amx, const cell* params) {
 		if (sight && blocked(centre, position, params[7], CollideMap | CollideStatic, params[8])) {
 			continue;
 		}
-		found.emplace_back(distance, vehicle->getID());
+		found.emplace_back(distance, vehicle.id);
 	}
 	return writeNearest(amx, found, params[5], params[6]);
 }
 
 cell AMX_NATIVE_CALL A3D_GetActorsInSphere(AMX* amx, const cell* params) {
-	State& s = state();
-	if (s.actors == nullptr) {
+	if (!host::hasActors()) {
 		return 0;
 	}
 	Vector3 centre = readVector(params, 1);
@@ -735,11 +728,11 @@ cell AMX_NATIVE_CALL A3D_GetActorsInSphere(AMX* amx, const cell* params) {
 	int world = params[7];
 	bool sight = params[8] != 0;
 	std::vector<std::pair<float, int>> found;
-	for (IActor* actor : *s.actors) {
-		if (world >= 0 && actor->getVirtualWorld() != world) {
+	for (const host::ActorView& actor : host::actors()) {
+		if (world >= 0 && actor.world != world) {
 			continue;
 		}
-		Vector3 position = actor->getPosition();
+		Vector3 position = actor.position;
 		float distance = glm::distance(position, centre);
 		if (distance > radius) {
 			continue;
@@ -747,18 +740,17 @@ cell AMX_NATIVE_CALL A3D_GetActorsInSphere(AMX* amx, const cell* params) {
 		if (sight && blocked(centre, position + Vector3(0.0f, 0.0f, ChestHeight), world, CollideMap | CollideStatic)) {
 			continue;
 		}
-		found.emplace_back(distance, actor->getID());
+		found.emplace_back(distance, actor.id);
 	}
 	return writeNearest(amx, found, params[5], params[6]);
 }
 
 cell AMX_NATIVE_CALL A3D_GetActorsInCone(AMX* amx, const cell* params) {
-	State& s = state();
 	Vector3 apex = readVector(params, 1);
 	Vector3 direction = readVector(params, 4);
 	float length = glm::length(direction);
 	float range = readFloat(params, 8);
-	if (s.actors == nullptr || length <= 0.0f || range <= 0.0f) {
+	if (!host::hasActors() || length <= 0.0f || range <= 0.0f) {
 		return 0;
 	}
 	direction /= length;
@@ -766,11 +758,11 @@ cell AMX_NATIVE_CALL A3D_GetActorsInCone(AMX* amx, const cell* params) {
 	int world = params[11];
 	bool sight = params[12] != 0;
 	std::vector<std::pair<float, int>> found;
-	for (IActor* actor : *s.actors) {
-		if (world >= 0 && actor->getVirtualWorld() != world) {
+	for (const host::ActorView& actor : host::actors()) {
+		if (world >= 0 && actor.world != world) {
 			continue;
 		}
-		Vector3 target = actor->getPosition() + Vector3(0.0f, 0.0f, ChestHeight);
+		Vector3 target = actor.position + Vector3(0.0f, 0.0f, ChestHeight);
 		float distance;
 		if (!inCone(apex, direction, cosine, range, target, distance)) {
 			continue;
@@ -778,7 +770,7 @@ cell AMX_NATIVE_CALL A3D_GetActorsInCone(AMX* amx, const cell* params) {
 		if (sight && blocked(apex, target, world, CollideMap | CollideStatic)) {
 			continue;
 		}
-		found.emplace_back(distance, actor->getID());
+		found.emplace_back(distance, actor.id);
 	}
 	return writeNearest(amx, found, params[9], params[10]);
 }
@@ -811,22 +803,21 @@ cell AMX_NATIVE_CALL A3D_CreateExplosion(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL A3D_GetPlayerTarget(AMX* amx, const cell* params) {
-	State& s = state();
-	IPlayer* player = s.players->get(params[1]);
-	if (player == nullptr) {
+	host::PlayerView player;
+	host::AimView aim;
+	if (!host::player(params[1], player) || !host::aim(params[1], aim)) {
 		return false;
 	}
-	const PlayerAimData& aim = player->getAimData();
-	float length = glm::length(aim.camFrontVector);
+	float length = glm::length(aim.front);
 	if (length <= 0.0f) {
 		return false;
 	}
 	JPH::BodyID own;
 	JPH::BodyID ride;
-	ownBodies(*player, own, ride);
-	Vector3 end = aim.camPos + aim.camFrontVector / length * readFloat(params, 8);
+	ownBodies(player, own, ride);
+	Vector3 end = aim.position + aim.front / length * readFloat(params, 8);
 	QueryHit hit;
-	if (!castRay(aim.camPos, end, player->getVirtualWorld(), uint32_t(params[9]), false, hit, int(player->getInterior()), 0, own, ride)) {
+	if (!castRay(aim.position, end, player.world, uint32_t(params[9]), false, hit, player.interior, 0, own, ride)) {
 		return false;
 	}
 	writeVector(amx, params, 2, toPoint(hit.point));
@@ -901,8 +892,8 @@ int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior
 	return count;
 }
 
-void registerQueryNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerQueryNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 }

@@ -24,12 +24,12 @@ void createActorBody(int actorid, Vector3 position, int world) {
 
 void updateActors(float elapsed) {
 	State& s = state();
-	if (s.actors == nullptr) {
+	if (!host::hasActors()) {
 		return;
 	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	for (IActor* actor : *s.actors) {
-		int actorid = actor->getID();
+	for (const host::ActorView& actor : host::actors()) {
+		int actorid = actor.id;
 		if (actorid >= int(s.actorBodies.size())) {
 			s.actorBodies.resize(actorid + 1);
 			s.actorWorlds.resize(actorid + 1, -1);
@@ -37,12 +37,12 @@ void updateActors(float elapsed) {
 			s.actorMoving.resize(actorid + 1, 0);
 			s.actorNear.resize(actorid + 1, 1);
 		}
-		int world = actor->getVirtualWorld();
+		int world = actor.world;
 		JPH::BodyID& id = s.actorBodies[actorid];
 		if (!id.IsInvalid() && s.actorWorlds[actorid] != world) {
 			removeActor(actorid);
 		}
-		Vector3 position = actor->getPosition();
+		Vector3 position = actor.position;
 		if (id.IsInvalid()) {
 			createActorBody(actorid, position, world);
 			continue;

@@ -79,6 +79,26 @@ public:
 
 const WithoutMap withoutMapFilter;
 
+/**
+ * Lets a broadphase query see only the bodies of players, vehicles and actors.
+ */
+class OnlyMoving final : public JPH::BroadPhaseLayerFilter {
+public:
+	bool ShouldCollide(JPH::BroadPhaseLayer layer) const override {
+		return layer == MovingBroadPhase;
+	}
+};
+
+class OnlyPlayerLayer final : public JPH::ObjectLayerFilter {
+public:
+	bool ShouldCollide(JPH::ObjectLayer layer) const override {
+		return layer == PlayerLayer;
+	}
+};
+
+const OnlyMoving onlyMovingFilter;
+const OnlyPlayerLayer onlyPlayerLayerFilter;
+
 class LayerBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter {
 public:
 	bool ShouldCollide(JPH::ObjectLayer layer, JPH::BroadPhaseLayer broadPhase) const override {
@@ -164,10 +184,7 @@ void trace(const char* format, ...) {
 	va_start(arguments, format);
 	std::vsnprintf(text, sizeof text, format, arguments);
 	va_end(arguments);
-	State& s = state();
-	if (s.core != nullptr) {
-		s.core->printLn("[3DAndreas] %s", text);
-	}
+	host::print("[3DAndreas] %s", text);
 }
 
 JPH::ShapeRefC finishCompound(JPH::StaticCompoundShapeSettings& compound) {
@@ -401,14 +418,10 @@ bool findCollisionChunk(const std::vector<char>& data, size_t at, size_t end, in
  * The model file of a custom model of the server, from the folder of its artwork.
  */
 bool readCustomFile(int modelid, std::vector<char>& data) {
-	State& s = state();
-	StringView dff;
-	StringView txd;
-	if (s.customModels == nullptr || !s.customModels->getCustomModelPath(modelid, dff, txd)) {
+	std::string path;
+	if (!host::customModelFile(modelid, path)) {
 		return false;
 	}
-	StringView folder = s.core->getConfig().getString("artwork.models_path");
-	std::string path = folder.empty() ? std::string(dff.data(), dff.size()) : std::string(folder.data(), folder.size()) + "/" + std::string(dff.data(), dff.size());
 	std::ifstream file(path, std::ios::binary);
 	data.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 	return true;
@@ -503,6 +516,14 @@ JPH::ObjectLayer movingLayer() {
 
 JPH::ObjectLayer playerLayer() {
 	return PlayerLayer;
+}
+
+const JPH::BroadPhaseLayerFilter& onlyMoving() {
+	return onlyMovingFilter;
+}
+
+const JPH::ObjectLayerFilter& onlyPlayerLayer() {
+	return onlyPlayerLayerFilter;
 }
 
 uint64_t userData(Kind kind, int index) {

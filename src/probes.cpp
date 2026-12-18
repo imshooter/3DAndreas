@@ -190,8 +190,8 @@ bool insideMap(Vector3 point, int world, int interior, float& depth) {
 	return true;
 }
 
-void registerProbeNatives(IPawnScript& script) {
-	script.Register(natives, int(sizeof natives / sizeof natives[0]));
+void registerProbeNatives(AMX* amx) {
+	amxapi::registerNatives(amx, natives, int(sizeof natives / sizeof natives[0]));
 }
 
 }

@@ -1153,6 +1153,10 @@ native A3D_GetPlayersInCone(Float:x, Float:y, Float:z, Float:directionX, Float:d
 /**
  * @brief      Find the vehicles within a distance of a point, nearest first.
  *
+ * It looks only at the vehicles whose bodies stand near the point, and at those made since the last
+ * step of the simulation, a sixtieth of a second. A vehicle a script moved from afar since that step
+ * is found from the next one.
+ *
  * @param      x           Centre on the X axis.
  * @param      y           Centre on the Y axis.
  * @param      z           Centre on the Z axis.
@@ -1416,6 +1420,8 @@ native A3D_GetPlayersOnScreen(playerid, players[], size = sizeof (players), bool
 /**
  * @brief      Find the vehicles on the screen of a player, nearest first, in the same virtual world
  *             and interior, leaving out the one they are in.
+ *
+ * It finds the vehicles as `A3D_GetVehiclesInSphere` does.
  *
  * @param      playerid  Player whose screen it is.
  * @param      vehicles  The vehicles found.

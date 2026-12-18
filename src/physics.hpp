@@ -19,15 +19,16 @@
 #include <utility>
 #include <vector>
 
-#include <sdk.hpp>
-#include <Server/Components/Actors/actors.hpp>
-#include <Server/Components/CustomModels/custommodels.hpp>
-#include <Server/Components/Objects/objects.hpp>
-#include <Server/Components/Pawn/pawn.hpp>
-#include <Server/Components/Vehicles/vehicles.hpp>
+#include <types.hpp>
 
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include "amxapi.hpp"
 #include "columns.hpp"
 #include "database.hpp"
+#include "host.hpp"
+#include "settings.hpp"
 #include "routeline.hpp"
 #include "routing.hpp"
 #include "walkmesh.hpp"
@@ -249,7 +250,7 @@ struct Removal {
  * publics after the script loads.
  */
 struct Script {
-	IPawnScript* api = nullptr;
+	AMX* amx = nullptr;
 };
 
 /**
@@ -305,14 +306,12 @@ struct Route {
 
 /**
  * @brief      A route shown on the map of a player as a line of gang zones that moves on as the player
- *             goes. `colour` is ready to send, `position` is how far along the route the player is and
+ *             goes. `colour` is RGBA, `position` is how far along the route the player is and
  *             `segment` the segment they are on, `turn` and `step` the next turn and the distance to
  *             it in steps last told to the script, `closest` the nearest the player has been to the
  *             route, and `strayed` and `arrived` keep each event from repeating.
  *
- * Each square in `shown` holds a client id taken in the gang zone data of the player, which
- * `reserveClientID` only finds and `setClientID` takes. It is set to `RouteSquareZone`, since no gang
- * zone of the server has that id: theirs count from 1, 0 marks a free client id and -1 an invalid one.
+ * Each square in `shown` holds in `clientid` what `host::showSquare` gave for it.
  */
 struct RouteDisplay {
 	int route = -1;
@@ -329,33 +328,8 @@ struct RouteDisplay {
 	bool arrived = false;
 };
 
-struct Settings {
-	std::string database = "scriptfiles/3dandreas/world.db";
-	std::string models = "scriptfiles/3dandreas/models.json";
-	std::string navmesh = "scriptfiles/3dandreas/navmesh.db";
-	int threads = 2;
-	float rate = 60.0f;
-	float syncError = 0.1f;
-	float syncHorizon = 0.3f;
-	float collisionSpeed = 1.0f;
-	float bounceSpeed = 0.1f;
-	float contactDistance = 0.02f;
-	bool contactCache = false;
-	float drawDistance = 0.0f;
-	float floor = -100.0f;
-	float maxUpdates = 1000.0f;
-	bool vehicles = true;
-};
-
 struct State {
 	Settings settings;
-	ICore* core = nullptr;
-	IPawnComponent* pawn = nullptr;
-	IObjectsComponent* objects = nullptr;
-	IVehiclesComponent* vehicles = nullptr;
-	IActorsComponent* actors = nullptr;
-	ICustomModelsComponent* customModels = nullptr;
-	IPlayerPool* players = nullptr;
 	std::mt19937 random;
 	std::unordered_map<int, Model> models;
 	std::unordered_set<int> customWithoutCollision;
@@ -419,6 +393,15 @@ struct State {
 	std::vector<glm::quat> vehicleRotations;
 	std::vector<double> vehicleSeenAt;
 	std::vector<uint8_t> vehicleMoving;
+	std::vector<int> bodilessVehicles;
+	/**
+	 * The speed of the fastest vehicle of the last step, and when it read the vehicles. A body runs ahead
+	 * of the place the server has for its vehicle by up to `SyncLead` of its velocity, and the vehicle
+	 * goes on after the step, so a body is no farther from it than that speed covers in `SyncLead` and
+	 * the time since.
+	 */
+	float vehicleSpeed = 0.0f;
+	std::chrono::steady_clock::time_point vehiclesReadAt;
 	std::vector<JPH::BodyID> actorBodies;
 	std::vector<int> actorWorlds;
 	std::vector<Vector3> actorPositions;
@@ -675,6 +658,12 @@ JPH::ObjectLayer movingLayer();
 JPH::ObjectLayer playerLayer();
 
 /**
+ * Filters that let a broadphase query see only the bodies of players, vehicles and actors.
+ */
+const JPH::BroadPhaseLayerFilter& onlyMoving();
+const JPH::ObjectLayerFilter& onlyPlayerLayer();
+
+/**
  * @brief      Create a body and, for a moving body with a model, the object players see.
  *
  * @param      kind   `Kind::Object` for a moving body, `Kind::Static` or `Kind::Zone` for one that never moves.
@@ -752,6 +741,18 @@ void updateVehicles(float elapsed);
 bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively);
 
 void removeVehicle(int vehicleid);
+
+/**
+ * A vehicle the server made, which gets its body at the next step.
+ */
+void addVehicle(int vehicleid);
+
+/**
+ * The vehicles that may stand within `radius` of a point, for a search to check against the place
+ * the server has for each: those whose body the broadphase finds near it, and those without a body,
+ * made since the last step or of a model with no shape. Every vehicle when vehicles have no bodies.
+ */
+void vehiclesAround(Vector3 centre, float radius, std::vector<int>& vehicles);
 
 /**
  * @brief      Give every actor an upright capsule like the one of a player, and move the capsules with
@@ -860,25 +861,25 @@ Script* ownerOf(const Body& body);
 /**
  * @brief      Register the natives of the component in a script.
  */
-void registerNatives(IPawnScript& script);
+void registerNatives(AMX* amx);
 
 /**
  * @brief      Register the natives that look into the world: rays, sweeps, overlaps, and players and
  *             vehicles inside a shape.
  */
-void registerQueryNatives(IPawnScript& script);
+void registerQueryNatives(AMX* amx);
 
 /**
  * @brief      Register the natives that read the data of the database: water, models and surfaces,
  *             and the natives that remove map objects.
  */
-void registerMapNatives(IPawnScript& script);
+void registerMapNatives(AMX* amx);
 
 /**
  * @brief      Register the natives that turn rotations and directions: Euler angles and quaternions,
  *             the rotation that stands an object on a surface, and reflections.
  */
-void registerGeometryNatives(IPawnScript& script);
+void registerGeometryNatives(AMX* amx);
 
 /**
  * @brief      What a query hit: the point, the side of the surface facing the query, what the body
@@ -975,29 +976,29 @@ cell writeNearest(AMX* amx, std::vector<std::pair<float, int>>& found, cell addr
 /**
  * @brief      Whether a player is in the world: spawned, alive and not spectating.
  */
-bool present(IPlayer& player);
+bool present(const host::PlayerView& player);
 
 /**
  * @brief      The capsule of a player and the box of the vehicle they are in, which a ray from their
  *             camera leaves out.
  */
-void ownBodies(IPlayer& player, JPH::BodyID& own, JPH::BodyID& ride);
+void ownBodies(const host::PlayerView& player, JPH::BodyID& own, JPH::BodyID& ride);
 
 /**
  * @brief      The rotation of a vehicle for Jolt, the conjugate of the quaternion the game syncs.
  */
-JPH::Quat vehicleRotation(const GTAQuat& rotation);
+JPH::Quat vehicleRotation(const glm::quat& rotation);
 
 /**
  * @brief      Register the natives that probe the map around a point: whether it lies inside the
  *             map, a free spot nearby and where a throw lands.
  */
-void registerProbeNatives(IPawnScript& script);
+void registerProbeNatives(AMX* amx);
 
 /**
  * @brief      Register the natives that read the screen of a player from the camera the client sends.
  */
-void registerScreenNatives(IPawnScript& script);
+void registerScreenNatives(AMX* amx);
 
 /**
  * @brief      Start building the route networks of the paths of the database, on threads of their own.
@@ -1028,7 +1029,7 @@ int walkNodeOf(int node, Vector3& position, float& width, A3D::WalkLink* links, 
 /**
  * @brief      Register the natives that read the paths of pedestrians node by node.
  */
-void registerWalkNodeNatives(IPawnScript& script);
+void registerWalkNodeNatives(AMX* amx);
 
 /**
  * @brief      The line a vehicle drives on the lanes of the roads, as `findRoadPath` of the C++
@@ -1066,17 +1067,17 @@ void updateRoutes();
 /**
  * @brief      Register the natives that find routes on the paths of the game and show them to players.
  */
-void registerRouteNatives(IPawnScript& script);
+void registerRouteNatives(AMX* amx);
 
 /**
  * @brief      Register the natives that ask the navigation mesh where a pedestrian can walk.
  */
-void registerWalkNatives(IPawnScript& script);
+void registerWalkNatives(AMX* amx);
 
 /**
  * @brief      Register the natives that work out the moves of discs on a table.
  */
-void registerDiscNatives(IPawnScript& script);
+void registerDiscNatives(AMX* amx);
 
 /**
  * @brief      Destroy every table of discs a script made.

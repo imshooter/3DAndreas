@@ -157,12 +157,9 @@ void createPlayerBody(int playerid, Vector3 position, int world, int interior) {
 
 void updatePlayers(float elapsed) {
 	State& s = state();
-	if (s.players == nullptr) {
-		return;
-	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	for (IPlayer* player : s.players->entries()) {
-		int playerid = player->getID();
+	for (const host::PlayerView& player : host::players()) {
+		int playerid = player.id;
 		if (playerid >= int(s.playerBodies.size())) {
 			s.playerBodies.resize(playerid + 1);
 			s.playerWorlds.resize(playerid + 1, -1);
@@ -173,13 +170,13 @@ void updatePlayers(float elapsed) {
 			s.playerNear.resize(playerid + 1, 1);
 		}
 		JPH::BodyID& id = s.playerBodies[playerid];
-		if (player->getState() != PlayerState_OnFoot) {
+		if (player.state != host::PedState::OnFoot) {
 			removePlayer(playerid);
 			continue;
 		}
-		Vector3 position = player->getPosition();
-		int world = player->getVirtualWorld();
-		int interior = int(player->getInterior());
+		Vector3 position = player.position;
+		int world = player.world;
+		int interior = player.interior;
 		if (!id.IsInvalid() && (s.playerWorlds[playerid] != world || s.playerInteriors[playerid] != interior)) {
 			removePlayer(playerid);
 		}
@@ -192,7 +189,7 @@ void updatePlayers(float elapsed) {
 			createPlayerBody(playerid, position, world, interior);
 			continue;
 		}
-		JPH::RVec3 target = carriedPosition(position, player->getVelocity(), s.now - s.playerSeenAt[playerid]);
+		JPH::RVec3 target = carriedPosition(position, player.velocity, s.now - s.playerSeenAt[playerid]);
 		JPH::RVec3 now = bodies.GetPosition(id);
 		bool awake = bodies.IsActive(id);
 		if (!livelyNear(position, world, interior, s.playerNear[playerid])) {
@@ -214,7 +211,7 @@ void updatePlayers(float elapsed) {
 			continue;
 		}
 		JPH::Vec3 want = JPH::Vec3(target - now) / elapsed;
-		float limit = std::max(glm::length(player->getVelocity()) * GameVelocity, s.playerPace[playerid]) + PlayerCatchUp;
+		float limit = std::max(glm::length(player.velocity) * GameVelocity, s.playerPace[playerid]) + PlayerCatchUp;
 		if (want.Length() > limit) {
 			want = want.Normalized() * limit;
 		}
@@ -386,14 +383,14 @@ JPH::ShapeRefC pedShape() {
 
 bool callPublic(Script& script, const char* name, const std::vector<cell>& arguments) {
 	int index = -1;
-	if (script.api == nullptr || script.api->FindPublic(name, &index) != AMX_ERR_NONE) {
+	if (script.amx == nullptr || amxapi::findPublic(script.amx, name, &index) != AMX_ERR_NONE) {
 		return false;
 	}
 	for (auto argument = arguments.rbegin(); argument != arguments.rend(); ++argument) {
-		script.api->Push(*argument);
+		amxapi::push(script.amx, *argument);
 	}
 	cell result;
-	script.api->Exec(&result, index);
+	amxapi::exec(script.amx, &result, index);
 	return true;
 }
 
