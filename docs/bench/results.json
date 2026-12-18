@@ -230,5 +230,103 @@
                 "gap": 10
             }
         ]
+    },
+    "servers": {
+        "title": "Only reading the world costs differently on SA-MP",
+        "subtitle": "Time on SA-MP 0.3.7-R2 divided by time on open.mp 1.6.7, the same script, median of three runs.",
+        "groups": [
+            {
+                "name": "Queries of the core",
+                "rows": [
+                    {
+                        "name": "Ray down to the ground",
+                        "omp": 1.873,
+                        "samp": 1.833,
+                        "unit": "µs"
+                    },
+                    {
+                        "name": "Line of sight",
+                        "omp": 1.769,
+                        "samp": 1.69,
+                        "unit": "µs"
+                    },
+                    {
+                        "name": "Height of the ground",
+                        "omp": 0.413,
+                        "samp": 0.396,
+                        "unit": "µs"
+                    },
+                    {
+                        "name": "Point inside the map",
+                        "omp": 3.41,
+                        "samp": 3.289,
+                        "unit": "µs"
+                    },
+                    {
+                        "name": "Route by road",
+                        "omp": 23.7,
+                        "samp": 23.0,
+                        "unit": "µs"
+                    }
+                ]
+            },
+            {
+                "name": "Searches that read the server",
+                "rows": [
+                    {
+                        "name": "Vehicles in a sphere",
+                        "omp": 11.35,
+                        "samp": 11.199,
+                        "unit": "µs"
+                    },
+                    {
+                        "name": "Actors in a sphere",
+                        "omp": 7.349,
+                        "samp": 3.95,
+                        "unit": "µs"
+                    },
+                    {
+                        "name": "Point beside a vehicle",
+                        "omp": 0.074,
+                        "samp": 0.061,
+                        "unit": "µs"
+                    }
+                ]
+            },
+            {
+                "name": "Each second of the simulation",
+                "rows": [
+                    {
+                        "name": "Nothing in the world",
+                        "omp": 0.2,
+                        "samp": 0.127,
+                        "unit": "ms"
+                    },
+                    {
+                        "name": "1,000 vehicles, 200 actors",
+                        "omp": 5.664,
+                        "samp": 8.497,
+                        "unit": "ms"
+                    },
+                    {
+                        "name": "200 balls falling",
+                        "omp": 15.043,
+                        "samp": 15.035,
+                        "unit": "ms"
+                    }
+                ]
+            },
+            {
+                "name": "Start",
+                "rows": [
+                    {
+                        "name": "Map read and built",
+                        "omp": 558,
+                        "samp": 583,
+                        "unit": "ms"
+                    }
+                ]
+            }
+        ]
     }
 }

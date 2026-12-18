@@ -5,6 +5,7 @@ Every chart prints its measured numbers on it, so the README needs no script to 
 import json
 import os
 import sys
+from decimal import ROUND_HALF_UP, Decimal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -252,8 +253,76 @@ def ratio_chart(data):
     chart.write()
 
 
+def fixed(value, digits):
+    """A number with that many decimals, a half rounded up, the zeros kept."""
+    return f'{Decimal(str(value)).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP):,.{digits}f}'
+
+
+def left_bar(chart, x, y, length, thickness, cls, radius=4):
+    """A bar from a baseline at x towards the left, square there and rounded at its end."""
+    if length <= 0:
+        return
+
+    r = min(radius, length, thickness / 2)
+    end = x - length
+    chart.add(
+        f'<path class="{cls}" d="M{x:.1f},{y:.1f}H{end + r:.1f}Q{end:.1f},{y:.1f} {end:.1f},{y + r:.1f}'
+        f'V{y + thickness - r:.1f}Q{end:.1f},{y + thickness:.1f} {end + r:.1f},{y + thickness:.1f}H{x:.1f}Z"/>'
+    )
+
+
+def servers_chart(data):
+    """Each measure as the time on SA-MP over the time on open.mp, a bar from 1× to its ratio, in the
+    accent when the two differ by more than a tenth."""
+    groups = data['groups']
+    names_right, plot_left, plot_right, labels_left = 250, 262, 542, 556
+    low, high = 0.5, 1.5
+    scale = (plot_right - plot_left) / (high - low)
+    middle = plot_left + (1 - low) * scale
+    row, gap, thickness = 22, 16, 14
+    rows = sum(len(group['rows']) for group in groups)
+    top = 104
+    bottom = top + len(groups) * (row + gap) + rows * row - gap
+    chart = new_chart('servers.svg', data['title'], data['subtitle'], bottom + 34)
+
+    chart.text(middle - 10, 82, '← SA-MP faster', 'soft', 'end')
+    chart.text(middle + 10, 82, 'SA-MP slower →', 'soft')
+
+    for tick in (0.5, 0.75, 1.0, 1.25, 1.5):
+        x = plot_left + (tick - low) * scale
+        chart.line(x, top - 6, x, bottom, 'axis' if tick == 1.0 else 'grid')
+        chart.text(x, bottom + 18, f'{number(tick, 2)}×', 'soft', 'middle')
+
+    y = top
+
+    for group in groups:
+        chart.text(24, y + 11, group['name'], 'strong')
+        y += row
+
+        for item in group['rows']:
+            ratio = item['samp'] / item['omp']
+            cls = 'accent' if abs(ratio - 1) > 0.1 else 'context'
+            length = abs(ratio - 1) * scale
+            digits = 3 if item['omp'] < 0.1 else 2 if item['omp'] < 10 else 1 if item['omp'] < 100 else 0
+            chart.text(names_right, y + 11, item['name'], 'soft', 'end')
+
+            if ratio >= 1:
+                chart.bar(middle, y, length, thickness, cls)
+            else:
+                left_bar(chart, middle, y, length, thickness, cls)
+
+            chart.text(labels_left, y + 11, f'{ratio:.2f}×', 'strong')
+            chart.text(labels_left + 44, y + 11, f'{fixed(item["samp"], digits)} against {fixed(item["omp"], digits)} {item["unit"]}', 'soft')
+            y += row
+
+        y += gap
+
+    chart.write()
+
+
 def main():
     results = json.load(open(os.path.join(HERE, 'results.json'), encoding='utf-8'))
+    servers_chart(results['servers'])
     queries_chart(results['queries'])
     accuracy_chart(results['accuracy'])
     startup_chart(results['startup'])

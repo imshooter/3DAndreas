@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="538" viewBox="0 0 760 538" role="img" aria-label="Only reading the world costs differently on SA-MP"><title>Only reading the world costs differently on SA-MP</title><style>
+text{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;fill:#191919}
+.title{font-size:15px;font-weight:600}
+.soft{fill:#666666}
+.strong{font-weight:600}
+.small{font-size:11px}
+.grid{stroke:#e7e7e7;stroke-width:1}
+.axis{stroke:#c2c2c2;stroke-width:1}
+.accent{fill:#257de0}
+.context{fill:#8c8c8c}
+.faint{fill:#c7c7c7}
+.line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.series1{fill:#257de0}.series2{fill:#f47230}.series3{fill:#00b894}
+.series1-line{stroke:#257de0}.series2-line{stroke:#f47230}.series3-line{stroke:#00b894}
+.ring{stroke:#ffffff;stroke-width:2}
+.limit{stroke:#666666;stroke-width:1}
+.step1{fill:#84b9f3}.step2{fill:#338ced}.step3{fill:#1b64be}.step4{fill:#0e3d7e}
+.ink1{fill:#0b0b0b}.ink2,.ink3,.ink4{fill:#ffffff}
+.sheet{fill:#ffffff}
+.pen{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.pen-accent{stroke:#257de0}.pen-soft{stroke:#8c8c8c}.pen-faint{stroke:#c7c7c7}
+.thin{fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-color-scheme:dark){
+text{fill:#efefef}
+.soft{fill:#9c9c9c}
+.grid{stroke:#303030}
+.axis{stroke:#474747}
+.accent{fill:#338ced}
+.context{fill:#6e6e6e}
+.faint{fill:#474747}
+.series1{fill:#338ced}.series2{fill:#e76624}.series3{fill:#00a888}
+.series1-line{stroke:#338ced}.series2-line{stroke:#e76624}.series3-line{stroke:#00a888}
+.ring{stroke:#0d1117}
+.limit{stroke:#9c9c9c}
+.step1{fill:#cce3fd}.step2{fill:#84b9f3}.step3{fill:#338ced}.step4{fill:#1757ac}
+.ink2{fill:#0b0b0b}
+.sheet{fill:#0d1117}
+.pen-accent{stroke:#338ced}.pen-soft{stroke:#6e6e6e}.pen-faint{stroke:#474747}
+}
+</style><rect class="sheet" width="760" height="538" rx="6"/><text x="24" y="30" class="title">Only reading the world costs differently on SA-MP</text><text x="24" y="50" class="soft">Time on SA-MP 0.3.7-R2 divided by time on open.mp 1.6.7, the same script, median of three runs.</text><text x="392.0" y="82.0" text-anchor="end" class="soft">← SA-MP faster</text><text x="412.0" y="82.0" text-anchor="start" class="soft">SA-MP slower →</text><line x1="262.0" y1="98.0" x2="262.0" y2="504.0" class="grid"/><text x="262.0" y="522.0" text-anchor="middle" class="soft">0.5×</text><line x1="332.0" y1="98.0" x2="332.0" y2="504.0" class="grid"/><text x="332.0" y="522.0" text-anchor="middle" class="soft">0.75×</text><line x1="402.0" y1="98.0" x2="402.0" y2="504.0" class="axis"/><text x="402.0" y="522.0" text-anchor="middle" class="soft">1×</text><line x1="472.0" y1="98.0" x2="472.0" y2="504.0" class="grid"/><text x="472.0" y="522.0" text-anchor="middle" class="soft">1.25×</text><line x1="542.0" y1="98.0" x2="542.0" y2="504.0" class="grid"/><text x="542.0" y="522.0" text-anchor="middle" class="soft">1.5×</text><text x="24.0" y="115.0" text-anchor="start" class="strong">Queries of the core</text><text x="250.0" y="137.0" text-anchor="end" class="soft">Ray down to the ground</text><path class="context" d="M402.0,126.0H400.0Q396.0,126.0 396.0,130.0V136.0Q396.0,140.0 400.0,140.0H402.0Z"/><text x="556.0" y="137.0" text-anchor="start" class="strong">0.98×</text><text x="600.0" y="137.0" text-anchor="start" class="soft">1.83 against 1.87 µs</text><text x="250.0" y="159.0" text-anchor="end" class="soft">Line of sight</text><path class="context" d="M402.0,148.0H393.5Q389.5,148.0 389.5,152.0V158.0Q389.5,162.0 393.5,162.0H402.0Z"/><text x="556.0" y="159.0" text-anchor="start" class="strong">0.96×</text><text x="600.0" y="159.0" text-anchor="start" class="soft">1.69 against 1.77 µs</text><text x="250.0" y="181.0" text-anchor="end" class="soft">Height of the ground</text><path class="context" d="M402.0,170.0H394.5Q390.5,170.0 390.5,174.0V180.0Q390.5,184.0 394.5,184.0H402.0Z"/><text x="556.0" y="181.0" text-anchor="start" class="strong">0.96×</text><text x="600.0" y="181.0" text-anchor="start" class="soft">0.40 against 0.41 µs</text><text x="250.0" y="203.0" text-anchor="end" class="soft">Point inside the map</text><path class="context" d="M402.0,192.0H396.1Q392.1,192.0 392.1,196.0V202.0Q392.1,206.0 396.1,206.0H402.0Z"/><text x="556.0" y="203.0" text-anchor="start" class="strong">0.96×</text><text x="600.0" y="203.0" text-anchor="start" class="soft">3.29 against 3.41 µs</text><text x="250.0" y="225.0" text-anchor="end" class="soft">Route by road</text><path class="context" d="M402.0,214.0H397.7Q393.7,214.0 393.7,218.0V224.0Q393.7,228.0 397.7,228.0H402.0Z"/><text x="556.0" y="225.0" text-anchor="start" class="strong">0.97×</text><text x="600.0" y="225.0" text-anchor="start" class="soft">23.0 against 23.7 µs</text><text x="24.0" y="263.0" text-anchor="start" class="strong">Searches that read the server</text><text x="250.0" y="285.0" text-anchor="end" class="soft">Vehicles in a sphere</text><path class="context" d="M402.0,274.0H402.0Q398.3,274.0 398.3,277.7V284.3Q398.3,288.0 402.0,288.0H402.0Z"/><text x="556.0" y="285.0" text-anchor="start" class="strong">0.99×</text><text x="600.0" y="285.0" text-anchor="start" class="soft">11.2 against 11.4 µs</text><text x="250.0" y="307.0" text-anchor="end" class="soft">Actors in a sphere</text><path class="accent" d="M402.0,296.0H276.5Q272.5,296.0 272.5,300.0V306.0Q272.5,310.0 276.5,310.0H402.0Z"/><text x="556.0" y="307.0" text-anchor="start" class="strong">0.54×</text><text x="600.0" y="307.0" text-anchor="start" class="soft">3.95 against 7.35 µs</text><text x="250.0" y="329.0" text-anchor="end" class="soft">Point beside a vehicle</text><path class="accent" d="M402.0,318.0H356.8Q352.8,318.0 352.8,322.0V328.0Q352.8,332.0 356.8,332.0H402.0Z"/><text x="556.0" y="329.0" text-anchor="start" class="strong">0.82×</text><text x="600.0" y="329.0" text-anchor="start" class="soft">0.061 against 0.074 µs</text><text x="24.0" y="367.0" text-anchor="start" class="strong">Each second of the simulation</text><text x="250.0" y="389.0" text-anchor="end" class="soft">Nothing in the world</text><path class="accent" d="M402.0,378.0H303.8Q299.8,378.0 299.8,382.0V388.0Q299.8,392.0 303.8,392.0H402.0Z"/><text x="556.0" y="389.0" text-anchor="start" class="strong">0.64×</text><text x="600.0" y="389.0" text-anchor="start" class="soft">0.13 against 0.20 ms</text><text x="250.0" y="411.0" text-anchor="end" class="soft">1,000 vehicles, 200 actors</text><path class="accent" d="M402.0,400.0H538.0Q542.0,400.0 542.0,404.0V410.0Q542.0,414.0 538.0,414.0H402.0Z"/><text x="556.0" y="411.0" text-anchor="start" class="strong">1.50×</text><text x="600.0" y="411.0" text-anchor="start" class="soft">8.50 against 5.66 ms</text><text x="250.0" y="433.0" text-anchor="end" class="soft">200 balls falling</text><path class="context" d="M402.0,422.0H402.0Q401.9,422.0 401.9,422.1V435.9Q401.9,436.0 402.0,436.0H402.0Z"/><text x="556.0" y="433.0" text-anchor="start" class="strong">1.00×</text><text x="600.0" y="433.0" text-anchor="start" class="soft">15.0 against 15.0 ms</text><text x="24.0" y="471.0" text-anchor="start" class="strong">Start</text><text x="250.0" y="493.0" text-anchor="end" class="soft">Map read and built</text><path class="context" d="M402.0,482.0H410.5Q414.5,482.0 414.5,486.0V492.0Q414.5,496.0 410.5,496.0H402.0Z"/><text x="556.0" y="493.0" text-anchor="start" class="strong">1.04×</text><text x="600.0" y="493.0" text-anchor="start" class="soft">583 against 558 ms</text></svg>
