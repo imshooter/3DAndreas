@@ -165,7 +165,7 @@ jobs:
           curl -sSL -o pawnc.tar.gz https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-linux.tar.gz
           mkdir pawnc
           tar -xzf pawnc.tar.gz -C pawnc
-          url=$(curl -sSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/${{ github.repository }}/releases/latest" | grep -o '"browser_download_url": *"[^"]*linux-x86.zip"' | grep -o 'https://[^"]*')
+          url=$(curl -sSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/${{ github.repository }}/releases/latest" | grep -o '"browser_download_url": *"[^"]*linux-x86.zip"' | grep -o 'https://[^"]*' | head -1)
           echo "Databases from $url"
           curl -sSL -o release.zip "$url"
           unzip -q release.zip 'scriptfiles/*' -d release
