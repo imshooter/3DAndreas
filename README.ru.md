@@ -272,7 +272,7 @@ README той ветки рассказывает, как проводились
 ## Установка
 
 1. Скачайте последний релиз из [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. В open.mp распакуйте архив `windows-x86` или `linux-x86` в папку сервера. В нём `components/3DAndreas.dll` или `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, а также `world.db`, `models.json` и `navmesh.db` в `scriptfiles/3dandreas`. Навигационная сетка необязательна и занимает около 65 МБ памяти, маршруты — около 30 МБ, столбцы земли — 57 МБ.
+2. В open.mp распакуйте архив `omp-windows-x86` или `omp-linux-x86` в папку сервера. В нём `components/3DAndreas.dll` или `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, а также `world.db`, `models.json` и `navmesh.db` в `scriptfiles/3dandreas`. Навигационная сетка необязательна и занимает около 65 МБ памяти, маршруты — около 30 МБ, столбцы земли — 57 МБ.
 3. В SA-MP 0.3.7 распакуйте вместо него архив `samp-windows-x86` или `samp-linux-x86`: в нём `plugins/3DAndreas.dll` или `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` и та же папка `scriptfiles/3dandreas`. Добавьте `3DAndreas.dll` или `3DAndreas.so` в строку `plugins` файла `server.cfg`.
 4. Добавьте `#include <3DAndreas>` в скрипты, которые его используют, — после `streamer.inc`, если скрипт показывает физические объекты через объекты стримера.
 

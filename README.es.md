@@ -272,7 +272,7 @@ El README de esa rama cuenta cómo se midió y qué frenó a Rapier.
 ## Instalación
 
 1. Descarga la última versión en [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. En open.mp, extrae el zip `windows-x86` o `linux-x86` en la carpeta del servidor. Contiene `components/3DAndreas.dll` o `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, y `world.db`, `models.json` y `navmesh.db` en `scriptfiles/3dandreas`. La malla de navegación es opcional y ocupa unos 65 MB de memoria, las rutas unos 30 MB y las columnas de suelo 57 MB.
+2. En open.mp, extrae el zip `omp-windows-x86` o `omp-linux-x86` en la carpeta del servidor. Contiene `components/3DAndreas.dll` o `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, y `world.db`, `models.json` y `navmesh.db` en `scriptfiles/3dandreas`. La malla de navegación es opcional y ocupa unos 65 MB de memoria, las rutas unos 30 MB y las columnas de suelo 57 MB.
 3. En SA-MP 0.3.7, extrae en su lugar el zip `samp-windows-x86` o `samp-linux-x86`, que contiene `plugins/3DAndreas.dll` o `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` y la misma `scriptfiles/3dandreas`, y añade `3DAndreas.dll` o `3DAndreas.so` a la línea `plugins` de `server.cfg`.
 4. Añade `#include <3DAndreas>` a los scripts que lo usan, después de `streamer.inc` cuando un script muestra los objetos con física mediante objetos del streamer.
 
