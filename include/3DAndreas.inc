@@ -21,9 +21,10 @@
  * two points see each other, what a sphere or a box overlaps, and which players and vehicles stand
  * inside a sphere or a cone.
  *
- * Players on foot and actors are upright capsules and vehicles are boxes the size of their model,
- * moved with them, so physics objects bounce off them and queries find them. `3dandreas.vehicles`
- * set to `false` in config.json leaves vehicles out.
+ * Players on foot and actors are upright capsules and vehicles take the shape of their collision in
+ * the game, the bonnet lower than the roof, or the box of their size for a model without one, moved
+ * with them, so physics objects bounce off them and queries find them. `3dandreas.vehicles` set to
+ * `false` in config.json leaves vehicles out.
  *
  * Bodies and queries belong to a virtual world and an interior, `-1` meaning every one. Players,
  * vehicles and the camera follow theirs, and each piece of the map keeps the interior of the game.

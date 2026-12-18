@@ -1,9 +1,11 @@
 #include "physics.hpp"
 #include "vehicledata.hpp"
+#include "vehicleshapes.hpp"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 
 #include <Server/Components/Vehicles/vehicle_models.hpp>
 
@@ -18,15 +20,31 @@ constexpr float VehicleTeleport = 30.0f;
 constexpr float StillVehicle = 0.01f;
 constexpr float ThereSquared = 0.000001f;
 
+/**
+ * The shape of a vehicle model: the convex hull of its collision in the game, or the box of its size in
+ * open.mp, which is larger and as tall from end to end, for a model with no collision.
+ */
 JPH::ShapeRefC vehicleShape(int model) {
 	State& s = state();
 	auto found = s.vehicleShapes.find(model);
 	if (found != s.vehicleShapes.end()) {
 		return found->second;
 	}
+	int index = model - 400;
 	Vector3 size;
 	JPH::ShapeRefC shape;
-	if (Impl::getVehicleModelInfo(model, VehicleModelInfo_Size, size) && size.x > 0.0f && size.y > 0.0f && size.z > 0.0f) {
+	if (index >= 0 && index < int(VehicleShapeStarts.size()) - 1 && VehicleShapeStarts[size_t(index) + 1] - VehicleShapeStarts[size_t(index)] >= 4) {
+		JPH::Array<JPH::Vec3> points;
+		for (size_t i = VehicleShapeStarts[size_t(index)]; i != VehicleShapeStarts[size_t(index) + 1]; ++i) {
+			points.push_back(JPH::Vec3(float(VehicleShapePoints[i][0]), float(VehicleShapePoints[i][1]), float(VehicleShapePoints[i][2])) * 0.01f);
+		}
+		JPH::ConvexHullShapeSettings settings(points, JPH::cDefaultConvexRadius, surfaceMaterial(SurfaceCar));
+		JPH::ShapeSettings::ShapeResult result = settings.Create();
+		if (result.IsValid()) {
+			shape = result.Get();
+		}
+	}
+	if (shape == nullptr && Impl::getVehicleModelInfo(model, VehicleModelInfo_Size, size) && size.x > 0.0f && size.y > 0.0f && size.z > 0.0f) {
 		JPH::Vec3 half(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
 		shape = new JPH::BoxShape(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()), surfaceMaterial(SurfaceCar));
 	}

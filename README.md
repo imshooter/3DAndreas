@@ -25,7 +25,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 </tr>
 <tr>
 <td valign="top"><img src="docs/art/icons/worlds.svg" width="40" alt=""><br><b>Worlds and interiors</b><br>Bodies and queries keep to their own world and interior.</td>
-<td valign="top"><img src="docs/art/icons/players.svg" width="40" alt=""><br><b>Players, vehicles and actors</b><br>Capsules and boxes that push objects and stop rays.</td>
+<td valign="top"><img src="docs/art/icons/players.svg" width="40" alt=""><br><b>Players, vehicles and actors</b><br>Capsules and vehicle shapes that push objects and stop rays.</td>
 <td valign="top"><img src="docs/art/icons/map.svg" width="40" alt=""><br><b>The map</b><br>Water, free spots, throws, drawn models and building removal.</td>
 </tr>
 <tr>
@@ -47,7 +47,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 - **Model settings.** `models.json` gives the shape, mass, friction, bounce and more to 203 models, from balls to weapons, so `A3D_CreateObject(1946, x, y, z)` makes a basketball that bounces like one. Every other model gets a mass from its volume, and a friction and a bounce from what its collision is made of.
 - **World queries.** Rays give the point, the normal, the model and the surface of the game they hit. Rays can also return every hit, and there are lines of sight, ground heights, sphere sweeps and the overlaps of a sphere, a box or a model. The ground height comes from columns of the map in about a microsecond, as exact as a ray.
 - **Worlds and interiors.** Bodies and queries belong to a virtual world and an interior, so two houses built in the same interior never touch. Players and vehicles follow their own. The map keeps the interior of each of its pieces, and the pieces the game shows in every interior, its area 13, count in each. `A3D_SetInterior` moves a body to another interior. The `interiorid` of every native is optional and `-1` means every interior, so older scripts work as before.
-- **Players, vehicles and actors.** Players on foot and actors are capsules, and vehicles are boxes that move with them, so objects bounce off them and queries find them. A player pushes a pile of crates the way a person would, without throwing them. Searches in a sphere or a cone can require a line of sight, and the camera of a player tells what they look at.
+- **Players, vehicles and actors.** Players on foot and actors are capsules, and vehicles take the shape of their collision in the game, the bonnet lower than the roof, and move with them, so objects bounce off them and queries find them. A player pushes a pile of crates the way a person would, without throwing them. Searches in a sphere or a cone can require a line of sight, and the camera of a player tells what they look at.
 - **The map.** Water levels, points under water or inside the collision of the map, free spots on the ground, predicted throws, the size of a model turned any way by its collision or as the game draws it, how it comes to rest on the ground and where it stops when swept, its `object.dat` data, building removal for every virtual world or for one, and the collision and the drawing of custom models, read from their .dff files.
 - **The screen.** Where a point of the world shows on the screen of a player, and what a point of the screen shows, in text draw units.
 - **Geometry.** The rotation that stands an object on a slope, reflections, offsets from objects and vehicles, the parts of a vehicle, and quaternions.
