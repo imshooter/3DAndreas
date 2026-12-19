@@ -151,7 +151,8 @@ std::vector<JPH::BodyID> overlapping(const JPH::Shape* shape, JPH::RMat44Arg tra
 	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
 	JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
 	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), transform, settings, transform.GetTranslation(), collector, {}, {}, filter);
+	JPH::RMat44 centre = transform.PreTranslated(shape->GetCenterOfMass());
+	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), centre, settings, centre.GetTranslation(), collector, {}, {}, filter);
 	std::vector<JPH::BodyID> found;
 	for (const JPH::CollideShapeResult& result : collector.mHits) {
 		if (std::find(found.begin(), found.end(), result.mBodyID2) == found.end()) {
@@ -472,7 +473,8 @@ bool touching(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint
 	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
 	JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> collector;
 	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), transform, settings, transform.GetTranslation(), collector, {}, {}, filter);
+	JPH::RMat44 centre = transform.PreTranslated(shape->GetCenterOfMass());
+	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), centre, settings, centre.GetTranslation(), collector, {}, {}, filter);
 	return collector.HadHit();
 }
 

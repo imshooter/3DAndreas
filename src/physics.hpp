@@ -975,7 +975,9 @@ bool modelMoves(int modelid);
 bool sweepSphere(float radius, Vector3 from, Vector3 to, int world, uint32_t flags, QueryHit& hit, int interior = -1);
 
 /**
- * @brief      Whether a shape placed at a transform touches anything of the kinds asked for.
+ * @brief      Whether a shape placed at a transform touches anything of the kinds asked for. The
+ *             transform places the origin of the shape, as the position of a body does, not its
+ *             centre of mass.
  */
 bool touching(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior = -1);
 
