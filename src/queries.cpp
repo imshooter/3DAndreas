@@ -404,7 +404,9 @@ bool sweepSphere(float radius, Vector3 from, Vector3 to, int world, uint32_t fla
 
 /**
  * The nearest hit of a shape cast, past what the shape only touches without being in its way, such
- * as a wall it slides down or a floor it rises from.
+ * as a wall it slides down or a floor it rises from. A face cast flat against a face comes with a
+ * penetration axis that points anywhere, so a touch the axis leaves out is kept to be judged by the
+ * surface it meets.
  */
 class AheadCollector : public JPH::CastShapeCollector {
 public:
@@ -415,6 +417,7 @@ public:
 	void AddHit(const JPH::ShapeCastResult& result) override {
 		JPH::Vec3 axis = result.mPenetrationAxis;
 		bool facing = !axis.IsNearZero() && axis.Normalized().Dot(direction_) >= InTheWay;
+			touches_.push_back(result);
 		if (!facing && result.mPenetrationDepth < TouchDepth) {
 			return;
 		}
@@ -425,6 +428,29 @@ public:
 			hadHit_ = true;
 		}
 	}
+	/**
+	 * Takes the nearest touch before the hit whose surface faces the cast by `InTheWay` or more, with
+	 * the cast starting at `base`.
+	 */
+	void judgeTouches(JPH::RVec3Arg base) {
+		State& s = state();
+		std::sort(touches_.begin(), touches_.end(), [](const JPH::ShapeCastResult& a, const JPH::ShapeCastResult& b) {
+			return a.mFraction < b.mFraction;
+		});
+		for (const JPH::ShapeCastResult& touch : touches_) {
+			if (hadHit_ && touch.mFraction >= hit_.mFraction) {
+				return;
+			}
+			JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), touch.mBodyID2);
+			JPH::Vec3 outward = lock.Succeeded() ? lock.GetBody().GetWorldSpaceSurfaceNormal(touch.mSubShapeID2, base + touch.mContactPointOn2) : JPH::Vec3::sZero();
+			if ((touch.mIsBackFaceHit ? outward : -outward).Dot(direction_) >= InTheWay) {
+				hit_ = touch;
+				hadHit_ = true;
+				return;
+			}
+		}
+	}
+
 
 	bool hadHit() const {
 		return hadHit_;
@@ -437,6 +463,7 @@ public:
 private:
 	JPH::Vec3 direction_;
 	JPH::ShapeCastResult hit_;
+	std::vector<JPH::ShapeCastResult> touches_;
 	bool hadHit_ = false;
 };
 
@@ -457,6 +484,7 @@ bool sweepShape(const JPH::Shape* shape, Vector3 from, Vector3 to, Vector3 rotat
 	settings.mReturnDeepestPoint = true;
 	AheadCollector collector(direction);
 	QueryFilter filter(world, flags, interior);
+	collector.judgeTouches(toJoltPoint(from));
 	s.system->GetNarrowPhaseQuery().CastShape(cast, settings, toJoltPoint(from), collector, {}, {}, filter);
 	if (!collector.hadHit()) {
 		return false;
