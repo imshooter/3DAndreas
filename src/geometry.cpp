@@ -1,7 +1,13 @@
 #include "physics.hpp"
 
+#include <Jolt/Physics/Collision/CollideShape.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/CollisionDispatch.h>
+
 #include <Server/Components/Vehicles/vehicle_models.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace physics {
@@ -26,6 +32,32 @@ enum class Part : int {
 	MiddleLeftWheel,
 	MiddleRightWheel
 };
+
+/**
+ * Why a vehicle does not fit at a place, the values of `A3D_FIT` in the include.
+ */
+enum class Fit : int {
+	Fits,
+	NotLand,
+	NoGround,
+	Uneven,
+	Steep,
+	Water,
+	Taken
+};
+
+constexpr Part Wheels[] = { Part::FrontLeftWheel, Part::FrontRightWheel, Part::RearLeftWheel, Part::RearRightWheel, Part::MiddleLeftWheel, Part::MiddleRightWheel };
+
+/**
+ * Wheels in one line, as those of a bike, set no lean to a side.
+ */
+constexpr float InLine = 0.0001f;
+
+/**
+ * How far clear of its ground the body of a vehicle is tried for room, for a model whose body comes
+ * nearer the ground than that.
+ */
+constexpr float RoomGap = 0.05f;
 
 JPH::Vec3 joltVector(Vector3 vector) {
 	return JPH::Vec3(vector.x, vector.y, vector.z);
@@ -180,6 +212,130 @@ cell AMX_NATIVE_CALL A3D_GetVehicleRestHeight(AMX* amx, const cell* params) {
 	return amx_ftoc(height);
 }
 
+cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
+	int model = params[1];
+	Vector3 place = readVector(params, 2);
+	float angle = readFloat(params, 5);
+	float slope = readFloat(params, 11);
+	float step = readFloat(params, 12);
+	float reach = readFloat(params, 13);
+	int world = params[14];
+	uint32_t flags = uint32_t(params[15]);
+	int interior = params[16];
+	auto answer = [amx, params](Fit fit) {
+		writeCell(amx, params[10], cell(fit));
+		return cell(fit == Fit::Fits);
+	};
+	const A3D::VehicleTraits* traits = vehicleTraits(model);
+	JPH::ShapeRefC shape = traits != nullptr ? vehicleShape(model) : nullptr;
+	if (shape == nullptr) {
+		return answer(Fit::NotLand);
+	}
+	if (!finite(place) || !finite(angle) || !finite(reach) || reach <= 0.0f) {
+		return answer(Fit::NoGround);
+	}
+	JPH::Quat heading = toJolt(Vector3(0.0f, 0.0f, angle));
+	uint32_t ground = flags & (CollideMap | CollideStatic | CollideObjects);
+	std::array<Vector3, std::size(Wheels)> wheels;
+	size_t count = 0;
+	for (Part part : Wheels) {
+		Vector3 offset;
+		if (!partOffset(model, int(part), offset) || std::any_of(wheels.begin(), wheels.begin() + count, [offset](Vector3 wheel) { return wheel.x == offset.x && wheel.y == offset.y; })) {
+			continue;
+		}
+		JPH::Vec3 aside = heading * JPH::Vec3(offset.x, offset.y, 0.0f);
+		float z;
+		if (!findGround(Vector3(place.x + aside.GetX(), place.y + aside.GetY(), place.z + reach), reach * 2.0f, world, ground, interior, z)) {
+			return answer(Fit::NoGround);
+		}
+		wheels[count++] = Vector3(offset.x, offset.y, z);
+	}
+	if (count < 2) {
+		return answer(Fit::NotLand);
+	}
+
+	auto plane = [&wheels, count](size_t skipped, bool& tilts) {
+		Vector3 mean(0.0f);
+		for (size_t i = 0; i != count; ++i) {
+			mean += i != skipped ? wheels[i] : Vector3(0.0f);
+		}
+		mean /= float(count - (skipped < count ? 1 : 0));
+		float uu = 0.0f;
+		float vv = 0.0f;
+		float uv = 0.0f;
+		float ug = 0.0f;
+		float vg = 0.0f;
+		for (size_t i = 0; i != count; ++i) {
+			Vector3 off = wheels[i] - mean;
+			if (i == skipped) {
+				continue;
+			}
+			uu += off.x * off.x;
+			vv += off.y * off.y;
+			uv += off.x * off.y;
+			ug += off.x * off.z;
+			vg += off.y * off.z;
+		}
+		float determinant = uu * vv - uv * uv;
+		float across = determinant > InLine ? (ug * vv - vg * uv) / determinant : 0.0f;
+		float along = determinant > InLine ? (vg * uu - ug * uv) / determinant : vv > InLine ? vg / vv : 0.0f;
+		tilts = determinant > InLine;
+		return Vector3(mean.z - across * mean.x - along * mean.y, across, along);
+	};
+	bool tilts;
+	Vector3 surface = plane(count, tilts);
+	float lean = std::sqrt(1.0f + surface.y * surface.y + surface.z * surface.z);
+	JPH::Vec3 up = heading * JPH::Vec3(-surface.y, -surface.z, 1.0f).Normalized();
+	JPH::Quat rotation = (JPH::Quat::sFromTo(JPH::Vec3::sAxisZ(), up) * heading).Normalized();
+	float placeZ = surface.x + traits->height * lean;
+
+	writeFloat(amx, params[6], placeZ);
+	writeVector(amx, params, 7, toEuler(rotation));
+	for (size_t i = 0; tilts && count > 3 && i != count; ++i) {
+		bool others;
+		Vector3 rest = plane(i, others);
+		if (others && std::abs(wheels[i].z - (rest.x + rest.y * wheels[i].x + rest.z * wheels[i].y)) > step) {
+			return answer(Fit::Uneven);
+		}
+	}
+	if (std::acos(1.0f / lean) > JPH::DegreesToRadians(slope)) {
+		return answer(Fit::Steep);
+	}
+	float clearance = traits->height + shape->GetLocalBounds().mMin.GetZ() + shape->GetCenterOfMass().GetZ();
+	float level;
+	if (waterLevel(place.x, place.y, level) && level > surface.x + std::max(clearance, 0.0f)) {
+		return answer(Fit::Water);
+	}
+	JPH::RVec3 centre = JPH::RVec3(place.x, place.y, placeZ) + up * std::max(RoomGap - clearance, 0.0f);
+	JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(rotation, centre);
+	if (touching(shape, transform, world, flags, interior)) {
+		return answer(Fit::Taken);
+	}
+	if ((flags & CollideVehicles) == 0) {
+		return answer(Fit::Fits);
+	}
+	State& s = state();
+	JPH::CollideShapeSettings settings;
+	host::readVehicles();
+	for (int vehicleid : s.bodilessVehicles) {
+		host::VehicleView vehicle;
+		if (!host::vehicle(vehicleid, vehicle, true) || (world >= 0 && vehicle.world != world) || (interior >= 0 && vehicle.interior != interior)) {
+			continue;
+		}
+		JPH::ShapeRefC other = vehicleShape(vehicle.model);
+		if (other == nullptr) {
+			continue;
+		}
+		JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> collector;
+		JPH::RMat44 placed = JPH::RMat44::sRotationTranslation(vehicleRotation(vehicle.rotation), JPH::RVec3(vehicle.position.x, vehicle.position.y, vehicle.position.z));
+		JPH::CollisionDispatch::sCollideShapeVsShape(shape, other, JPH::Vec3::sReplicate(1.0f), JPH::Vec3::sReplicate(1.0f), transform.PreTranslated(shape->GetCenterOfMass()), placed.PreTranslated(other->GetCenterOfMass()), {}, {}, settings, collector);
+		if (collector.HadHit()) {
+			return answer(Fit::Taken);
+		}
+	}
+	return answer(Fit::Fits);
+}
+
 cell AMX_NATIVE_CALL A3D_EulerToQuaternion(AMX* amx, const cell* params) {
 	GTAQuat rotation(readVector(params, 1));
 	writeFloat(amx, params[4], rotation.q.w);
@@ -228,6 +384,7 @@ const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_GetVehiclePositionOffset", A3D_GetVehiclePositionOffset },
 	{ "A3D_GetVehiclePartPosition", A3D_GetVehiclePartPosition },
 	{ "A3D_GetVehicleRestHeight", A3D_GetVehicleRestHeight },
+	{ "A3D_FitVehicle", A3D_FitVehicle },
 };
 
 }

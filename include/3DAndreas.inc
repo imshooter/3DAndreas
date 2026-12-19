@@ -168,6 +168,16 @@ enum A3D_PART {
     A3D_PART_MIDDLE_RIGHT_WHEEL
 };
 
+enum A3D_FIT {
+    A3D_FIT_OK,
+    A3D_FIT_NOT_LAND,
+    A3D_FIT_NO_GROUND,
+    A3D_FIT_UNEVEN,
+    A3D_FIT_STEEP,
+    A3D_FIT_WATER,
+    A3D_FIT_TAKEN
+};
+
 #define INVALID_ROUTE_ID                (Route:-1)
 
 #define INVALID_DISC_TABLE_ID           (DiscTable:-1)
@@ -1872,6 +1882,39 @@ native bool:A3D_GetVehiclePartPosition(vehicleid, A3D_PART:part, &Float:x, &Floa
  *             - `0.0` the model is not a land vehicle players drive
  */
 native Float:A3D_GetVehicleRestHeight(modelid);
+
+/**
+ * @brief      Whether a land vehicle fits standing at a place and facing an angle, and the height to
+ *             make it at so it neither drops nor sinks.
+ *
+ * The ground under each wheel is looked for from `reach` over `z` to `reach` under it, among what
+ * `flags` holds of the map, static objects and objects. The wheels set a plane, and each wheel may
+ * stand off it by up to `step`. The body then stands over the plane as the springs of the game hold
+ * it, and the room its collision takes must be clear of what `flags` holds, its own ground left out.
+ * Water over the ground at the place must not reach the body.
+ *
+ * @param      modelid     The model of the vehicle.
+ * @param      x           Where it stands on the X axis.
+ * @param      y           Where it stands on the Y axis.
+ * @param      z           Around where its ground is.
+ * @param      angle       Where it faces, as the angle of `CreateVehicle`.
+ * @param      placeZ      The height to make it at, written once each wheel has ground.
+ * @param      rx          How it leans on the ground about the X axis, written with `placeZ`.
+ * @param      ry          How it leans on the ground about the Y axis.
+ * @param      rz          Its angle with the lean.
+ * @param      result      Why it does not fit, `A3D_FIT_OK` when it does.
+ * @param      slope       The steepest ground it may stand on, in degrees.
+ * @param      step        How far the ground under one wheel may stand off the plane of the others,
+ *                         in metres.
+ * @param      reach       How far over and under `z` the ground is looked for.
+ * @param      worldid     Virtual world, or `-1` for every one.
+ * @param      flags       What is ground and what takes room.
+ * @param      interiorid  Interior, or `-1` for every one.
+ *
+ * @return     - `true` it fits
+ *             - `false` it does not, or the model is not a land vehicle players drive
+ */
+native bool:A3D_FitVehicle(modelid, Float:x, Float:y, Float:z, Float:angle, &Float:placeZ, &Float:rx = 0.0, &Float:ry = 0.0, &Float:rz = 0.0, &A3D_FIT:result = A3D_FIT_OK, Float:slope = 20.0, Float:step = 0.3, Float:reach = 3.0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
 
 /**
  * @brief      Find the best route between two points along the paths of the game.

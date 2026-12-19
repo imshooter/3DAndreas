@@ -1058,6 +1058,13 @@ int roadPath(Vector3 from, Vector3 to, int type, float heading, int lane, A3D::R
 const A3D::VehicleTraits* vehicleTraits(int modelid);
 
 /**
+ * @brief      The shape of a vehicle model: the convex hull of its collision in the game, or the box of
+ *             its size in open.mp, which is larger and as tall from end to end, for a model with no
+ *             collision. Made once a model and kept.
+ */
+JPH::ShapeRefC vehicleShape(int model);
+
+/**
  * @brief      Stop building the route networks and reading the navigation mesh, and forget them.
  */
 void stopRoutes();

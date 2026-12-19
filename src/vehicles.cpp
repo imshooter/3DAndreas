@@ -28,10 +28,27 @@ constexpr float LeadSlack = 1.0f;
 constexpr float StillVehicle = 0.01f;
 constexpr float ThereSquared = 0.000001f;
 
-/**
- * The shape of a vehicle model: the convex hull of its collision in the game, or the box of its size in
- * open.mp, which is larger and as tall from end to end, for a model with no collision.
- */
+void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector3 position, JPH::QuatArg rotation, int world, int interior) {
+	State& s = state();
+	JPH::BodyCreationSettings settings(shape, JPH::RVec3(position.x, position.y, position.z), rotation, JPH::EMotionType::Kinematic, playerLayer());
+	settings.mUserData = userData(Kind::Vehicle, vehicleid);
+	settings.mRestitution = 1.0f;
+	JPH::BodyID id = addBody(settings, world, interior, JPH::EActivation::DontActivate);
+	s.vehicleBodies[vehicleid] = id;
+	s.vehicleModels[vehicleid] = model;
+	s.vehicleWorlds[vehicleid] = world;
+	s.vehicleInteriors[vehicleid] = interior;
+	s.vehiclePositions[vehicleid] = position;
+	s.vehicleMoving[vehicleid] = 0;
+}
+
+}
+
+const A3D::VehicleTraits* vehicleTraits(int modelid) {
+	int index = modelid - 400;
+	return index >= 0 && index < int(VehicleTraitsTable.size()) && VehicleTraitsTable[size_t(index)].height > 0.0f ? &VehicleTraitsTable[size_t(index)] : nullptr;
+}
+
 JPH::ShapeRefC vehicleShape(int model) {
 	State& s = state();
 	auto found = s.vehicleShapes.find(model);
@@ -58,27 +75,6 @@ JPH::ShapeRefC vehicleShape(int model) {
 	}
 	s.vehicleShapes.emplace(model, shape);
 	return shape;
-}
-
-void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector3 position, JPH::QuatArg rotation, int world, int interior) {
-	State& s = state();
-	JPH::BodyCreationSettings settings(shape, JPH::RVec3(position.x, position.y, position.z), rotation, JPH::EMotionType::Kinematic, playerLayer());
-	settings.mUserData = userData(Kind::Vehicle, vehicleid);
-	settings.mRestitution = 1.0f;
-	JPH::BodyID id = addBody(settings, world, interior, JPH::EActivation::DontActivate);
-	s.vehicleBodies[vehicleid] = id;
-	s.vehicleModels[vehicleid] = model;
-	s.vehicleWorlds[vehicleid] = world;
-	s.vehicleInteriors[vehicleid] = interior;
-	s.vehiclePositions[vehicleid] = position;
-	s.vehicleMoving[vehicleid] = 0;
-}
-
-}
-
-const A3D::VehicleTraits* vehicleTraits(int modelid) {
-	int index = modelid - 400;
-	return index >= 0 && index < int(VehicleTraitsTable.size()) && VehicleTraitsTable[size_t(index)].height > 0.0f ? &VehicleTraitsTable[size_t(index)] : nullptr;
 }
 
 JPH::Quat vehicleRotation(const glm::quat& rotation) {
