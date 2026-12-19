@@ -183,7 +183,7 @@ cell AMX_NATIVE_CALL A3D_GetActorsOnScreen(AMX* amx, const cell* params) {
 	float range = readFloat(params, 5);
 	std::vector<int> candidates;
 	std::vector<std::pair<float, int>> found;
-	actorsAround(view.position, range, candidates);
+	actorsAround(view.position, range + ChestHeight, candidates);
 	for (int actorid : candidates) {
 		host::ActorView actor;
 		if (!host::actor(actorid, actor) || actor.world != view.world) {

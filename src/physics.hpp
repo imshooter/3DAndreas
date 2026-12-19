@@ -772,9 +772,8 @@ void addActor(int actorid);
 
 /**
  * The actors that may stand within `radius` of a point, for a search to check against the place the
- * server has for each: those whose body the broadphase finds near it, and those made since the last
- * step, which have no body yet, so none comes twice. Every actor before the world starts. A body holds
- * the place of its actor and its chest, `ChestHeight` above, so a search of chests looks as far.
+ * server has for each: those whose place at the last step lies within it, and those made since, which
+ * have no place yet, so none comes twice. Every actor before the world starts.
  */
 void actorsAround(Vector3 centre, float radius, std::vector<int>& actors);
 

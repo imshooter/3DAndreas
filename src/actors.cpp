@@ -1,8 +1,6 @@
 #include "physics.hpp"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
-#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
-#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 
 #include <algorithm>
 
@@ -91,12 +89,10 @@ void actorsAround(Vector3 centre, float radius, std::vector<int>& actors) {
 		}
 		return;
 	}
-	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> collector;
-	s.system->GetBroadPhaseQuery().CollideSphere(JPH::Vec3(centre.x, centre.y, centre.z), radius, collector, onlyMoving(), onlyPlayerLayer());
-	for (const JPH::BodyID& id : collector.mHits) {
-		uint64_t data = recalledData(id);
-		int actorid = indexOf(data);
-		if (kindOf(data) == Kind::Actor && actorid >= 0 && actorid < int(s.actorBodies.size()) && s.actorBodies[size_t(actorid)] == id) {
+	float reach = radius * radius;
+	for (int actorid = 0; actorid != int(s.actorBodies.size()); ++actorid) {
+		Vector3 offset = s.actorPositions[size_t(actorid)] - centre;
+		if (!s.actorBodies[size_t(actorid)].IsInvalid() && glm::dot(offset, offset) <= reach) {
 			actors.push_back(actorid);
 		}
 	}

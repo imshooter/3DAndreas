@@ -762,7 +762,7 @@ cell AMX_NATIVE_CALL A3D_GetActorsInCone(AMX* amx, const cell* params) {
 	bool sight = params[12] != 0;
 	std::vector<int> candidates;
 	std::vector<std::pair<float, int>> found;
-	actorsAround(apex, range, candidates);
+	actorsAround(apex, range + ChestHeight, candidates);
 	for (int actorid : candidates) {
 		host::ActorView actor;
 		if (!host::actor(actorid, actor) || (world >= 0 && actor.world != world)) {

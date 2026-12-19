@@ -31,9 +31,9 @@
  * synced yet turns by the angle it was made with. An empty vehicle takes the interior of the last
  * player who sat in it, `0` before.
  *
- * Searches of vehicles and actors look for their bodies, so one a script moves, as with
- * `SetActorPos`, is found at its new place from the next step, a sixtieth of a second at the default
- * `rate`.
+ * Searches of vehicles and actors start from where the last step left them, so one a script moves,
+ * as with `SetActorPos`, is found at its new place from the next step, a sixtieth of a second at the
+ * default `rate`.
  *
  * Bodies and queries belong to a virtual world and an interior, `-1` meaning every one. Players,
  * vehicles and the camera follow theirs, and each piece of the map keeps the interior of the game.
