@@ -1929,12 +1929,14 @@ native Float:A3D_GetVehicleRestHeight(modelid);
  * @brief      Whether a land vehicle fits standing at a place and facing an angle, and the height to
  *             make it at so it neither drops nor sinks.
  *
- * The ground under each wheel is the surface nearest `z` within `reach` over and under it, among what
- * `flags` holds of the map, static objects and objects, so a beam or a roof over the place is not
- * taken for it. The wheels set a plane, and each wheel may stand off it by up to `step`. The body
- * then stands over the plane as the springs of the game hold it, and the room its collision takes
- * must be clear of what `flags` holds, its own ground left out. Water over the ground at the place
- * must not reach the body.
+ * The ground under each wheel is the first surface down from `reach` over `z` to `reach` under it,
+ * among what `flags` holds of the map, static objects and objects. One higher than `slope` and `step`
+ * let the wheel stand over `z`, with ground under it, is a beam or a roof over the place, and the
+ * ground under it counts. The wheels set a plane, and each wheel may stand off it by up to `step`.
+ * The body then stands over the plane as the springs of the game hold it, and the room its collision
+ * takes must be clear of what `flags` holds, its own ground left out. With `sides` or `ends` the room
+ * is the box round the body widened by them, so it has space to drive off. Water over the ground at
+ * the place must not reach the body.
  *
  * @param      modelid     The model of the vehicle.
  * @param      x           Where it stands on the X axis.
@@ -1950,6 +1952,8 @@ native Float:A3D_GetVehicleRestHeight(modelid);
  * @param      step        How far the ground under one wheel may stand off the plane of the others,
  *                         in metres.
  * @param      reach       How far over and under `z` the ground is looked for.
+ * @param      sides       Room to keep clear on each side of the body, in metres.
+ * @param      ends        Room to keep clear before and behind the body, in metres.
  * @param      worldid     Virtual world, or `-1` for every one.
  * @param      flags       What is ground and what takes room.
  * @param      interiorid  Interior, or `-1` for every one.
@@ -1957,7 +1961,7 @@ native Float:A3D_GetVehicleRestHeight(modelid);
  * @return     - `true` it fits
  *             - `false` it does not, or the model is not a land vehicle players drive
  */
-native bool:A3D_FitVehicle(modelid, Float:x, Float:y, Float:z, Float:angle, &Float:placeZ, &Float:rx = 0.0, &Float:ry = 0.0, &Float:rz = 0.0, &A3D_FIT:result = A3D_FIT_OK, Float:slope = 20.0, Float:step = 0.3, Float:reach = 3.0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
+native bool:A3D_FitVehicle(modelid, Float:x, Float:y, Float:z, Float:angle, &Float:placeZ, &Float:rx = 0.0, &Float:ry = 0.0, &Float:rz = 0.0, &A3D_FIT:result = A3D_FIT_OK, Float:slope = 20.0, Float:step = 0.3, Float:reach = 3.0, Float:sides = 0.0, Float:ends = 0.0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
 
 /**
  * @brief      Find the best route between two points along the paths of the game.

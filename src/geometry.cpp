@@ -3,6 +3,7 @@
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
 
 #include <Server/Components/Vehicles/vehicle_models.hpp>
 
@@ -58,6 +59,7 @@ constexpr float InLine = 0.0001f;
  * nearer the ground than that.
  */
 constexpr float RoomGap = 0.05f;
+
 
 JPH::Vec3 joltVector(Vector3 vector) {
 	return JPH::Vec3(vector.x, vector.y, vector.z);
@@ -219,9 +221,10 @@ cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
 	float slope = readFloat(params, 11);
 	float step = readFloat(params, 12);
 	float reach = readFloat(params, 13);
-	int world = params[14];
-	uint32_t flags = uint32_t(params[15]);
-	int interior = params[16];
+	JPH::Vec3 margins(std::max(readFloat(params, 14), 0.0f), std::max(readFloat(params, 15), 0.0f), 0.0f);
+	int world = params[16];
+	uint32_t flags = uint32_t(params[17]);
+	int interior = params[18];
 	auto answer = [amx, params](Fit fit) {
 		writeCell(amx, params[10], cell(fit));
 		return cell(fit == Fit::Fits);
@@ -231,11 +234,12 @@ cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
 	if (shape == nullptr) {
 		return answer(Fit::NotLand);
 	}
-	if (!finite(place) || !finite(angle) || !finite(reach) || reach <= 0.0f) {
+	if (!finite(place) || !finite(angle) || !finite(reach) || reach <= 0.0f || !finite(gameVector(margins))) {
 		return answer(Fit::NoGround);
 	}
 	JPH::Quat heading = toJolt(Vector3(0.0f, 0.0f, angle));
 	uint32_t ground = flags & (CollideMap | CollideStatic | CollideObjects);
+	float climb = std::tan(JPH::DegreesToRadians(std::clamp(slope, 0.0f, 89.0f)));
 	std::array<Vector3, std::size(Wheels)> wheels;
 	size_t count = 0;
 	for (Part part : Wheels) {
@@ -249,8 +253,9 @@ cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
 		if (!findGround(under + Vector3(0.0f, 0.0f, reach), reach * 2.0f, world, ground, interior, z)) {
 			return answer(Fit::NoGround);
 		}
+		float rise = std::max(step, 0.0f) + std::sqrt(offset.x * offset.x + offset.y * offset.y) * climb;
 		float below;
-		if (z > place.z && findGround(under, reach, world, ground, interior, below) && place.z - below < z - place.z) {
+		if (z > place.z + rise && findGround(under + Vector3(0.0f, 0.0f, rise), reach + rise, world, ground, interior, below)) {
 			z = below;
 		}
 		wheels[count++] = Vector3(offset.x, offset.y, z);
@@ -313,7 +318,14 @@ cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
 	}
 	JPH::RVec3 centre = JPH::RVec3(place.x, place.y, placeZ) + up * std::max(RoomGap - clearance, 0.0f);
 	JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(rotation, centre);
-	if (touching(shape, transform, world, flags, interior)) {
+	JPH::AABox bounds = shape->GetLocalBounds();
+	JPH::Vec3 half = bounds.GetExtent() + margins;
+	JPH::BoxShape box(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()));
+	box.SetEmbedded();
+	bool boxed = margins.GetX() > 0.0f || margins.GetY() > 0.0f;
+	const JPH::Shape* room = boxed ? static_cast<const JPH::Shape*>(&box) : shape.GetPtr();
+	JPH::RMat44 roomPlace = boxed ? transform.PreTranslated(shape->GetCenterOfMass() + bounds.GetCenter()) : transform;
+	if (touching(room, roomPlace, world, flags, interior)) {
 		return answer(Fit::Taken);
 	}
 	if ((flags & CollideVehicles) == 0) {
@@ -333,7 +345,7 @@ cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
 		}
 		JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> collector;
 		JPH::RMat44 placed = JPH::RMat44::sRotationTranslation(vehicleRotation(vehicle.rotation), JPH::RVec3(vehicle.position.x, vehicle.position.y, vehicle.position.z));
-		JPH::CollisionDispatch::sCollideShapeVsShape(shape, other, JPH::Vec3::sReplicate(1.0f), JPH::Vec3::sReplicate(1.0f), transform.PreTranslated(shape->GetCenterOfMass()), placed.PreTranslated(other->GetCenterOfMass()), {}, {}, settings, collector);
+		JPH::CollisionDispatch::sCollideShapeVsShape(room, other, JPH::Vec3::sReplicate(1.0f), JPH::Vec3::sReplicate(1.0f), roomPlace.PreTranslated(room->GetCenterOfMass()), placed.PreTranslated(other->GetCenterOfMass()), {}, {}, settings, collector);
 		if (collector.HadHit()) {
 			return answer(Fit::Taken);
 		}
