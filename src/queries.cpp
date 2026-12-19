@@ -33,7 +33,6 @@ constexpr float InTheWay = 0.1f;
  * How far a contact may reach into the swept shape and still only touch it.
  */
 constexpr float TouchDepth = 0.01f;
-constexpr float DegreesToRadians = 3.14159265f / 180.0f;
 
 uint32_t bitOf(Kind kind) {
 	switch (kind) {
@@ -700,7 +699,7 @@ cell AMX_NATIVE_CALL A3D_GetPlayersInCone(AMX* amx, const cell* params) {
 		return 0;
 	}
 	direction /= length;
-	float cosine = std::cos(readFloat(params, 7) * DegreesToRadians);
+	float cosine = std::cos(JPH::DegreesToRadians(readFloat(params, 7)));
 	int world = params[11];
 	bool sight = params[13] != 0;
 	std::vector<std::pair<float, int>> found;
@@ -787,7 +786,7 @@ cell AMX_NATIVE_CALL A3D_GetActorsInCone(AMX* amx, const cell* params) {
 		return 0;
 	}
 	direction /= length;
-	float cosine = std::cos(readFloat(params, 7) * DegreesToRadians);
+	float cosine = std::cos(JPH::DegreesToRadians(readFloat(params, 7)));
 	int world = params[11];
 	bool sight = params[12] != 0;
 	std::vector<int> candidates;

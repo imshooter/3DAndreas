@@ -11,7 +11,6 @@ constexpr float ScreenHeight = 448.0f;
 constexpr float NearPlane = 0.1f;
 constexpr float DefaultFieldOfView = 70.0f;
 constexpr float DefaultAspectRatio = 4.0f / 3.0f;
-constexpr float DegreesToRadians = 3.14159265f / 180.0f;
 
 struct View {
 	Vector3 position;
@@ -44,7 +43,7 @@ bool viewer(const cell* params, View& view, host::PlayerView& player) {
 	view.up = glm::cross(view.right, view.front);
 	float fieldOfView = aim.zoom > 1.0f ? aim.zoom : DefaultFieldOfView;
 	float aspectRatio = aim.aspect > 0.5f ? aim.aspect : DefaultAspectRatio;
-	view.wide = std::tan(fieldOfView * 0.5f * DegreesToRadians);
+	view.wide = std::tan(JPH::DegreesToRadians(fieldOfView * 0.5f));
 	view.tall = view.wide / aspectRatio;
 	view.world = player.world;
 	view.interior = player.interior;
