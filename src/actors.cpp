@@ -101,8 +101,6 @@ void actorsAround(Vector3 centre, float radius, std::vector<int>& actors) {
 		}
 	}
 	actors.insert(actors.end(), s.bodilessActors.begin(), s.bodilessActors.end());
-	std::sort(actors.begin(), actors.end());
-	actors.erase(std::unique(actors.begin(), actors.end()), actors.end());
 }
 
 void removeActor(int actorid) {

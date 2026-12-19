@@ -51,6 +51,21 @@ bool:Lists(actorid, count) {
     return false;
 }
 
+/**
+ * Marks the actors a search found in `gListed`, and whether none came twice.
+ */
+bool:Unique(count) {
+    new bool:ok = true;
+    for (new i; i != count; ++i) {
+        if (gListed[gFoundList[i]]) {
+            ok = false;
+            printf("[actorsearch] actor %d listed twice", gFoundList[i]);
+        }
+        gListed[gFoundList[i]] = true;
+    }
+    return ok;
+}
+
 main() {}
 
 public OnGameModeInit() {
@@ -69,10 +84,7 @@ public OnGameModeInit() {
  */
 bool:SphereAgrees(Float:x, Float:y, Float:z, Float:radius, world) {
     new const count = A3D_GetActorsInSphere(x, y, z, radius, gFoundList, sizeof (gFoundList), world);
-    new bool:ok = true;
-    for (new i; i != count; ++i) {
-        gListed[gFoundList[i]] = true;
-    }
+    new bool:ok = Unique(count);
     for (new actorid; actorid != MAX_ACTORS; ++actorid) {
         if (!IsValidActor(actorid) || (world >= 0 && GetActorVirtualWorld(actorid) != world)) {
             continue;
@@ -102,10 +114,7 @@ bool:SphereAgrees(Float:x, Float:y, Float:z, Float:radius, world) {
 bool:ConeAgrees(Float:x, Float:y, Float:z, Float:heading, Float:angle, Float:range, world) {
     new const Float:dx = floatcos(heading, degrees), Float:dy = floatsin(heading, degrees), Float:cosine = floatcos(angle, degrees);
     new const count = A3D_GetActorsInCone(x, y, z, dx, dy, 0.0, angle, range, gFoundList, sizeof (gFoundList), world);
-    new bool:ok = true;
-    for (new i; i != count; ++i) {
-        gListed[gFoundList[i]] = true;
-    }
+    new bool:ok = Unique(count);
     for (new actorid; actorid != MAX_ACTORS; ++actorid) {
         if (!IsValidActor(actorid) || (world >= 0 && GetActorVirtualWorld(actorid) != world)) {
             continue;
