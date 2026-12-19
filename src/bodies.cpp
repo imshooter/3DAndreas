@@ -652,6 +652,10 @@ void step(double elapsed) {
 	applyBuoyancy(delta);
 	applyTravel(delta);
 	if (s.travelling.empty() && s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody) == 0) {
+		// Bodies added one at a time slow every search until an update rebuilds the broadphase.
+		if (s.lookAround) {
+			s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
+		}
 		s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 		dispatchEvents();
 		return;
