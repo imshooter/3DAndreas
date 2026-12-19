@@ -98,6 +98,10 @@ void vehicleGone(int vehicleid) {
 	removeVehicle(vehicleid);
 }
 
+void actorMade(int actorid) {
+	addActor(actorid);
+}
+
 void actorGone(int actorid) {
 	removeActor(actorid);
 }

@@ -406,6 +406,7 @@ struct State {
 	std::vector<int> actorWorlds;
 	std::vector<Vector3> actorPositions;
 	std::vector<uint8_t> actorMoving;
+	std::vector<int> bodilessActors;
 	std::unordered_map<AMX*, Script> scripts;
 	RouteNetwork roadNetwork;
 	RouteNetwork walkNetwork;
@@ -763,6 +764,19 @@ void vehiclesAround(Vector3 centre, float radius, std::vector<int>& vehicles);
 void updateActors(float elapsed);
 
 void removeActor(int actorid);
+
+/**
+ * An actor the server made, which gets its body at the next step.
+ */
+void addActor(int actorid);
+
+/**
+ * The actors that may stand within `radius` of a point, for a search to check against the place the
+ * server has for each: those whose body the broadphase finds near it, and those made since the last
+ * step. Every actor before the world starts. A body holds the place of its actor and its chest,
+ * `ChestHeight` above, so a search of chests looks as far.
+ */
+void actorsAround(Vector3 centre, float radius, std::vector<int>& actors);
 
 /**
  * @brief      The upright capsule of a ped, shared by players and actors.

@@ -110,6 +110,13 @@ bool vehicle(int vehicleid, VehicleView& view, bool motion = false);
 void readVehicles();
 
 const std::vector<ActorView>& actors();
+bool actor(int actorid, ActorView& view);
+
+/**
+ * Read the actors of the server now if this tick has not, where a server reads them once a tick, so
+ * the sources hear of the actors made since. Nothing where they are read at each call.
+ */
+void readActors();
 
 /**
  * A global object, which every player sees.

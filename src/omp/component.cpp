@@ -158,6 +158,10 @@ public:
 		vehicleGone(vehicle.getID());
 	}
 
+	void onPoolEntryCreated(IActor& actor) override {
+		actorMade(actor.getID());
+	}
+
 	void onPoolEntryDestroyed(IActor& actor) override {
 		actorGone(actor.getID());
 	}

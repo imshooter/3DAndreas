@@ -1,6 +1,10 @@
 #include "physics.hpp"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+
+#include <algorithm>
 
 namespace physics {
 
@@ -67,10 +71,43 @@ void updateActors(float elapsed) {
 		s.actorMoving[actorid] = 1;
 		bodies.MoveKinematic(id, target, JPH::Quat::sIdentity(), elapsed);
 	}
+	s.bodilessActors.clear();
+}
+
+void addActor(int actorid) {
+	State& s = state();
+	if (std::find(s.bodilessActors.begin(), s.bodilessActors.end(), actorid) == s.bodilessActors.end()) {
+		s.bodilessActors.push_back(actorid);
+	}
+}
+
+void actorsAround(Vector3 centre, float radius, std::vector<int>& actors) {
+	State& s = state();
+	actors.clear();
+	host::readActors();
+	if (s.system == nullptr) {
+		for (const host::ActorView& actor : host::actors()) {
+			actors.push_back(actor.id);
+		}
+		return;
+	}
+	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> collector;
+	s.system->GetBroadPhaseQuery().CollideSphere(JPH::Vec3(centre.x, centre.y, centre.z), radius, collector, onlyMoving(), onlyPlayerLayer());
+	for (const JPH::BodyID& id : collector.mHits) {
+		uint64_t data = recalledData(id);
+		int actorid = indexOf(data);
+		if (kindOf(data) == Kind::Actor && actorid >= 0 && actorid < int(s.actorBodies.size()) && s.actorBodies[size_t(actorid)] == id) {
+			actors.push_back(actorid);
+		}
+	}
+	actors.insert(actors.end(), s.bodilessActors.begin(), s.bodilessActors.end());
+	std::sort(actors.begin(), actors.end());
+	actors.erase(std::unique(actors.begin(), actors.end()), actors.end());
 }
 
 void removeActor(int actorid) {
 	State& s = state();
+	s.bodilessActors.erase(std::remove(s.bodilessActors.begin(), s.bodilessActors.end(), actorid), s.bodilessActors.end());
 	if (actorid < 0 || actorid >= int(s.actorBodies.size()) || s.actorBodies[actorid].IsInvalid()) {
 		return;
 	}

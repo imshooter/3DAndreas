@@ -727,9 +727,12 @@ cell AMX_NATIVE_CALL A3D_GetActorsInSphere(AMX* amx, const cell* params) {
 	float radius = readFloat(params, 4);
 	int world = params[7];
 	bool sight = params[8] != 0;
+	std::vector<int> candidates;
 	std::vector<std::pair<float, int>> found;
-	for (const host::ActorView& actor : host::actors()) {
-		if (world >= 0 && actor.world != world) {
+	actorsAround(centre, radius, candidates);
+	for (int actorid : candidates) {
+		host::ActorView actor;
+		if (!host::actor(actorid, actor) || (world >= 0 && actor.world != world)) {
 			continue;
 		}
 		Vector3 position = actor.position;
@@ -757,9 +760,12 @@ cell AMX_NATIVE_CALL A3D_GetActorsInCone(AMX* amx, const cell* params) {
 	float cosine = std::cos(readFloat(params, 7) * DegreesToRadians);
 	int world = params[11];
 	bool sight = params[12] != 0;
+	std::vector<int> candidates;
 	std::vector<std::pair<float, int>> found;
-	for (const host::ActorView& actor : host::actors()) {
-		if (world >= 0 && actor.world != world) {
+	actorsAround(apex, range, candidates);
+	for (int actorid : candidates) {
+		host::ActorView actor;
+		if (!host::actor(actorid, actor) || (world >= 0 && actor.world != world)) {
 			continue;
 		}
 		Vector3 target = actor.position + Vector3(0.0f, 0.0f, ChestHeight);

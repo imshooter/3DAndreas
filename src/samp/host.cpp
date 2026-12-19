@@ -236,6 +236,9 @@ void readActors() {
 			view.position = vectorOf(values);
 			view.world = int(call(Native::GetActorVirtualWorld, { actorid }));
 			s.actorAt[size_t(actorid)] = int(s.actors.size()) - 1;
+			if (actorid >= int(before.size()) || before[size_t(actorid)] < 0) {
+				actorMade(actorid);
+			}
 		}
 	}
 	departures(before, s.actorAt, [](int actorid) {
@@ -409,6 +412,20 @@ void readVehicles() {
 const std::vector<ActorView>& actors() {
 	samp::readActors();
 	return server().actors;
+}
+
+bool actor(int actorid, ActorView& view) {
+	samp::readActors();
+	samp::Server& s = server();
+	if (actorid < 0 || actorid >= int(s.actorAt.size()) || s.actorAt[size_t(actorid)] < 0) {
+		return false;
+	}
+	view = s.actors[size_t(s.actorAt[size_t(actorid)])];
+	return true;
+}
+
+void readActors() {
+	samp::readActors();
 }
 
 int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance) {

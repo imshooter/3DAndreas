@@ -69,6 +69,12 @@ void fill(IVehicle& vehicle, VehicleView& view, bool motion) {
 	}
 }
 
+void fill(IActor& actor, ActorView& view) {
+	view.id = actor.getID();
+	view.position = actor.getPosition();
+	view.world = actor.getVirtualWorld();
+}
+
 IVehicle* vehicleOf(int vehicleid) {
 	omp::Server& s = omp::server();
 	return s.vehicles == nullptr ? nullptr : s.vehicles->get(vehicleid);
@@ -177,8 +183,6 @@ bool vehicle(int vehicleid, VehicleView& view, bool motion) {
 void readVehicles() {
 }
 
-
-
 const std::vector<ActorView>& actors() {
 	static std::vector<ActorView> views;
 	omp::Server& s = omp::server();
@@ -187,12 +191,22 @@ const std::vector<ActorView>& actors() {
 		return views;
 	}
 	for (IActor* actor : *s.actors) {
-		ActorView& view = views.emplace_back();
-		view.id = actor->getID();
-		view.position = actor->getPosition();
-		view.world = actor->getVirtualWorld();
+		fill(*actor, views.emplace_back());
 	}
 	return views;
+}
+
+bool actor(int actorid, ActorView& view) {
+	omp::Server& s = omp::server();
+	IActor* actor = s.actors == nullptr ? nullptr : s.actors->get(actorid);
+	if (actor == nullptr) {
+		return false;
+	}
+	fill(*actor, view);
+	return true;
+}
+
+void readActors() {
 }
 
 int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance) {

@@ -30,11 +30,13 @@ void scriptLoaded(tagAMX* amx);
 void scriptUnloaded(tagAMX* amx);
 
 /**
- * A player left, a vehicle was made, or a vehicle, actor or object of the server was destroyed.
+ * A player left, a vehicle or an actor was made, or a vehicle, actor or object of the server was
+ * destroyed.
  */
 void playerLeft(int playerid);
 void vehicleMade(int vehicleid);
 void vehicleGone(int vehicleid);
+void actorMade(int actorid);
 void actorGone(int actorid);
 void objectGone(int objectid);
 

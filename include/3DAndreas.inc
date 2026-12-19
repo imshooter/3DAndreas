@@ -18,8 +18,8 @@
  * changes nothing and returns `false`, or `INVALID_PHYSIC_ID` when it creates.
  *
  * The same world answers questions about the map: what a segment hits, where the ground is, whether
- * two points see each other, what a sphere or a box overlaps, and which players and vehicles stand
- * inside a sphere or a cone.
+ * two points see each other, what a sphere or a box overlaps, and which players, vehicles and actors
+ * stand inside a sphere or a cone.
  *
  * Players on foot and actors are upright capsules and vehicles take the shape of their collision in
  * the game, the bonnet lower than the roof, or the box of their size for a model without one, moved
@@ -30,6 +30,10 @@
  * On SA-MP the plugin reads the players, vehicles and actors once a tick, and a vehicle no client
  * synced yet turns by the angle it was made with. An empty vehicle takes the interior of the last
  * player who sat in it, `0` before.
+ *
+ * Searches of vehicles and actors look for their bodies, so one a script moves, as with
+ * `SetActorPos`, is found at its new place from the next step, a sixtieth of a second at the default
+ * `rate`.
  *
  * Bodies and queries belong to a virtual world and an interior, `-1` meaning every one. Players,
  * vehicles and the camera follow theirs, and each piece of the map keeps the interior of the game.
