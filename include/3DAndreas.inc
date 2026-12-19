@@ -1035,6 +1035,48 @@ native bool:A3D_SweepSphere(Float:radius, Float:startX, Float:startY, Float:star
 native bool:A3D_SweepModel(modelid, Float:startX, Float:startY, Float:startZ, Float:endX, Float:endY, Float:endZ, Float:rx, Float:ry, Float:rz, &Float:x, &Float:y, &Float:z, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
 
 /**
+ * @brief      Lower a model from a place until it rests on what lies under it, and give where and
+ *             how it rests, to put an object down on the ground, a table or a pile.
+ *
+ * The model comes down as it is drawn, as with `A3D_SweepModel`, so whatever part of it meets
+ * something first holds it. With `align` it first leans with the surface under the place, its
+ * rotation turned as it would stand on level ground. A model that already touches something where
+ * it starts rests with its lowest point on the surface under the place instead. Water is not
+ * ground: the model rests on what lies under it.
+ *
+ * @param      modelid     Model to put down, custom models included.
+ * @param      x           Where it starts on the X axis.
+ * @param      y           Where it starts on the Y axis.
+ * @param      z           Where it starts on the Z axis, over where it is to rest.
+ * @param      rx          Rotation of the model on level ground on the X axis.
+ * @param      ry          Rotation on the Y axis.
+ * @param      rz          Rotation on the Z axis.
+ * @param      restX       Position where it rests on the X axis.
+ * @param      restY       Position on the Y axis.
+ * @param      restZ       Position on the Z axis.
+ * @param      restRX      Rotation it rests with on the X axis.
+ * @param      restRY      Rotation on the Y axis.
+ * @param      restRZ      Rotation on the Z axis.
+ * @param      normalX     Normal of the surface under the place on the X axis.
+ * @param      normalY     Normal on the Y axis.
+ * @param      normalZ     Normal on the Z axis.
+ * @param      type        What it rests on.
+ * @param      hitid       Model of the map object, or the physics object, static object, player,
+ *                         vehicle or actor it rests on.
+ * @param      material    Surface of the game it rests on, see `A3D_GetMaterialName`.
+ * @param      align       Whether it leans with the surface.
+ * @param      depth       How far under `z` it may come down.
+ * @param      worldid     Virtual world to look in, or `-1` for every world.
+ * @param      flags       What it may rest on.
+ * @param      interiorid  Interior it applies to, or `-1` for every interior.
+ *
+ * @return     - `true` it rests
+ *             - `false` nothing lies under it within `depth`, the database does not know how the
+ *               model is drawn, or a value is not finite
+ */
+native bool:A3D_RestModel(modelid, Float:x, Float:y, Float:z, Float:rx, Float:ry, Float:rz, &Float:restX, &Float:restY, &Float:restZ, &Float:restRX = 0.0, &Float:restRY = 0.0, &Float:restRZ = 0.0, &Float:normalX = 0.0, &Float:normalY = 0.0, &Float:normalZ = 0.0, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, bool:align = true, Float:depth = 10.0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
+
+/**
  * @brief      Find everything a sphere overlaps.
  *
  * @param      x           Centre on the X axis.

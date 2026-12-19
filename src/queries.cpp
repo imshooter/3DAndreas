@@ -416,8 +416,8 @@ public:
 	void AddHit(const JPH::ShapeCastResult& result) override {
 		JPH::Vec3 axis = result.mPenetrationAxis;
 		bool facing = !axis.IsNearZero() && axis.Normalized().Dot(direction_) >= InTheWay;
-			touches_.push_back(result);
 		if (!facing && result.mPenetrationDepth < TouchDepth) {
+			touches_.push_back(result);
 			return;
 		}
 		float early = result.GetEarlyOutFraction();
@@ -427,6 +427,7 @@ public:
 			hadHit_ = true;
 		}
 	}
+
 	/**
 	 * Takes the nearest touch before the hit whose surface faces the cast by `InTheWay` or more, with
 	 * the cast starting at `base`.
@@ -450,7 +451,6 @@ public:
 		}
 	}
 
-
 	bool hadHit() const {
 		return hadHit_;
 	}
@@ -462,29 +462,29 @@ public:
 private:
 	JPH::Vec3 direction_;
 	JPH::ShapeCastResult hit_;
-	std::vector<JPH::ShapeCastResult> touches_;
 	bool hadHit_ = false;
+	std::vector<JPH::ShapeCastResult> touches_;
 };
 
 /**
  * Moves a shape turned by `rotation` from `from` towards `to` and finds where its position stands
  * when it first touches something in its way.
  */
-bool sweepShape(const JPH::Shape* shape, Vector3 from, Vector3 to, Vector3 rotation, int world, uint32_t flags, QueryHit& hit, int interior) {
+bool sweepShape(const JPH::Shape* shape, Vector3 from, Vector3 to, JPH::QuatArg rotation, int world, uint32_t flags, QueryHit& hit, int interior) {
 	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
 	if (direction.IsNearZero()) {
 		return false;
 	}
-	JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(shape, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(toJolt(rotation), toJoltPoint(from)), direction);
+	JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(shape, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(rotation, toJoltPoint(from)), direction);
 	JPH::ShapeCastSettings settings;
 	settings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
 	settings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
 	settings.mReturnDeepestPoint = true;
 	AheadCollector collector(direction);
 	QueryFilter filter(world, flags, interior);
-	collector.judgeTouches(toJoltPoint(from));
 	s.system->GetNarrowPhaseQuery().CastShape(cast, settings, toJoltPoint(from), collector, {}, {}, filter);
+	collector.judgeTouches(toJoltPoint(from));
 	if (!collector.hadHit()) {
 		return false;
 	}
@@ -615,7 +615,7 @@ cell AMX_NATIVE_CALL A3D_SweepModel(AMX* amx, const cell* params) {
 	Vector3 rotation = readVector(params, 8);
 	const JPH::Shape* shape = finite(rotation) ? findDrawnShape(params[1]) : nullptr;
 	QueryHit hit;
-	if (shape == nullptr || !sweepShape(shape, readVector(params, 2), to, rotation, params[17], uint32_t(params[18]), hit, optional(params, 19, -1))) {
+	if (shape == nullptr || !sweepShape(shape, readVector(params, 2), to, toJolt(rotation), params[17], uint32_t(params[18]), hit, optional(params, 19, -1))) {
 		writeVector(amx, params, 11, to);
 		return false;
 	}
@@ -623,6 +623,38 @@ cell AMX_NATIVE_CALL A3D_SweepModel(AMX* amx, const cell* params) {
 	writeCell(amx, params[14], cell(hit.type));
 	writeCell(amx, params[15], hit.id);
 	writeCell(amx, params[16], hit.material);
+	return true;
+}
+
+cell AMX_NATIVE_CALL A3D_RestModel(AMX* amx, const cell* params) {
+	Vector3 from = readVector(params, 2);
+	Vector3 rotation = readVector(params, 5);
+	float depth = readFloat(params, 21);
+	int world = params[22];
+	uint32_t flags = uint32_t(params[23]) & ~CollideWater;
+	int interior = params[24];
+	const JPH::Shape* shape = finite(from) && finite(rotation) && finite(depth) && depth > 0.0f ? findDrawnShape(params[1]) : nullptr;
+	Vector3 to(from.x, from.y, from.z - depth);
+	QueryHit ground;
+	if (shape == nullptr || !castRay(from, to, world, flags, true, ground, interior)) {
+		return false;
+	}
+	JPH::Quat turn = toJolt(rotation);
+	if (params[20] != 0) {
+		turn = (JPH::Quat::sFromTo(JPH::Vec3::sAxisZ(), ground.normal) * turn).Normalized();
+	}
+	QueryHit hit;
+	if (!sweepShape(shape, from, to, turn, world, flags, hit, interior) || hit.point == toJoltPoint(from)) {
+		JPH::AABox bounds = shape->GetWorldSpaceBounds(JPH::Mat44::sRotation(turn).PreTranslated(shape->GetCenterOfMass()), JPH::Vec3::sReplicate(1.0f));
+		hit = ground;
+		hit.point += JPH::Vec3(0.0f, 0.0f, -bounds.mMin.GetZ());
+	}
+	writeVector(amx, params, 8, toPoint(hit.point));
+	writeVector(amx, params, 11, toEuler(turn));
+	writeVector(amx, params, 14, toPoint(ground.normal));
+	writeCell(amx, params[17], cell(hit.type));
+	writeCell(amx, params[18], hit.id);
+	writeCell(amx, params[19], hit.material);
 	return true;
 }
 
@@ -870,6 +902,7 @@ const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_FindGround", A3D_FindGround },
 	{ "A3D_SweepSphere", A3D_SweepSphere },
 	{ "A3D_SweepModel", A3D_SweepModel },
+	{ "A3D_RestModel", A3D_RestModel },
 	{ "A3D_OverlapSphere", A3D_OverlapSphere },
 	{ "A3D_OverlapBox", A3D_OverlapBox },
 	{ "A3D_OverlapModel", A3D_OverlapModel },
