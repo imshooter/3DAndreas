@@ -4,10 +4,11 @@
 
 /**
  * A3D_FitVehicle: a car and a bike on the tarmac and on a flat slab in the air at their rest heights,
- * a ramp of 30 degrees too steep by default and leaning as A3D_GetSurfaceRotation gives once allowed,
- * a block under one wheel, models that are not land vehicles, no ground, shallow sea, a box in the
- * way, and a car made in the same callback, which takes the room before it has a body. On SA-MP,
- * where the plugin reads the vehicles once a tick, that car takes it from the next tick.
+ * also under a beam over one side, which is not its ground; a ramp of 30 degrees too steep by default
+ * and leaning as A3D_GetSurfaceRotation gives once allowed; a block under one wheel, models that are
+ * not land vehicles, no ground, shallow sea, a box in the way, and a car made in the same callback,
+ * which takes the room before it has a body. On SA-MP, where the plugin reads the vehicles once a
+ * tick, that car takes it from the next tick.
  */
 
 #define TARMAC_X (1700.0)
@@ -19,6 +20,7 @@
 #define RAMP_X (1900.0)
 #define STEP_X (2000.0)
 #define CARS_X (2100.0)
+#define BEAM_X (2200.0)
 #define SLAB_Y (-2400.0)
 #define CAR (411)
 #define BIKE (522)
@@ -40,12 +42,14 @@ public OnGameModeInit() {
     A3D_CreateStaticBox(40.0, 40.0, 1.0, RAMP_X, SLAB_Y, SKY, 30.0, 0.0, 0.0);
     A3D_CreateStaticBox(40.0, 40.0, 1.0, STEP_X, SLAB_Y, SKY);
     A3D_CreateStaticBox(40.0, 40.0, 1.0, CARS_X, SLAB_Y, SKY);
+    A3D_CreateStaticBox(40.0, 40.0, 1.0, BEAM_X, SLAB_Y, SKY);
 
     new Float:wheelX, Float:wheelY, Float:wheelZ;
     GetVehicleModelInfo(CAR, VEHICLE_MODEL_INFO_WHEELSFRONT, wheelX, wheelY, wheelZ);
     A3D_CreateStaticBox(0.6, 0.6, 0.5, STEP_X - floatabs(wheelX), SLAB_Y + wheelY, SLAB_TOP + 0.25);
 
     A3D_CreateStaticBox(1.0, 1.0, 1.0, TARMAC_X + 20.0, TARMAC_Y, TARMAC + 1.0);
+    A3D_CreateStaticBox(0.4, 8.0, 0.3, BEAM_X + 0.9, SLAB_Y, SLAB_TOP + 2.8);
 
     SetTimer("Run", 1500, false);
     return 1;
@@ -64,7 +68,7 @@ bool:SameTurn(Float:ax, Float:ay, Float:az, Float:bx, Float:by, Float:bz) {
 
 CheckLevel(const where[], modelid, Float:x, Float:y, Float:groundZ) {
     new Float:placeZ, Float:rx, Float:ry, Float:rz, A3D_FIT:result;
-    new const bool:fits = A3D_FitVehicle(modelid, x, y, groundZ, 0.0, placeZ, rx, ry, rz, result);
+    new const bool:fits = A3D_FitVehicle(modelid, x, y, groundZ + 0.7, 0.0, placeZ, rx, ry, rz, result);
     new const Float:rest = A3D_GetVehicleRestHeight(modelid);
     new text[96];
     printf("[vehiclefit] model %d %s: fits %d result %d at %.3f (ground %.3f + rest %.3f), lean %.2f %.2f", modelid, where, fits, _:result, placeZ, groundZ, rest, rx, ry);
@@ -121,6 +125,7 @@ public Run() {
     CheckLevel("on the tarmac", CAR, TARMAC_X, TARMAC_Y, groundZ);
     CheckLevel("on a slab", CAR, FLAT_X, SLAB_Y, SLAB_TOP);
     CheckLevel("on a slab", BIKE, FLAT_X + 10.0, SLAB_Y, SLAB_TOP);
+    CheckLevel("under a beam over its right wheels", CAR, BEAM_X, SLAB_Y, SLAB_TOP);
 
     new Float:placeZ, Float:rx, Float:ry, Float:rz, A3D_FIT:result;
     new const models[] = { 452, 487, 537, 399, 612 };

@@ -1929,11 +1929,12 @@ native Float:A3D_GetVehicleRestHeight(modelid);
  * @brief      Whether a land vehicle fits standing at a place and facing an angle, and the height to
  *             make it at so it neither drops nor sinks.
  *
- * The ground under each wheel is looked for from `reach` over `z` to `reach` under it, among what
- * `flags` holds of the map, static objects and objects. The wheels set a plane, and each wheel may
- * stand off it by up to `step`. The body then stands over the plane as the springs of the game hold
- * it, and the room its collision takes must be clear of what `flags` holds, its own ground left out.
- * Water over the ground at the place must not reach the body.
+ * The ground under each wheel is the surface nearest `z` within `reach` over and under it, among what
+ * `flags` holds of the map, static objects and objects, so a beam or a roof over the place is not
+ * taken for it. The wheels set a plane, and each wheel may stand off it by up to `step`. The body
+ * then stands over the plane as the springs of the game hold it, and the room its collision takes
+ * must be clear of what `flags` holds, its own ground left out. Water over the ground at the place
+ * must not reach the body.
  *
  * @param      modelid     The model of the vehicle.
  * @param      x           Where it stands on the X axis.

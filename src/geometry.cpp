@@ -244,9 +244,14 @@ cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
 			continue;
 		}
 		JPH::Vec3 aside = heading * JPH::Vec3(offset.x, offset.y, 0.0f);
+		Vector3 under(place.x + aside.GetX(), place.y + aside.GetY(), place.z);
 		float z;
-		if (!findGround(Vector3(place.x + aside.GetX(), place.y + aside.GetY(), place.z + reach), reach * 2.0f, world, ground, interior, z)) {
+		if (!findGround(under + Vector3(0.0f, 0.0f, reach), reach * 2.0f, world, ground, interior, z)) {
 			return answer(Fit::NoGround);
+		}
+		float below;
+		if (z > place.z && findGround(under, reach, world, ground, interior, below) && place.z - below < z - place.z) {
+			z = below;
 		}
 		wheels[count++] = Vector3(offset.x, offset.y, z);
 	}
