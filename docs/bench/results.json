@@ -233,7 +233,7 @@
     },
     "servers": {
         "title": "Only reading the world costs differently on SA-MP",
-        "subtitle": "Time on SA-MP 0.3.7-R2 divided by time on open.mp 1.6.7, the same script, median of three runs.",
+        "subtitle": "How much faster or slower SA-MP 0.3.7-R2 runs each measure than open.mp 1.6.7, median of three runs.",
         "groups": [
             {
                 "name": "Queries of the core",

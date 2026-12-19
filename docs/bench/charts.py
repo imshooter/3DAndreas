@@ -3,6 +3,7 @@
 Every chart prints its measured numbers on it, so the README needs no script to show them.
 """
 import json
+import math
 import os
 import sys
 from decimal import ROUND_HALF_UP, Decimal
@@ -272,26 +273,26 @@ def left_bar(chart, x, y, length, thickness, cls, radius=4):
 
 
 def servers_chart(data):
-    """Each measure as the time on SA-MP over the time on open.mp, a bar from 1× to its ratio, in the
-    accent when the two differ by more than a tenth."""
+    """Each measure as how many times faster SA-MP runs it than open.mp, a bar from 1× to the right
+    when SA-MP is faster and to the left when it is slower, in the accent when the two differ by more
+    than a tenth. The axis is logarithmic, so twice as fast and twice as slow are bars of one length."""
     groups = data['groups']
-    names_right, plot_left, plot_right, labels_left = 250, 262, 542, 556
-    low, high = 0.5, 1.5
-    scale = (plot_right - plot_left) / (high - low)
-    middle = plot_left + (1 - low) * scale
+    names_right, plot_left, plot_right, labels_left = 250, 262, 502, 516
+    half = (plot_right - plot_left) / 2
+    middle = plot_left + half
     row, gap, thickness = 22, 16, 14
     rows = sum(len(group['rows']) for group in groups)
     top = 104
     bottom = top + len(groups) * (row + gap) + rows * row - gap
     chart = new_chart('servers.svg', data['title'], data['subtitle'], bottom + 34)
 
-    chart.text(middle - 10, 82, '← SA-MP faster', 'soft', 'end')
-    chart.text(middle + 10, 82, 'SA-MP slower →', 'soft')
+    chart.text(middle - 10, 82, '← SA-MP slower', 'soft', 'end')
+    chart.text(middle + 10, 82, 'SA-MP faster →', 'soft')
 
-    for tick in (0.5, 0.75, 1.0, 1.25, 1.5):
-        x = plot_left + (tick - low) * scale
-        chart.line(x, top - 6, x, bottom, 'axis' if tick == 1.0 else 'grid')
-        chart.text(x, bottom + 18, f'{number(tick, 2)}×', 'soft', 'middle')
+    for factor in (1.0, 1.5, 2.0):
+        for x in sorted({middle - math.log2(factor) * half, middle + math.log2(factor) * half}):
+            chart.line(x, top - 6, x, bottom, 'axis' if factor == 1.0 else 'grid')
+            chart.text(x, bottom + 18, f'{number(factor, 1)}×', 'soft', 'middle')
 
     y = top
 
@@ -300,19 +301,21 @@ def servers_chart(data):
         y += row
 
         for item in group['rows']:
-            ratio = item['samp'] / item['omp']
-            cls = 'accent' if abs(ratio - 1) > 0.1 else 'context'
-            length = abs(ratio - 1) * scale
+            speed = item['omp'] / item['samp']
+            factor = max(speed, 1 / speed)
+            cls = 'accent' if factor > 1.1 else 'context'
+            length = math.log2(factor) * half
             digits = 3 if item['omp'] < 0.1 else 2 if item['omp'] < 10 else 1 if item['omp'] < 100 else 0
             chart.text(names_right, y + 11, item['name'], 'soft', 'end')
 
-            if ratio >= 1:
+            if speed >= 1:
                 chart.bar(middle, y, length, thickness, cls)
             else:
                 left_bar(chart, middle, y, length, thickness, cls)
 
-            chart.text(labels_left, y + 11, f'{ratio:.2f}×', 'strong')
-            chart.text(labels_left + 44, y + 11, f'{fixed(item["samp"], digits)} against {fixed(item["omp"], digits)} {item["unit"]}', 'soft')
+            label = 'equal' if fixed(factor, 2) == '1.00' else f'{fixed(factor, 2)}× {"faster" if speed > 1 else "slower"}'
+            chart.text(labels_left, y + 11, label, 'strong')
+            chart.text(labels_left + 86, y + 11, f'{fixed(item["samp"], digits)} against {fixed(item["omp"], digits)} {item["unit"]}', 'soft')
             y += row
 
         y += gap
