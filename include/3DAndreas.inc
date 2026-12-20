@@ -1077,6 +1077,50 @@ native bool:A3D_SweepModel(modelid, Float:startX, Float:startY, Float:startZ, Fl
 native bool:A3D_RestModel(modelid, Float:x, Float:y, Float:z, Float:rx, Float:ry, Float:rz, &Float:restX, &Float:restY, &Float:restZ, &Float:restRX = 0.0, &Float:restRY = 0.0, &Float:restRZ = 0.0, &Float:normalX = 0.0, &Float:normalY = 0.0, &Float:normalZ = 0.0, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, bool:align = true, Float:depth = 10.0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
 
 /**
+ * @brief      Carry a model level from a place towards another and put it down there, to set an
+ *             object down in front of a player or an NPC.
+ *
+ * The model goes from `x`, `y`, `z` towards `toX`, `toY` at the height `z`, as it is drawn, and
+ * stops at the first wall, table or crate in its way. From there it comes down and rests as with
+ * `A3D_RestModel`. One slanted sweep to the floor would stop in midair at a wall, and a ray has no
+ * width, so the two moves keep the model out of what stands in front of it.
+ *
+ * @param      modelid     Model to put down, custom models included.
+ * @param      x           Where it starts on the X axis, such as the player's position.
+ * @param      y           Where it starts on the Y axis.
+ * @param      z           Height it is carried at, such as the player's hands.
+ * @param      toX         Where it is carried to on the X axis.
+ * @param      toY         Where it is carried to on the Y axis.
+ * @param      rx          Rotation of the model on level ground on the X axis.
+ * @param      ry          Rotation on the Y axis.
+ * @param      rz          Rotation on the Z axis.
+ * @param      restX       Position where it rests on the X axis, or where it was carried to when
+ *                         it found nothing under it.
+ * @param      restY       Position on the Y axis.
+ * @param      restZ       Position on the Z axis.
+ * @param      restRX      Rotation it rests with on the X axis.
+ * @param      restRY      Rotation on the Y axis.
+ * @param      restRZ      Rotation on the Z axis.
+ * @param      normalX     Normal of the surface under it on the X axis.
+ * @param      normalY     Normal on the Y axis.
+ * @param      normalZ     Normal on the Z axis.
+ * @param      type        What it rests on.
+ * @param      hitid       Model of the map object, or the physics object, static object, player,
+ *                         vehicle or actor it rests on.
+ * @param      material    Surface of the game it rests on, see `A3D_GetMaterialName`.
+ * @param      align       Whether it leans with the surface.
+ * @param      depth       How far under `z` it may come down.
+ * @param      worldid     Virtual world to look in, or `-1` for every world.
+ * @param      flags       What stops it and what it may rest on.
+ * @param      interiorid  Interior it applies to, or `-1` for every interior.
+ *
+ * @return     - `true` it rests
+ *             - `false` nothing lies under where it was carried to within `depth`, the database
+ *               does not know how the model is drawn, or a value is not finite
+ */
+native bool:A3D_PutDownModel(modelid, Float:x, Float:y, Float:z, Float:toX, Float:toY, Float:rx, Float:ry, Float:rz, &Float:restX, &Float:restY, &Float:restZ, &Float:restRX = 0.0, &Float:restRY = 0.0, &Float:restRZ = 0.0, &Float:normalX = 0.0, &Float:normalY = 0.0, &Float:normalZ = 0.0, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, bool:align = true, Float:depth = 10.0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
+
+/**
  * @brief      Find everything a sphere overlaps.
  *
  * @param      x           Centre on the X axis.

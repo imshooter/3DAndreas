@@ -626,21 +626,17 @@ cell AMX_NATIVE_CALL A3D_SweepModel(AMX* amx, const cell* params) {
 	return true;
 }
 
-cell AMX_NATIVE_CALL A3D_RestModel(AMX* amx, const cell* params) {
-	Vector3 from = readVector(params, 2);
-	Vector3 rotation = readVector(params, 5);
-	float depth = readFloat(params, 21);
-	int world = params[22];
-	uint32_t flags = uint32_t(params[23]) & ~CollideWater;
-	int interior = params[24];
-	const JPH::Shape* shape = finite(from) && finite(rotation) && finite(depth) && depth > 0.0f ? findDrawnShape(params[1]) : nullptr;
+/**
+ * Lowers a drawn shape from `from` onto what lies under it within `depth`, as `A3D_RestModel`
+ * describes, and writes where and how it rests from the parameter `first` on.
+ */
+bool restShape(AMX* amx, const cell* params, int first, const JPH::Shape* shape, Vector3 from, JPH::Quat turn, bool align, float depth, int world, uint32_t flags, int interior) {
 	Vector3 to(from.x, from.y, from.z - depth);
 	QueryHit ground;
-	if (shape == nullptr || !castRay(from, to, world, flags, true, ground, interior)) {
+	if (!castRay(from, to, world, flags, true, ground, interior)) {
 		return false;
 	}
-	JPH::Quat turn = toJolt(rotation);
-	if (params[20] != 0) {
+	if (align) {
 		turn = (JPH::Quat::sFromTo(JPH::Vec3::sAxisZ(), ground.normal) * turn).Normalized();
 	}
 	QueryHit hit;
@@ -649,12 +645,46 @@ cell AMX_NATIVE_CALL A3D_RestModel(AMX* amx, const cell* params) {
 		hit = ground;
 		hit.point += JPH::Vec3(0.0f, 0.0f, -bounds.mMin.GetZ());
 	}
-	writeVector(amx, params, 8, toPoint(hit.point));
-	writeVector(amx, params, 11, toEuler(turn));
-	writeVector(amx, params, 14, toPoint(ground.normal));
-	writeCell(amx, params[17], cell(hit.type));
-	writeCell(amx, params[18], hit.id);
-	writeCell(amx, params[19], hit.material);
+	writeVector(amx, params, first, toPoint(hit.point));
+	writeVector(amx, params, first + 3, toEuler(turn));
+	writeVector(amx, params, first + 6, toPoint(ground.normal));
+	writeCell(amx, params[first + 9], cell(hit.type));
+	writeCell(amx, params[first + 10], hit.id);
+	writeCell(amx, params[first + 11], hit.material);
+	return true;
+}
+
+cell AMX_NATIVE_CALL A3D_RestModel(AMX* amx, const cell* params) {
+	Vector3 from = readVector(params, 2);
+	Vector3 rotation = readVector(params, 5);
+	float depth = readFloat(params, 21);
+	const JPH::Shape* shape = finite(from) && finite(rotation) && finite(depth) && depth > 0.0f ? findDrawnShape(params[1]) : nullptr;
+	if (shape == nullptr) {
+		return false;
+	}
+	return restShape(amx, params, 8, shape, from, toJolt(rotation), params[20] != 0, depth, params[22], uint32_t(params[23]) & ~CollideWater, params[24]);
+}
+
+cell AMX_NATIVE_CALL A3D_PutDownModel(AMX* amx, const cell* params) {
+	Vector3 from = readVector(params, 2);
+	Vector3 to(readFloat(params, 5), readFloat(params, 6), from.z);
+	Vector3 rotation = readVector(params, 7);
+	float depth = readFloat(params, 23);
+	int world = params[24];
+	uint32_t flags = uint32_t(params[25]) & ~CollideWater;
+	int interior = params[26];
+	const JPH::Shape* shape = finite(from) && finite(to) && finite(rotation) && finite(depth) && depth > 0.0f ? findDrawnShape(params[1]) : nullptr;
+	if (shape == nullptr) {
+		writeVector(amx, params, 10, to);
+		return false;
+	}
+	JPH::Quat turn = toJolt(rotation);
+	QueryHit stop;
+	Vector3 carried = sweepShape(shape, from, to, turn, world, flags, stop, interior) ? toPoint(stop.point) : to;
+	if (!restShape(amx, params, 10, shape, carried, turn, params[22] != 0, depth, world, flags, interior)) {
+		writeVector(amx, params, 10, carried);
+		return false;
+	}
 	return true;
 }
 
@@ -903,6 +933,7 @@ const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_SweepSphere", A3D_SweepSphere },
 	{ "A3D_SweepModel", A3D_SweepModel },
 	{ "A3D_RestModel", A3D_RestModel },
+	{ "A3D_PutDownModel", A3D_PutDownModel },
 	{ "A3D_OverlapSphere", A3D_OverlapSphere },
 	{ "A3D_OverlapBox", A3D_OverlapBox },
 	{ "A3D_OverlapModel", A3D_OverlapModel },
