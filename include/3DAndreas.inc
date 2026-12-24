@@ -484,7 +484,7 @@ native bool:A3D_ApplyImpulse(Physic:physicid, Float:x, Float:y, Float:z);
 native bool:A3D_SetAcceleration(Physic:physicid, Float:ax, Float:ay, Float:az);
 
 /**
- * @brief      Set how strongly a moving physics object falls.
+ * @brief      Set how strongly a moving physics object falls, and wake it up.
  *
  * @param      physicid  Physics object to change.
  * @param      gravity   Gravity in metres per second squared. Starts at `9.81`, and `0.0` floats.
@@ -508,7 +508,8 @@ native bool:A3D_SetGravity(Physic:physicid, Float:gravity);
 native bool:A3D_SetRollingFriction(Physic:physicid, Float:deceleration);
 
 /**
- * @brief      Keep a moving physics object at its height, so it only moves along the ground.
+ * @brief      Keep a moving physics object at its height, so it only moves along the ground, and wake
+ *             it up.
  *
  * @param      physicid  Physics object to change.
  * @param      planar    `true` to keep its height, `false` to let it move freely again.
@@ -652,13 +653,13 @@ native bool:A3D_GetRotation(Physic:physicid, &Float:rx, &Float:ry, &Float:rz);
 native bool:A3D_SetRotation(Physic:physicid, Float:rx, Float:ry, Float:rz);
 
 /**
- * @brief      Set how much a physics object grips what it touches.
+ * @brief      Set how much a physics object grips what it touches, and wake up both.
  *
  * @param      physicid  Physics object to change.
  * @param      friction  Friction, `0.0` for ice and about `1.0` for rubber. Starts at `0.5`.
  *
  * @return     - `true` the friction was set
- *             - `false` `physicid` is not a physics object
+ *             - `false` `physicid` is not a physics object, or `friction` is negative
  */
 native bool:A3D_SetFriction(Physic:physicid, Float:friction);
 

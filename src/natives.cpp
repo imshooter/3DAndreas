@@ -236,11 +236,8 @@ cell AMX_NATIVE_CALL A3D_SetGravity(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(gravity)) {
 		return false;
 	}
-	JPH::BodyLockWrite lock(state().system->GetBodyLockInterface(), body->id);
-	if (!lock.Succeeded()) {
-		return false;
-	}
-	lock.GetBody().GetMotionProperties()->SetGravityFactor(gravity / StandardGravity);
+	bodies().SetGravityFactor(body->id, std::clamp(gravity, -LargestFactor, LargestFactor) / StandardGravity);
+	bodies().ActivateBody(body->id);
 	return true;
 }
 
@@ -264,15 +261,18 @@ cell AMX_NATIVE_CALL A3D_SetPlanar(AMX* amx, const cell* params) {
 	if (body == nullptr) {
 		return false;
 	}
-	JPH::BodyLockWrite lock(state().system->GetBodyLockInterface(), body->id);
-	if (!lock.Succeeded()) {
-		return false;
+	{
+		JPH::BodyLockWrite lock(state().system->GetBodyLockInterface(), body->id);
+		if (!lock.Succeeded()) {
+			return false;
+		}
+		JPH::Body& locked = lock.GetBody();
+		JPH::EAllowedDOFs freedom = params[2] ? JPH::EAllowedDOFs(uint8_t(JPH::EAllowedDOFs::All) & ~uint8_t(JPH::EAllowedDOFs::TranslationZ)) : JPH::EAllowedDOFs::All;
+		JPH::MassProperties mass = locked.GetShape()->GetMassProperties();
+		mass.ScaleToMass(body->mass);
+		locked.GetMotionProperties()->SetMassProperties(freedom, mass);
 	}
-	JPH::Body& locked = lock.GetBody();
-	JPH::EAllowedDOFs freedom = params[2] ? JPH::EAllowedDOFs(uint8_t(JPH::EAllowedDOFs::All) & ~uint8_t(JPH::EAllowedDOFs::TranslationZ)) : JPH::EAllowedDOFs::All;
-	JPH::MassProperties mass = locked.GetShape()->GetMassProperties();
-	mass.ScaleToMass(body->mass);
-	locked.GetMotionProperties()->SetMassProperties(freedom, mass);
+	bodies().ActivateBody(body->id);
 	return true;
 }
 
@@ -394,10 +394,11 @@ cell AMX_NATIVE_CALL A3D_SetRotation(AMX* amx, const cell* params) {
 cell AMX_NATIVE_CALL A3D_SetFriction(AMX* amx, const cell* params) {
 	Body* body = findBody(params[1]);
 	float friction = readFloat(params, 2);
-	if (body == nullptr || !finite(friction)) {
+	if (body == nullptr || friction < 0.0f || !finite(friction)) {
 		return false;
 	}
-	bodies().SetFriction(body->id, friction);
+	bodies().SetFriction(body->id, std::min(friction, LargestFactor));
+	wakeAround(body->id);
 	return true;
 }
 
