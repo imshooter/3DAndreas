@@ -597,7 +597,7 @@ cell AMX_NATIVE_CALL A3D_GetStats(AMX* amx, const cell* params) {
 		return false;
 	}
 	int players = int(std::count_if(s.playerBodies.begin(), s.playerBodies.end(), [](const JPH::BodyID& id) {
-		return !id.IsInvalid();
+		return !id.IsInvalid() && bodies().IsActive(id);
 	}));
 	*active = cell(s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody)) - players;
 	*updates = cell(s.updates);

@@ -837,8 +837,8 @@ native bool:A3D_RemoveExtra(Physic:physicid, slot);
 /**
  * @brief      What the component has done since the server started.
  *
- * @param      active        Bodies awake now: moving physics objects, zones, and the players, vehicles
- *                           and actors in motion.
+ * @param      active        Bodies awake now: moving physics objects, zones, and the vehicles and
+ *                           actors in motion. Players are not counted.
  * @param      updates       Object updates sent to players.
  * @param      milliseconds  Time spent simulating and sending updates.
  *
