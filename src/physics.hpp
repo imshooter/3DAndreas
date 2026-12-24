@@ -376,6 +376,13 @@ struct State {
 	std::vector<uint8_t> placementRemoved;
 	std::vector<uint8_t> placementHidden;
 	std::unordered_map<uint32_t, std::vector<Removal>> removals;
+	/**
+	 * The map objects in chains by model, the first of each model and the one after each. They are made
+	 * when a script removes or restores a building and dropped at the next step, as a script removes the
+	 * buildings of a map one after another.
+	 */
+	std::vector<uint32_t> firstPlacements;
+	std::vector<uint32_t> nextPlacements;
 	std::vector<Water> waters;
 	std::vector<Surface> surfaces;
 	bool colAndreas = false;
@@ -736,7 +743,15 @@ Body* findBody(int index);
  */
 void regroupBody(Body& body);
 
+/**
+ * @brief      Wake the physics objects a body touches, before it leaves them or once it comes to them.
+ */
 void wakeAround(const JPH::BodyID& id);
+
+/**
+ * @brief      Free the chains of map objects the calls since the last step made.
+ */
+void dropPlacementChains();
 
 /**
  * @brief      Push a body by a constant acceleration on every step, or stop pushing it.

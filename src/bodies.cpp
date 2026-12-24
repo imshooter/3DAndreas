@@ -748,6 +748,7 @@ void step(double elapsed) {
 	if (s.restarted || !s.orphans.empty()) {
 		reshowBodies();
 	}
+	dropPlacementChains();
 	s.now += elapsed;
 	s.accumulator = std::min(s.accumulator + elapsed, 0.25);
 	double interval = 1.0 / double(s.settings.rate);

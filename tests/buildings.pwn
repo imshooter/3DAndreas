@@ -166,11 +166,11 @@ public @Buildings_Restore() {
         start = GetTickCount()
     ;
 
-    for (new i; i != 100; ++i) {
-        A3D_RemoveBuilding(TARMAC, GROUND_X, GROUND_Y, 13.0, 1.0, 7);
+    for (new i; i != 10000; ++i) {
+        A3D_RemoveBuilding(1000 + i % 1000, GROUND_X, GROUND_Y, 13.0, 1.0, 7);
     }
 
-    printf("[buildings] bench: 100 removals in %i ms", GetTickCount() - start);
+    printf("[buildings] bench: 10000 removals of 1000 models in %i ms", GetTickCount() - start);
     SendRconCommand("exit");
 
     return 1;

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <utility>
 
 namespace physics {
 
@@ -12,6 +13,7 @@ namespace {
 
 constexpr float GameFrames = 50.0f;
 constexpr unsigned MaxFaceVertices = 256;
+constexpr uint32_t NoPlacement = UINT32_MAX;
 
 /**
  * Whether the centre of mass of a hull, the origin of its points, stands over one of its faces.
@@ -54,17 +56,69 @@ JPH::Quat restingTurn(const JPH::ConvexHullShape& hull, JPH::QuatArg turn) {
 	return (turn * JPH::Quat::sFromTo(planes[size_t(best)].GetNormal(), down)).Normalized();
 }
 
-bool nearPlacement(uint32_t index, int modelid, Vector3 centre, float radius, int interior) {
+bool nearPlacement(uint32_t index, Vector3 centre, float radius, int interior) {
 	State& s = state();
 	const Placement& placement = s.placements[index];
-	if (s.placementBodies[index].IsInvalid() || (modelid != -1 && placement.modelid != modelid)) {
-		return false;
-	}
-	if (!s.colAndreas && interior >= 0 && placement.interior != interior) {
+	if (s.placementBodies[index].IsInvalid() || (!s.colAndreas && interior >= 0 && placement.interior != interior)) {
 		return false;
 	}
 	Vector3 offset(placement.x - centre.x, placement.y - centre.y, placement.z - centre.z);
 	return glm::dot(offset, offset) <= radius * radius;
+}
+
+void chainPlacements() {
+	State& s = state();
+	s.nextPlacements.resize(s.placements.size(), NoPlacement);
+	for (uint32_t index = uint32_t(s.placements.size()); index-- != 0;) {
+		int modelid = s.placements[index].modelid;
+		if (modelid < 0) {
+			continue;
+		}
+		if (size_t(modelid) >= s.firstPlacements.size()) {
+			s.firstPlacements.resize(size_t(modelid) + 1, NoPlacement);
+		}
+		s.nextPlacements[index] = std::exchange(s.firstPlacements[size_t(modelid)], index);
+	}
+}
+
+/**
+ * Calls `act` with every map object of a model, of all of them for `-1`, that stands within a radius
+ * of a point, as the first parameters of the native give them, and counts those it is `true` for.
+ */
+template <typename Act>
+cell countBuildings(const cell* params, const Act& act) {
+	State& s = state();
+	int modelid = params[1];
+	Vector3 centre = readVector(params, 2);
+	float radius = readFloat(params, 5);
+	int interior = optional(params, 7, -1);
+	cell count = 0;
+	auto visit = [&](uint32_t index) {
+		count += nearPlacement(index, centre, radius, interior) && act(index);
+	};
+	if (modelid == -1) {
+		for (uint32_t index = 0; index != uint32_t(s.placements.size()); ++index) {
+			visit(index);
+		}
+		return count;
+	}
+	if (s.nextPlacements.empty()) {
+		chainPlacements();
+	}
+	if (modelid < 0 || size_t(modelid) >= s.firstPlacements.size()) {
+		return 0;
+	}
+	for (uint32_t index = s.firstPlacements[size_t(modelid)]; index != NoPlacement; index = s.nextPlacements[index]) {
+		visit(index);
+	}
+	return count;
+}
+
+/**
+ * The virtual world a script gives, any under `-1` standing for every one too.
+ */
+int worldOf(cell world) {
+	return std::max(int(world), -1);
 }
 
 bool removeBuilding(uint32_t index, int world, AMX* owner) {
@@ -146,29 +200,13 @@ const Surface* surfaceAt(cell material) {
 }
 
 cell AMX_NATIVE_CALL A3D_RemoveBuilding(AMX* amx, const cell* params) {
-	State& s = state();
-	Vector3 centre = readVector(params, 2);
-	float radius = readFloat(params, 5);
-	cell count = 0;
-	for (uint32_t index = 0; index != uint32_t(s.placementBodies.size()); ++index) {
-		if (nearPlacement(index, params[1], centre, radius, optional(params, 7, -1)) && removeBuilding(index, params[6], amx)) {
-			++count;
-		}
-	}
-	return count;
+	int world = worldOf(params[6]);
+	return countBuildings(params, [&](uint32_t index) { return removeBuilding(index, world, amx); });
 }
 
 cell AMX_NATIVE_CALL A3D_RestoreBuilding(AMX* amx, const cell* params) {
-	State& s = state();
-	Vector3 centre = readVector(params, 2);
-	float radius = readFloat(params, 5);
-	cell count = 0;
-	for (uint32_t index = 0; index != uint32_t(s.placementBodies.size()); ++index) {
-		if (nearPlacement(index, params[1], centre, radius, optional(params, 7, -1)) && restoreBuilding(index, params[6])) {
-			++count;
-		}
-	}
-	return count;
+	int world = worldOf(params[6]);
+	return countBuildings(params, [&](uint32_t index) { return restoreBuilding(index, world); });
 }
 
 cell AMX_NATIVE_CALL A3D_GetWaterLevel(AMX* amx, const cell* params) {
@@ -318,6 +356,14 @@ bool mapHidden(uint32_t placement, int world) {
 	return found != s.removals.end() && std::any_of(found->second.begin(), found->second.end(), [world](const Removal& removal) {
 		return removal.world == world;
 	});
+}
+
+void dropPlacementChains() {
+	State& s = state();
+	if (!s.nextPlacements.empty()) {
+		s.firstPlacements = {};
+		s.nextPlacements = {};
+	}
 }
 
 void forgetRemovals(AMX* amx) {
