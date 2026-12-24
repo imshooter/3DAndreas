@@ -15,7 +15,9 @@
  * A gamemode restart destroys every global object, so the moving objects of the scripts that stay
  * loaded get new ones, and `A3D_GetObjectID` may give another id after it. Every number given to
  * the simulation must be finite: a native given an infinite value, or one that is not a number,
- * changes nothing and returns `false`, or `INVALID_PHYSIC_ID` when it creates.
+ * changes nothing and returns `false`, or `INVALID_PHYSIC_ID` when it creates. A body wider than ten
+ * kilometres, or put more than a thousand from the middle of the map, is refused too, and one thinner
+ * than a centimetre is made that thick.
  *
  * The same world answers questions about the map: what a segment hits, where the ground is, whether
  * two points see each other, what a sphere or a box overlaps, and which players, vehicles and actors
@@ -666,7 +668,7 @@ native bool:A3D_SetFriction(Physic:physicid, Float:friction);
  *                       for moving objects and `1.0` for static objects and zones.
  *
  * @return     - `true` the bounce was set
- *             - `false` `physicid` is not a physics object
+ *             - `false` `physicid` is not a physics object, or `bounce` is negative
  */
 native bool:A3D_SetBounce(Physic:physicid, Float:bounce);
 
@@ -678,7 +680,7 @@ native bool:A3D_SetBounce(Physic:physicid, Float:bounce);
  * @param      angular   Loss of spin. Starts at `0.3`.
  *
  * @return     - `true` the damping was set
- *             - `false` `physicid` is not a moving physics object
+ *             - `false` `physicid` is not a moving physics object, or a value is negative
  */
 native bool:A3D_SetDamping(Physic:physicid, Float:linear, Float:angular);
 
@@ -1424,7 +1426,7 @@ native bool:A3D_FindRandomPoint(Float:x, Float:y, Float:z, Float:radius, &Float:
  * @param      material    Surface of the game it lands on.
  * @param      radius      Radius of what is thrown, or `0.0` for a point.
  * @param      gravity     Gravity in metres per second squared.
- * @param      duration    Longest flight followed, in seconds.
+ * @param      duration    Longest flight followed, in seconds, `600.0` at most.
  * @param      worldid     Virtual world to look in, or `-1` for every world.
  * @param      flags       What it may land on.
  * @param      interiorid  Interior it applies to, or `-1` for every interior.
@@ -2487,8 +2489,8 @@ native bool:A3D_IsDiscOnTable(DiscTable:tableid, disc);
  * @param      velocityX  Its speed on the X axis, in m/s.
  * @param      velocityY  Its speed on the Y axis, in m/s.
  * @param      limit      Seconds after which every disc is stopped.
- * @param      steps      Most steps kept. The run stops every disc when it
- *                        nears them.
+ * @param      steps      Most steps kept, `65536` at most. The run stops every
+ *                        disc when it nears them.
  *
  * @return     - the number of steps
  *             - `0` the table or the disc does not exist, the disc is off the

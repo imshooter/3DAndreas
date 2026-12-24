@@ -527,7 +527,7 @@ bool readTriple(const Json& value, Vector3& vector) {
 		}
 	}
 	vector = Vector3(float(value.items[0].number), float(value.items[1].number), float(value.items[2].number));
-	return true;
+	return finite(vector);
 }
 
 int choice(const Json& value, const char* const* names, int count) {
@@ -566,7 +566,7 @@ bool readSetting(const std::string& path, int modelid, const std::string& name, 
 	}
 	if (name == "size" || name == "offset") {
 		Vector3 vector;
-		if (!readTriple(value, vector) || (name == "size" && (vector.x <= 0.0f || vector.y <= 0.0f || vector.z <= 0.0f))) {
+		if (!readTriple(value, vector) || (name == "size" && !positive(vector, LargestBody))) {
 			report(path, "model %i: \"%s\" must be a list of three %snumbers, so the model is left out", modelid, name.c_str(), name == "size" ? "positive " : "");
 			return false;
 		}
@@ -587,12 +587,12 @@ bool readSetting(const std::string& path, int modelid, const std::string& name, 
 		report(path, "model %i: there is no setting \"%s\", so the model is left out", modelid, name.c_str());
 		return false;
 	}
-	bool positive = length || (field != std::end(Fields) && field->positive);
-	if (value.type != Json::Type::Number || value.number < 0.0 || (positive && value.number <= 0.0)) {
-		report(path, "model %i: \"%s\" must be a %s, so the model is left out", modelid, name.c_str(), positive ? "positive number" : "number of at least 0");
+	bool above = length || (field != std::end(Fields) && field->positive);
+	float number = float(value.number);
+	if (value.type != Json::Type::Number || !finite(number) || number < 0.0f || (above && number == 0.0f) || (length && !positive(number, LargestBody))) {
+		report(path, "model %i: \"%s\" must be a %s, so the model is left out", modelid, name.c_str(), above ? "positive number" : "number of at least 0");
 		return false;
 	}
-	float number = float(value.number);
 	if (field != std::end(Fields)) {
 		settings.*(field->target) = number;
 	} else if (name == "radius") {

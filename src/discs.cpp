@@ -70,6 +70,11 @@ std::vector<int> freeTables;
  */
 constexpr size_t TrialSteps = 8192;
 
+/**
+ * Steps a run may keep, two megabytes of them.
+ */
+constexpr int MostSteps = 65536;
+
 DiscTable* findTable(cell id) {
 	if (id < 0 || id >= cell(tables.size()) || !tables[size_t(id)].used) {
 		return nullptr;
@@ -221,7 +226,7 @@ cell AMX_NATIVE_CALL A3D_RunDiscTable(AMX* amx, const cell* params) {
 	float speedX = readFloat(params, 3);
 	float speedY = readFloat(params, 4);
 	float limit = readFloat(params, 5);
-	int most = int(params[6]);
+	int most = std::min(int(params[6]), MostSteps);
 	if (disc == nullptr || !disc->live || !finite(speedX) || !finite(speedY) || !finite(limit) || limit <= 0.0f || most < int(table->discs.size()) * 4) {
 		return 0;
 	}

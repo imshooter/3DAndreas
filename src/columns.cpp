@@ -322,7 +322,7 @@ void Columns::fill(std::vector<Piece> pieces) {
 	float size = 4.0f;
 	for (Level& level : levels_) {
 		level.size = size;
-		level.cells = size_t(-2.0f * Origin / size);
+		level.cells = size_t(Width / size);
 		size *= 4.0f;
 	}
 	struct Span {

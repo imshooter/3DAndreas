@@ -35,11 +35,11 @@ WalkNodes& walkNodes() {
 }
 
 int columnOf(const WalkNodes& nodes, float x) {
-	return std::clamp(int((x - nodes.minX) / CellSize), 0, nodes.columns - 1);
+	return int(std::clamp((x - nodes.minX) / CellSize, 0.0f, float(nodes.columns - 1)));
 }
 
 int rowOf(const WalkNodes& nodes, float y) {
-	return std::clamp(int((y - nodes.minY) / CellSize), 0, nodes.rows - 1);
+	return int(std::clamp((y - nodes.minY) / CellSize, 0.0f, float(nodes.rows - 1)));
 }
 
 bool validNode(cell node) {
@@ -152,7 +152,7 @@ void stopWalkNodes() {
 int nearestWalkNode(Vector3 point, float reach) {
 	const WalkNodes& nodes = walkNodes();
 
-	if (nodes.columns == 0 || !(reach > 0.0f)) {
+	if (nodes.columns == 0 || !finite(point) || !(reach > 0.0f)) {
 		return -1;
 	}
 

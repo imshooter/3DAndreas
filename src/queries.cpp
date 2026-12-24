@@ -34,6 +34,18 @@ constexpr float InTheWay = 0.1f;
  */
 constexpr float TouchDepth = 0.01f;
 
+/**
+ * As deep as ground is looked for. Along a longer ray it would come centimetres off.
+ */
+constexpr float DeepestGround = 1.0e5f;
+
+/**
+ * Whether there is a way to cast something along: some length, no longer than its square can hold.
+ */
+bool castable(JPH::Vec3Arg way) {
+	return !way.IsNearZero() && finite(way.LengthSq());
+}
+
 uint32_t bitOf(Kind kind) {
 	switch (kind) {
 	case Kind::Map:
@@ -187,7 +199,7 @@ bool inPlace(int entityWorld, int entityInterior, int world, int interior) {
 bool inCone(Vector3 apex, Vector3 direction, float cosine, float range, Vector3 target, float& distance) {
 	Vector3 offset = target - apex;
 	distance = glm::length(offset);
-	if (distance > range) {
+	if (!(distance <= range)) {
 		return false;
 	}
 	return distance <= 0.0f || glm::dot(offset / distance, direction) >= cosine;
@@ -282,7 +294,7 @@ bool nearestHit(const JPH::RRayCast& ray, const JPH::BroadPhaseLayerFilter& laye
 
 bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, QueryHit& hit, int interior, uint32_t through, JPH::BodyID first, JPH::BodyID second) {
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (direction.IsNearZero()) {
+	if (!castable(direction)) {
 		return false;
 	}
 	JPH::RRayCast ray(toJoltPoint(from), direction);
@@ -311,9 +323,10 @@ bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, bool normal, Q
 
 bool findGround(Vector3 from, float depth, int world, uint32_t flags, int interior, float& z) {
 	State& s = state();
-	if (depth <= 0.0f) {
+	if (!(depth > 0.0f)) {
 		return false;
 	}
+	depth = std::min(depth, DeepestGround);
 	Vector3 to(from.x, from.y, from.z - depth);
 	Context context{ world, interior };
 	auto visible = [&s, &context](uint32_t placement) {
@@ -356,7 +369,7 @@ bool findGround(Vector3 from, float depth, int world, uint32_t flags, int interi
 bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, uint32_t through) {
 	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (direction.IsNearZero()) {
+	if (!castable(direction)) {
 		return false;
 	}
 	float water;
@@ -372,7 +385,7 @@ bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, 
 bool sweepSphere(float radius, Vector3 from, Vector3 to, int world, uint32_t flags, QueryHit& hit, int interior) {
 	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (radius <= 0.0f || direction.IsNearZero()) {
+	if (!positive(radius) || !castable(direction)) {
 		return false;
 	}
 	JPH::SphereShape sphere(radius);
@@ -473,7 +486,7 @@ private:
 bool sweepShape(const JPH::Shape* shape, Vector3 from, Vector3 to, JPH::QuatArg rotation, int world, uint32_t flags, QueryHit& hit, int interior) {
 	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (direction.IsNearZero()) {
+	if (!castable(direction)) {
 		return false;
 	}
 	JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(shape, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(rotation, toJoltPoint(from)), direction);
@@ -570,10 +583,9 @@ cell AMX_NATIVE_CALL A3D_RayCastAll(AMX* amx, const cell* params) {
 	if (xs == nullptr || ys == nullptr || zs == nullptr || types == nullptr || ids == nullptr || materials == nullptr || params[13] <= 0) {
 		return 0;
 	}
-	std::vector<QueryHit> hits(static_cast<size_t>(params[13]));
-	int count = castRayAll(readVector(params, 1), readVector(params, 4), params[14], uint32_t(params[15]), optional(params, 16, -1), false, hits.data(), int(params[13]));
-	for (int index = 0; index != count; ++index) {
-		const QueryHit& hit = hits[size_t(index)];
+	std::vector<QueryHit> hits = castRayAll(readVector(params, 1), readVector(params, 4), params[14], uint32_t(params[15]), optional(params, 16, -1), false, int(params[13]));
+	for (size_t index = 0; index != hits.size(); ++index) {
+		const QueryHit& hit = hits[index];
 		xs[index] = floatCell(float(hit.point.GetX()));
 		ys[index] = floatCell(float(hit.point.GetY()));
 		zs[index] = floatCell(float(hit.point.GetZ()));
@@ -581,7 +593,7 @@ cell AMX_NATIVE_CALL A3D_RayCastAll(AMX* amx, const cell* params) {
 		ids[index] = hit.id;
 		materials[index] = hit.material;
 	}
-	return count;
+	return cell(hits.size());
 }
 
 cell AMX_NATIVE_CALL A3D_IsLineOfSight(AMX* amx, const cell* params) {
@@ -689,45 +701,57 @@ cell AMX_NATIVE_CALL A3D_PutDownModel(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL A3D_OverlapSphere(AMX* amx, const cell* params) {
+	Vector3 centre = readVector(params, 1);
 	float radius = readFloat(params, 4);
-	if (radius <= 0.0f) {
+	if (!positive(radius) || !finite(centre)) {
 		return 0;
 	}
 	JPH::SphereShape sphere(radius);
 	sphere.SetEmbedded();
-	std::vector<JPH::BodyID> found = overlapping(&sphere, JPH::RMat44::sTranslation(toJoltPoint(readVector(params, 1))), params[8], uint32_t(params[9]), optional(params, 10, -1));
+	std::vector<JPH::BodyID> found = overlapping(&sphere, JPH::RMat44::sTranslation(toJoltPoint(centre)), params[8], uint32_t(params[9]), optional(params, 10, -1));
 	return writeOverlaps(amx, found, params[5], params[6], params[7]);
+}
+
+/**
+ * Where a script puts a shape, its position and rotation in the parameters from `first` on.
+ */
+bool readTransform(const cell* params, int first, JPH::RMat44& transform) {
+	Vector3 position = readVector(params, first);
+	Vector3 rotation = readVector(params, first + 3);
+	if (!finite(position) || !finite(rotation)) {
+		return false;
+	}
+	transform = JPH::RMat44::sRotationTranslation(toJolt(rotation), toJoltPoint(position));
+	return true;
 }
 
 cell AMX_NATIVE_CALL A3D_OverlapBox(AMX* amx, const cell* params) {
 	Vector3 size = readVector(params, 1);
-	if (size.x <= 0.0f || size.y <= 0.0f || size.z <= 0.0f) {
+	JPH::RMat44 transform;
+	if (!positive(size) || !readTransform(params, 4, transform)) {
 		return 0;
 	}
 	JPH::Vec3 half(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
 	JPH::BoxShape box(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()));
 	box.SetEmbedded();
-	JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(toJolt(readVector(params, 7)), toJoltPoint(readVector(params, 4)));
 	std::vector<JPH::BodyID> found = overlapping(&box, transform, params[13], uint32_t(params[14]), optional(params, 15, -1));
 	return writeOverlaps(amx, found, params[10], params[11], params[12]);
 }
 
-JPH::RMat44 modelTransform(const cell* params) {
-	return JPH::RMat44::sRotationTranslation(toJolt(readVector(params, 5)), toJoltPoint(readVector(params, 2)));
-}
-
 cell AMX_NATIVE_CALL A3D_OverlapModel(AMX* amx, const cell* params) {
 	JPH::ShapeRefC shape = dynamicShape(params[1]);
-	if (shape == nullptr) {
+	JPH::RMat44 transform;
+	if (shape == nullptr || !readTransform(params, 2, transform)) {
 		return 0;
 	}
-	std::vector<JPH::BodyID> found = overlapping(shape, modelTransform(params), params[11], uint32_t(params[12]), optional(params, 13, -1));
+	std::vector<JPH::BodyID> found = overlapping(shape, transform, params[11], uint32_t(params[12]), optional(params, 13, -1));
 	return writeOverlaps(amx, found, params[8], params[9], params[10]);
 }
 
 cell AMX_NATIVE_CALL A3D_IsModelColliding(AMX* amx, const cell* params) {
 	JPH::ShapeRefC shape = dynamicShape(params[1]);
-	return shape != nullptr && touching(shape, modelTransform(params), params[8], uint32_t(params[9]), optional(params, 10, -1));
+	JPH::RMat44 transform;
+	return shape != nullptr && readTransform(params, 2, transform) && touching(shape, transform, params[8], uint32_t(params[9]), optional(params, 10, -1));
 }
 
 cell AMX_NATIVE_CALL A3D_GetPlayersInSphere(AMX* amx, const cell* params) {
@@ -741,7 +765,7 @@ cell AMX_NATIVE_CALL A3D_GetPlayersInSphere(AMX* amx, const cell* params) {
 		}
 		Vector3 position = player.position;
 		float distance = glm::distance(position, centre);
-		if (distance > radius) {
+		if (!(distance <= radius)) {
 			continue;
 		}
 		if (sight && blocked(centre, position + Vector3(0.0f, 0.0f, ChestHeight), params[7], CollideMap | CollideStatic, params[8])) {
@@ -757,7 +781,7 @@ cell AMX_NATIVE_CALL A3D_GetPlayersInCone(AMX* amx, const cell* params) {
 	Vector3 direction = readVector(params, 4);
 	float length = glm::length(direction);
 	float range = readFloat(params, 8);
-	if (length <= 0.0f || range <= 0.0f) {
+	if (!(length > 0.0f) || !(range > 0.0f)) {
 		return 0;
 	}
 	direction /= length;
@@ -799,7 +823,7 @@ cell AMX_NATIVE_CALL A3D_GetVehiclesInSphere(AMX* amx, const cell* params) {
 		}
 		Vector3 position = vehicle.position;
 		float distance = glm::distance(position, centre);
-		if (distance > radius) {
+		if (!(distance <= radius)) {
 			continue;
 		}
 		if (sight && blocked(centre, position, params[7], CollideMap | CollideStatic, params[8])) {
@@ -828,7 +852,7 @@ cell AMX_NATIVE_CALL A3D_GetActorsInSphere(AMX* amx, const cell* params) {
 		}
 		Vector3 position = actor.position;
 		float distance = glm::distance(position, centre);
-		if (distance > radius) {
+		if (!(distance <= radius)) {
 			continue;
 		}
 		if (sight && blocked(centre, position + Vector3(0.0f, 0.0f, ChestHeight), world, CollideMap | CollideStatic)) {
@@ -844,7 +868,7 @@ cell AMX_NATIVE_CALL A3D_GetActorsInCone(AMX* amx, const cell* params) {
 	Vector3 direction = readVector(params, 4);
 	float length = glm::length(direction);
 	float range = readFloat(params, 8);
-	if (!host::hasActors() || length <= 0.0f || range <= 0.0f) {
+	if (!host::hasActors() || !(length > 0.0f) || !(range > 0.0f)) {
 		return 0;
 	}
 	direction /= length;
@@ -877,7 +901,7 @@ cell AMX_NATIVE_CALL A3D_CreateExplosion(AMX* amx, const cell* params) {
 	Vector3 centre = readVector(params, 1);
 	float radius = readFloat(params, 4);
 	float force = readFloat(params, 5);
-	if (!(radius > 0.0f) || !finite(radius) || !finite(centre) || !finite(force)) {
+	if (!positive(radius) || !finite(centre) || !finite(force / LightestMass)) {
 		return 0;
 	}
 	JPH::SphereShape sphere(radius);
@@ -949,11 +973,11 @@ const AMX_NATIVE_INFO natives[] = {
 
 }
 
-int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, bool normal, QueryHit* hits, int size) {
+std::vector<QueryHit> castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, bool normal, int size) {
 	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
-	if (s.system == nullptr || hits == nullptr || size <= 0 || direction.IsNearZero()) {
-		return 0;
+	if (s.system == nullptr || size <= 0 || !castable(direction)) {
+		return {};
 	}
 	JPH::RRayCast ray(toJoltPoint(from), direction);
 	JPH::AllHitCollisionCollector<JPH::CastRayCollector> collector;
@@ -970,12 +994,9 @@ int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior
 	});
 	float water;
 	bool wet = (flags & CollideWater) != 0 && waterAlong(from, to, water);
-	int found = int(kept.size()) + (wet ? 1 : 0);
-	int count = std::min(found, size);
+	std::vector<QueryHit> hits(std::min(kept.size() + (wet ? 1 : 0), size_t(size)));
 	size_t next = 0;
-	for (int index = 0; index != count; ++index) {
-		QueryHit& hit = hits[index];
-		hit = QueryHit();
+	for (QueryHit& hit : hits) {
 		if (wet && (next == kept.size() || water < kept[next].mFraction)) {
 			hit.point = ray.GetPointOnRay(water);
 			hit.normal = direction.GetZ() > 0.0f ? -JPH::Vec3::sAxisZ() : JPH::Vec3::sAxisZ();
@@ -988,7 +1009,7 @@ int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior
 			inspect(result.mBodyID, result.mSubShapeID2, direction, normal, hit);
 		}
 	}
-	return count;
+	return hits;
 }
 
 void registerQueryNatives(AMX* amx) {

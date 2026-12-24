@@ -212,11 +212,6 @@ JPH::Vec3 boxHalf(const Box& box) {
 	return (JPH::Vec3(box.maxX - box.minX, box.maxY - box.minY, box.maxZ - box.minZ) * 0.5f).Abs();
 }
 
-JPH::Ref<JPH::Shape> boxShape(JPH::Vec3Arg half, uint8_t surface) {
-	JPH::Vec3 safe = JPH::Vec3::sMax(half, JPH::Vec3::sReplicate(MinimumHalfExtent));
-	return new JPH::BoxShape(safe, std::min(JPH::cDefaultConvexRadius, safe.ReduceMin()), surfaceMaterial(surface));
-}
-
 JPH::Vec3 pointOf(const Vertex& vertex) {
 	return JPH::Vec3(vertex.x / VertexScale, vertex.y / VertexScale, vertex.z / VertexScale);
 }
@@ -255,7 +250,7 @@ JPH::ShapeRefC buildStatic(const Model& model) {
 	JPH::StaticCompoundShapeSettings compound;
 	for (const Sphere& sphere : model.spheres) {
 		if (sphere.radius > 0.0f) {
-			compound.AddShape(JPH::Vec3(sphere.x, sphere.y, sphere.z), JPH::Quat::sIdentity(), new JPH::SphereShape(sphere.radius, surfaceMaterial(sphere.material)));
+			compound.AddShape(JPH::Vec3(sphere.x, sphere.y, sphere.z), JPH::Quat::sIdentity(), sphereShape(sphere.radius, sphere.material));
 		}
 	}
 	for (const Box& box : model.boxes) {
@@ -285,7 +280,7 @@ JPH::ShapeRefC buildDynamic(const Model& model) {
 		JPH::StaticCompoundShapeSettings single;
 		if (!model.spheres.empty()) {
 			const Sphere& sphere = model.spheres.front();
-			single.AddShape(JPH::Vec3(sphere.x, sphere.y, sphere.z), JPH::Quat::sIdentity(), new JPH::SphereShape(std::max(sphere.radius, MinimumHalfExtent), surfaceMaterial(sphere.material)));
+			single.AddShape(JPH::Vec3(sphere.x, sphere.y, sphere.z), JPH::Quat::sIdentity(), sphereShape(sphere.radius, sphere.material));
 		} else {
 			const Box& box = model.boxes.front();
 			single.AddShape(boxCentre(box), JPH::Quat::sIdentity(), boxShape(boxHalf(box), box.material));
@@ -334,13 +329,11 @@ JPH::ShapeRefC buildDescribed(const ModelSettings& settings, uint8_t surface) {
 	JPH::Ref<JPH::Shape> shape;
 	JPH::Quat rotation = JPH::Quat::sIdentity();
 	if (settings.shape == ModelShape::Sphere) {
-		shape = new JPH::SphereShape(std::max(settings.radius, MinimumHalfExtent), surfaceMaterial(surface));
+		shape = sphereShape(settings.radius, surface);
 	} else if (settings.shape == ModelShape::Box) {
 		shape = boxShape(JPH::Vec3(settings.size.x, settings.size.y, settings.size.z) * 0.5f, surface);
 	} else if (settings.shape == ModelShape::Cylinder) {
-		float half = std::max(settings.height * 0.5f, MinimumHalfExtent);
-		float radius = std::max(settings.radius, MinimumHalfExtent);
-		shape = new JPH::CylinderShape(half, radius, std::min(JPH::cDefaultConvexRadius, std::min(half, radius)), surfaceMaterial(surface));
+		shape = cylinderShape(settings.height * 0.5f, settings.radius, surface);
 		if (settings.axis == 0) {
 			rotation = JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), 0.5f * JPH::JPH_PI);
 		} else if (settings.axis == 2) {
@@ -500,6 +493,21 @@ const std::vector<Corner>* findHull(int modelid) {
 State& state() {
 	static State* instance = new State();
 	return *instance;
+}
+
+JPH::Ref<JPH::Shape> sphereShape(float radius, uint8_t surface) {
+	return new JPH::SphereShape(std::max(radius, MinimumHalfExtent), surfaceMaterial(surface));
+}
+
+JPH::Ref<JPH::Shape> boxShape(JPH::Vec3Arg half, uint8_t surface) {
+	JPH::Vec3 safe = JPH::Vec3::sMax(half, JPH::Vec3::sReplicate(MinimumHalfExtent));
+	return new JPH::BoxShape(safe, std::min(JPH::cDefaultConvexRadius, safe.ReduceMin()), surfaceMaterial(surface));
+}
+
+JPH::Ref<JPH::Shape> cylinderShape(float half, float radius, uint8_t surface) {
+	half = std::max(half, MinimumHalfExtent);
+	radius = std::max(radius, MinimumHalfExtent);
+	return new JPH::CylinderShape(half, radius, std::min({ JPH::cDefaultConvexRadius, half, radius }), surfaceMaterial(surface));
 }
 
 JPH::ObjectLayer staticLayer() {

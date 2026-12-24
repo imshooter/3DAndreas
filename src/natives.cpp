@@ -1,10 +1,7 @@
 #include "physics.hpp"
 
 #include <Jolt/Physics/Body/BodyLock.h>
-#include <Jolt/Physics/Collision/Shape/BoxShape.h>
-#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
-#include <Jolt/Physics/Collision/Shape/SphereShape.h>
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +18,18 @@ bool finite(float value) {
 
 bool finite(Vector3 value) {
 	return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+
+bool placeable(Vector3 place) {
+	return std::abs(place.x) <= FarthestPlace && std::abs(place.y) <= FarthestPlace && std::abs(place.z) <= FarthestPlace;
+}
+
+bool positive(float value, float most) {
+	return value > 0.0f && value <= most;
+}
+
+bool positive(Vector3 value, float most) {
+	return positive(value.x, most) && positive(value.y, most) && positive(value.z, most);
 }
 
 cell optional(const cell* params, int index, cell fallback) {
@@ -74,16 +83,7 @@ JPH::BodyInterface& bodies() {
 }
 
 JPH::Ref<JPH::Shape> boxOf(Vector3 size) {
-	JPH::Vec3 half(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
-	return new JPH::BoxShape(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()));
-}
-
-bool positive(float value) {
-	return value > 0.0f && finite(value);
-}
-
-bool positive(Vector3 size) {
-	return size.x > 0.0f && size.y > 0.0f && size.z > 0.0f && finite(size);
+	return boxShape(JPH::Vec3(size.x, size.y, size.z) * 0.5f);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateObject(AMX* amx, const cell* params) {
@@ -101,15 +101,15 @@ cell AMX_NATIVE_CALL A3D_CreateObject(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_CreateSphere(AMX* amx, const cell* params) {
 	float radius = readFloat(params, 2);
-	if (!positive(radius)) {
+	if (!positive(radius, LargestBody)) {
 		return InvalidPhys;
 	}
-	return createBody(amx, new JPH::SphereShape(radius), params[1], readVector(params, 3), JPH::Quat::sIdentity(), readFloat(params, 6), params[7], optional(params, 8, -1), Kind::Object);
+	return createBody(amx, sphereShape(radius), params[1], readVector(params, 3), JPH::Quat::sIdentity(), readFloat(params, 6), params[7], optional(params, 8, -1), Kind::Object);
 }
 
 cell AMX_NATIVE_CALL A3D_CreateBox(AMX* amx, const cell* params) {
 	Vector3 size = readVector(params, 2);
-	if (!positive(size)) {
+	if (!positive(size, LargestBody)) {
 		return InvalidPhys;
 	}
 	return createBody(amx, boxOf(size), params[1], readVector(params, 5), toJolt(readVector(params, 8)), readFloat(params, 11), params[12], optional(params, 13, -1), Kind::Object);
@@ -125,7 +125,7 @@ cell AMX_NATIVE_CALL A3D_CreateStaticObject(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_CreateStaticBox(AMX* amx, const cell* params) {
 	Vector3 size = readVector(params, 1);
-	if (!positive(size)) {
+	if (!positive(size, LargestBody)) {
 		return InvalidPhys;
 	}
 	return createBody(amx, boxOf(size), -1, readVector(params, 4), toJolt(readVector(params, 7)), 0.0f, params[10], optional(params, 11, -1), Kind::Static);
@@ -134,11 +134,10 @@ cell AMX_NATIVE_CALL A3D_CreateStaticBox(AMX* amx, const cell* params) {
 cell AMX_NATIVE_CALL A3D_CreateStaticCylinder(AMX* amx, const cell* params) {
 	float radius = readFloat(params, 1);
 	float height = readFloat(params, 2);
-	if (!positive(radius) || !positive(height)) {
+	if (!positive(radius, LargestBody) || !positive(height, LargestBody)) {
 		return InvalidPhys;
 	}
-	JPH::Ref<JPH::Shape> cylinder = new JPH::CylinderShape(height * 0.5f, radius, std::min(JPH::cDefaultConvexRadius, std::min(radius, height * 0.5f)));
-	JPH::RotatedTranslatedShapeSettings upright(JPH::Vec3::sZero(), JPH::Quat::sRotation(JPH::Vec3::sAxisX(), 0.5f * JPH::JPH_PI), cylinder);
+	JPH::RotatedTranslatedShapeSettings upright(JPH::Vec3::sZero(), JPH::Quat::sRotation(JPH::Vec3::sAxisX(), 0.5f * JPH::JPH_PI), cylinderShape(height * 0.5f, radius));
 	JPH::ShapeSettings::ShapeResult result = upright.Create();
 	if (!result.IsValid()) {
 		return InvalidPhys;
@@ -148,7 +147,7 @@ cell AMX_NATIVE_CALL A3D_CreateStaticCylinder(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_CreateZone(AMX* amx, const cell* params) {
 	Vector3 size = readVector(params, 1);
-	if (!positive(size)) {
+	if (!positive(size, LargestBody)) {
 		return InvalidPhys;
 	}
 	return createBody(amx, boxOf(size), -1, readVector(params, 4), toJolt(readVector(params, 7)), 0.0f, params[10], optional(params, 11, -1), Kind::Zone);
@@ -156,10 +155,10 @@ cell AMX_NATIVE_CALL A3D_CreateZone(AMX* amx, const cell* params) {
 
 cell AMX_NATIVE_CALL A3D_CreateZoneSphere(AMX* amx, const cell* params) {
 	float radius = readFloat(params, 1);
-	if (!positive(radius)) {
+	if (!positive(radius, LargestBody)) {
 		return InvalidPhys;
 	}
-	return createBody(amx, new JPH::SphereShape(radius), -1, readVector(params, 2), JPH::Quat::sIdentity(), 0.0f, params[5], optional(params, 6, -1), Kind::Zone);
+	return createBody(amx, sphereShape(radius), -1, readVector(params, 2), JPH::Quat::sIdentity(), 0.0f, params[5], optional(params, 6, -1), Kind::Zone);
 }
 
 cell AMX_NATIVE_CALL A3D_DestroyObject(AMX* amx, const cell* params) {
@@ -213,7 +212,7 @@ cell AMX_NATIVE_CALL A3D_GetMoveAngle(AMX* amx, const cell* params) {
 cell AMX_NATIVE_CALL A3D_ApplyImpulse(AMX* amx, const cell* params) {
 	Body* body = movingBody(params);
 	Vector3 impulse = readVector(params, 2);
-	if (body == nullptr || !finite(impulse)) {
+	if (body == nullptr || !finite(impulse / body->mass)) {
 		return false;
 	}
 	bodies().AddImpulse(body->id, JPH::Vec3(impulse.x, impulse.y, impulse.z));
@@ -223,7 +222,7 @@ cell AMX_NATIVE_CALL A3D_ApplyImpulse(AMX* amx, const cell* params) {
 cell AMX_NATIVE_CALL A3D_SetAcceleration(AMX* amx, const cell* params) {
 	Body* body = movingBody(params);
 	Vector3 acceleration = readVector(params, 2);
-	if (body == nullptr || !finite(acceleration)) {
+	if (body == nullptr || !finite(acceleration * std::max(body->mass, 1.0f))) {
 		return false;
 	}
 	setAcceleration(params[1], JPH::Vec3(acceleration.x, acceleration.y, acceleration.z));
@@ -351,7 +350,7 @@ cell AMX_NATIVE_CALL A3D_GetPosition(AMX* amx, const cell* params) {
 cell AMX_NATIVE_CALL A3D_SetPosition(AMX* amx, const cell* params) {
 	Body* body = findBody(params[1]);
 	Vector3 position = readVector(params, 2);
-	if (body == nullptr || !finite(position)) {
+	if (body == nullptr || !placeable(position)) {
 		return false;
 	}
 	stopTravel(params[1]);
@@ -405,10 +404,10 @@ cell AMX_NATIVE_CALL A3D_SetFriction(AMX* amx, const cell* params) {
 cell AMX_NATIVE_CALL A3D_SetBounce(AMX* amx, const cell* params) {
 	Body* body = findBody(params[1]);
 	float bounce = readFloat(params, 2);
-	if (body == nullptr || !finite(bounce)) {
+	if (body == nullptr || bounce < 0.0f || !finite(bounce)) {
 		return false;
 	}
-	bodies().SetRestitution(body->id, bounce);
+	bodies().SetRestitution(body->id, std::min(bounce, LargestFactor));
 	return true;
 }
 
@@ -416,7 +415,7 @@ cell AMX_NATIVE_CALL A3D_SetDamping(AMX* amx, const cell* params) {
 	Body* body = movingBody(params);
 	float linear = readFloat(params, 2);
 	float angular = readFloat(params, 3);
-	if (body == nullptr || !finite(linear) || !finite(angular)) {
+	if (body == nullptr || linear < 0.0f || angular < 0.0f || !finite(linear) || !finite(angular)) {
 		return false;
 	}
 	JPH::BodyLockWrite lock(state().system->GetBodyLockInterface(), body->id);
@@ -468,7 +467,7 @@ cell AMX_NATIVE_CALL A3D_MoveObject(AMX* amx, const cell* params) {
 	Vector3 target = readVector(params, 2);
 	float speed = readFloat(params, 5);
 	Vector3 rotation(optionalFloat(params, 6, KeepRotation), optionalFloat(params, 7, KeepRotation), optionalFloat(params, 8, KeepRotation));
-	if (body == nullptr || body->kind == Kind::Object || !finite(target) || !finite(speed) || speed <= 0.0f || !finite(rotation)) {
+	if (body == nullptr || body->kind == Kind::Object || !placeable(target) || !finite(speed) || speed <= 0.0f || !finite(rotation)) {
 		return 0;
 	}
 	Vector3 current = toEuler(bodies().GetRotation(body->id));

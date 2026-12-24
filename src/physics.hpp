@@ -46,6 +46,31 @@ constexpr int InvalidObject = 0xFFFF;
 constexpr float StandardGravity = 9.81f;
 
 /**
+ * @brief      The largest radius or side a query takes, in metres, far past the ends of the map, and
+ *             the largest of a body, past which its contacts run out of numbers.
+ */
+constexpr float LargestSize = 1.0e5f;
+constexpr float LargestBody = 1.0e4f;
+
+/**
+ * @brief      As far as a body stands from the middle of the map on each axis, in metres. Much farther,
+ *             the numbers of its contacts run out.
+ */
+constexpr float FarthestPlace = 1.0e6f;
+
+/**
+ * @brief      The most friction, bounce, buoyancy or gravity a body takes. More changes nothing but the
+ *             size of the numbers, until they run out.
+ */
+constexpr float LargestFactor = 1.0e6f;
+
+/**
+ * @brief      Lighter or heavier than this, in kilograms, the numbers of the simulation run out.
+ */
+constexpr float LightestMass = 0.001f;
+constexpr float HeaviestMass = 1.0e9f;
+
+/**
  * @brief      The interior of the map pieces the game shows in every interior, its area 13, as
  *             the arcades of downtown Los Santos.
  */
@@ -498,6 +523,14 @@ uint8_t surfaceOf(const JPH::PhysicsMaterial* material);
 const JPH::PhysicsMaterial* surfaceMaterial(uint8_t surface);
 
 /**
+ * @brief      The shapes bodies are made of, a centimetre thick at least, as the contacts of thinner
+ *             ones run out of numbers.
+ */
+JPH::Ref<JPH::Shape> sphereShape(float radius, uint8_t surface = 0);
+JPH::Ref<JPH::Shape> boxShape(JPH::Vec3Arg half, uint8_t surface = 0);
+JPH::Ref<JPH::Shape> cylinderShape(float half, float radius, uint8_t surface = 0);
+
+/**
  * @brief      Sort the water polygons into cells, for `waterLevel`.
  */
 void indexWater();
@@ -946,12 +979,10 @@ bool findGround(Vector3 from, float depth, int world, uint32_t flags, int interi
 bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior = -1, uint32_t through = 0);
 
 /**
- * @brief      Everything a segment hits, nearest first, the water too when `flags` has
+ * @brief      The first `size` things a segment hits, nearest first, the water too when `flags` has
  *             `CollideWater`.
- *
- * @return     The hits written to `hits`, at most `size`
  */
-int castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, bool normal, QueryHit* hits, int size);
+std::vector<QueryHit> castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, bool normal, int size);
 
 /**
  * @brief      Whether a point lies inside the collision of the map, and how deep under its top.
@@ -1134,6 +1165,17 @@ float readFloat(const cell* params, int index);
  */
 bool finite(float value);
 bool finite(Vector3 value);
+
+/**
+ * @brief      Whether a body can stand at a place.
+ */
+bool placeable(Vector3 place);
+
+/**
+ * @brief      Whether a number, or each of three, is a size a shape can have.
+ */
+bool positive(float value, float most = LargestSize);
+bool positive(Vector3 value, float most = LargestSize);
 
 /**
  * @brief      An argument a script may leave out because an older include did not have it, or

@@ -4,6 +4,7 @@
 #include <DetourNavMesh.h>
 #include <DetourNavMeshQuery.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -16,6 +17,13 @@ static_assert(sizeof(dtPolyRef) == sizeof(uint64_t), "the navigation mesh needs 
 constexpr int MaxNodes = 8192;
 constexpr int MaxPolys = 2048;
 constexpr float Snap = 3.0f;
+
+/**
+ * The nearest polygon is looked for this near first, then twice as far each time, and never farther
+ * than from one end of the map to the other.
+ */
+constexpr float FirstLook = 4.0f;
+constexpr float FarthestLook = 8192.0f;
 constexpr int RandomAttempts = 16;
 constexpr unsigned short WalkFlag = 1;
 
@@ -144,6 +152,9 @@ size_t WalkMesh::byteCount() const {
 bool WalkMesh::place(const RoutePoint& at, float reach, uint64_t& ref, float point[3]) const {
 	float centre[3];
 	toMesh(at, centre);
+	if (!dtVisfinite(centre)) {
+		return false;
+	}
 	float extents[3] = { reach, reach * 2.0f, reach };
 	dtQueryFilter filter = walkFilter();
 	dtPolyRef found = 0;
@@ -155,13 +166,24 @@ bool WalkMesh::place(const RoutePoint& at, float reach, uint64_t& ref, float poi
 }
 
 bool WalkMesh::nearest(const RoutePoint& at, float reach, RoutePoint& point) const {
-	dtPolyRef ref;
-	float found[3];
-	if (!loaded() || !(reach > 0.0f) || !place(at, reach, ref, found)) {
+	if (!loaded() || !(reach > 0.0f)) {
 		return false;
 	}
-	point = fromMesh(found);
-	return true;
+	float centre[3];
+	toMesh(at, centre);
+	float farthest = std::min(reach, FarthestLook);
+	for (float look = std::min(FirstLook, farthest);; look = std::min(look * 2.0f, farthest)) {
+		dtPolyRef ref;
+		float found[3];
+		bool any = place(at, look, ref, found);
+		if (any && (look == farthest || dtVdistSqr(centre, found) <= look * look)) {
+			point = fromMesh(found);
+			return true;
+		}
+		if (look == farthest) {
+			return false;
+		}
+	}
 }
 
 bool WalkMesh::random(const RoutePoint& at, float radius, float (*unit)(), RoutePoint& point) const {

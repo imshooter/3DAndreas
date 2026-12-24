@@ -250,7 +250,7 @@ void setBuoyancy(int index, float buoyancy, float drag) {
 	if (body == nullptr) {
 		return;
 	}
-	body->buoyancy = buoyancy;
+	body->buoyancy = std::min(buoyancy, LargestFactor);
 	body->drag = drag;
 	s.floating.erase(std::remove(s.floating.begin(), s.floating.end(), index), s.floating.end());
 	if (buoyancy > 0.0f) {

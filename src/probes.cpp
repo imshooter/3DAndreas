@@ -20,6 +20,7 @@ constexpr int SpotAttempts = 16;
 constexpr float MinimumUpright = 0.7f;
 constexpr float SpotLift = 0.05f;
 constexpr float TrajectoryStep = 1.0f / 30.0f;
+constexpr float LongestFlight = 600.0f;
 constexpr float FullTurn = 6.28318531f;
 
 /**
@@ -86,7 +87,7 @@ cell AMX_NATIVE_CALL A3D_FindRandomPoint(AMX* amx, const cell* params) {
 	float clearance = readFloat(params, 9);
 	int world = params[10];
 	int interior = optional(params, 11, -1);
-	if (height <= 0.0f || clearance < 0.0f) {
+	if (!(height > 0.0f) || !(clearance >= 0.0f && clearance <= LargestSize)) {
 		return false;
 	}
 	std::uniform_real_distribution<float> unit(0.0f, 1.0f);
@@ -125,11 +126,11 @@ cell AMX_NATIVE_CALL A3D_PredictTrajectory(AMX* amx, const cell* params) {
 	Vector3 velocity = readVector(params, 4);
 	float radius = readFloat(params, 14);
 	float gravity = readFloat(params, 15);
-	float duration = readFloat(params, 16);
+	float duration = std::min(readFloat(params, 16), LongestFlight);
 	int world = params[17];
 	uint32_t flags = uint32_t(params[18]);
 	int interior = optional(params, 19, -1);
-	if (duration <= 0.0f) {
+	if (!(duration > 0.0f) || !finite(start) || !finite(velocity) || !finite(gravity)) {
 		return false;
 	}
 	Vector3 from = start;

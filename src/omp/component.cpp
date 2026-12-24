@@ -234,20 +234,19 @@ public:
 	}
 
 	int castRayAll(Vector3 from, Vector3 to, int world, int interior, uint32_t flags, A3D::RayHit* hits, int size) override {
-		if (hits == nullptr || size <= 0) {
+		if (hits == nullptr) {
 			return 0;
 		}
-		std::vector<QueryHit> found(static_cast<size_t>(size));
-		int count = physics::castRayAll(from, to, world, flags, interior, true, found.data(), size);
-		for (int index = 0; index != count; ++index) {
-			const QueryHit& hit = found[size_t(index)];
+		std::vector<QueryHit> found = physics::castRayAll(from, to, world, flags, interior, true, size);
+		for (size_t index = 0; index != found.size(); ++index) {
+			const QueryHit& hit = found[index];
 			hits[index].point = toPoint(hit.point);
 			hits[index].normal = Vector3(hit.normal.GetX(), hit.normal.GetY(), hit.normal.GetZ());
 			hits[index].type = int(hit.type);
 			hits[index].id = hit.id;
 			hits[index].material = hit.material;
 		}
-		return count;
+		return int(found.size());
 	}
 
 	uint32_t getMaterialFlags(int material) override {

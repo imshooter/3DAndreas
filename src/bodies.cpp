@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 namespace physics {
 
@@ -170,7 +171,7 @@ void updatePlayers(float elapsed) {
 			s.playerNear.resize(playerid + 1, 1);
 		}
 		JPH::BodyID& id = s.playerBodies[playerid];
-		if (player.state != host::PedState::OnFoot) {
+		if (player.state != host::PedState::OnFoot || !placeable(player.position)) {
 			removePlayer(playerid);
 			continue;
 		}
@@ -416,7 +417,7 @@ Body* findBody(int index) {
 
 int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 position, JPH::QuatArg rotation, float mass, int world, int interior, Kind kind, const ModelSettings* model) {
 	State& s = state();
-	if (!finite(position) || rotation.IsNaN() || !finite(mass)) {
+	if (!placeable(position) || rotation.IsNaN() || !finite(mass)) {
 		return InvalidPhys;
 	}
 	int index;
@@ -442,7 +443,7 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	settings.mAllowDynamicOrKinematic = kind == Kind::Static;
 	if (dynamic) {
 		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-		settings.mMassPropertiesOverride.mMass = mass > 0.0f ? mass : 1.0f;
+		settings.mMassPropertiesOverride.mMass = mass > 0.0f ? std::clamp(mass, LightestMass, HeaviestMass) : 1.0f;
 		settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
 		settings.mLinearDamping = model != nullptr ? model->linearDamping.value_or(0.1f) : 0.1f;
 		settings.mAngularDamping = model != nullptr ? model->angularDamping.value_or(0.3f) : 0.3f;
@@ -566,7 +567,7 @@ cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation)
 		bodies.SetMotionType(body.id, JPH::EMotionType::Kinematic, JPH::EActivation::Activate);
 	}
 	s.travelling.push_back(index);
-	return cell(std::lround(length / speed * 1000.0f));
+	return cell(std::min(std::round(double(length) / double(speed) * 1000.0), double(std::numeric_limits<cell>::max())));
 }
 
 bool stopTravel(int index) {

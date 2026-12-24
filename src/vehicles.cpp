@@ -6,7 +6,6 @@
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
-#include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 
 #include <Server/Components/Vehicles/vehicle_models.hpp>
@@ -70,8 +69,7 @@ JPH::ShapeRefC vehicleShape(int model) {
 		}
 	}
 	if (shape == nullptr && Impl::getVehicleModelInfo(model, VehicleModelInfo_Size, size) && size.x > 0.0f && size.y > 0.0f && size.z > 0.0f) {
-		JPH::Vec3 half(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
-		shape = new JPH::BoxShape(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()), surfaceMaterial(SurfaceCar));
+		shape = boxShape(JPH::Vec3(size.x, size.y, size.z) * 0.5f, SurfaceCar);
 	}
 	s.vehicleShapes.emplace(model, shape);
 	return shape;
@@ -79,7 +77,8 @@ JPH::ShapeRefC vehicleShape(int model) {
 
 JPH::Quat vehicleRotation(const glm::quat& rotation) {
 	JPH::Quat quat(-rotation.x, -rotation.y, -rotation.z, rotation.w);
-	return quat.LengthSq() > 0.0f ? quat.Normalized() : JPH::Quat::sIdentity();
+	float length = quat.LengthSq();
+	return length > 0.0f && finite(length) ? quat.Normalized() : JPH::Quat::sIdentity();
 }
 
 void updateVehicles(float elapsed) {
@@ -117,10 +116,9 @@ void updateVehicles(float elapsed) {
 		fastestSquared = std::max(fastestSquared, glm::dot(velocity, velocity));
 		if (id.IsInvalid()) {
 			JPH::ShapeRefC shape = vehicleShape(model);
-			if (shape != nullptr) {
+			if (shape != nullptr && placeable(position)) {
 				createVehicleBody(vehicleid, shape, model, position, vehicleRotation(synced), world, interior);
 				s.vehicleRotations[vehicleid] = synced;
-				s.vehicleSeenAt[vehicleid] = s.now;
 			}
 			if (id.IsInvalid()) {
 				s.bodilessVehicles.push_back(vehicleid);

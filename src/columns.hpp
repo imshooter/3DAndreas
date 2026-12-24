@@ -75,13 +75,15 @@ public:
 	 */
 	template <typename Visible>
 	bool highest(float x, float y, float top, float bottom, const Visible& visible, bool& found, float& z) const {
-		if (!ready() || !(x >= Origin && x < -Origin && y >= Origin && y < -Origin)) {
+		float east = x - Origin;
+		float north = y - Origin;
+		if (!ready() || !(east >= 0.0f && east < Width && north >= 0.0f && north < Width)) {
 			return false;
 		}
 		found = false;
 		for (const Level& level : levels_) {
-			float across = (x - Origin) / level.size;
-			float along = (y - Origin) / level.size;
+			float across = east / level.size;
+			float along = north / level.size;
 			size_t column = size_t(across);
 			size_t row = size_t(along);
 			int pointX = int((across - float(column)) * Steps);
@@ -108,6 +110,7 @@ public:
 
 private:
 	static constexpr float Origin = -3072.0f;
+	static constexpr float Width = -2.0f * Origin;
 	static constexpr size_t Levels = 4;
 
 	static constexpr float Decimetres = 10.0f;
