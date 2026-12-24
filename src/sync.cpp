@@ -296,6 +296,9 @@ void syncBodies() {
 
 void syncRest(Body& body) {
 	State& s = state();
+	if (body.sync == Sync::None) {
+		return;
+	}
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	JPH::RVec3 position = bodies.GetPosition(body.id);
 	JPH::Quat rotation = bodies.GetRotation(body.id);
