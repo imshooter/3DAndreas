@@ -45,7 +45,7 @@ A la izquierda, un bot juega al billar contra un jugador en una mesa que calcula
 
 - **Objetos con física.** Esferas, cajas y objetos con la forma de un modelo caen, ruedan, rebotan, flotan y se empujan entre sí. Los jugadores los ven como objetos que mueve el componente, como máximo `max_updates` veces por segundo en total, así que ni una lluvia de cientos de objetos satura a un cliente. Los objetos estáticos y las zonas sirven de paredes, mesas y porterías. `A3D_MoveObject` los mueve como `MoveObject` mueve un objeto y lleva consigo lo que está encima: sirve para portones y ascensores. Cada objeto guarda ocho números para los scripts, y más bajo claves propias, así varios scripts distinguen sus objetos sin compartir posiciones.
 - **Ajustes de modelos.** `models.json` da forma, masa, fricción, rebote y más a 203 modelos, desde pelotas hasta armas. Así, `A3D_CreateObject(1946, x, y, z)` crea una pelota de baloncesto que rebota como una de verdad. Cualquier otro modelo recibe una masa según su volumen, y una fricción y un rebote según el material de su colisión.
-- **Consultas al mundo.** Un rayo devuelve el punto, la normal, el modelo y la superficie del juego que toca. También puede devolver todos los impactos. Hay además línea de visión, altura del suelo, barridos de esfera y solapamientos de una esfera, una caja o un modelo. La altura del suelo sale de columnas del mapa en cerca de un microsegundo, con la misma precisión que un rayo.
+- **Consultas al mundo.** Un rayo devuelve el punto, la normal, el modelo y la superficie del juego que toca. También puede devolver todos los impactos. Hay además línea de visión, altura del suelo, barridos de esfera y solapamientos de una esfera, una caja o un modelo. La altura del suelo sale de columnas del mapa en cerca de un microsegundo, con la misma precisión que un rayo. `A3D_FitVehicle` dice si un vehículo cabe en un lugar antes de crearlo, y a qué altura ni cae ni se hunde.
 - **Mundos e interiores.** Cuerpos y consultas pertenecen a un mundo virtual y a un interior, así que dos casas construidas en el mismo interior nunca se tocan. Jugadores y vehículos siguen los suyos. El mapa guarda el interior de cada una de sus piezas. Las piezas que el juego muestra en todos los interiores, su área 13, cuentan en cada uno. `A3D_SetInterior` lleva un cuerpo a otro interior. El `interiorid` de cada native es opcional y `-1` significa todos los interiores, así los scripts antiguos funcionan igual que antes.
 - **Jugadores, vehículos y actores.** Los jugadores a pie y los actores son cápsulas, y los vehículos tienen la forma de su colisión en el juego, con el capó más bajo que el techo, y se mueven con ellos. Por eso los objetos rebotan en ellos y las consultas los encuentran. Un jugador empuja una pila de cajas como lo haría una persona, sin lanzarlas por los aires. Las búsquedas en una esfera o en un cono pueden exigir línea de visión, y la cámara de un jugador dice a qué está mirando.
 - **El mapa.** Nivel del agua, puntos bajo el agua o dentro de la colisión del mapa, lugares libres en el suelo y lanzamientos previstos. También el tamaño de un modelo girado de cualquier forma, por su colisión o como lo dibuja el juego, cómo queda apoyado en el suelo y dónde se detiene al barrerlo, sus datos de `object.dat`, edificios quitados para todos los mundos virtuales o para uno, y la colisión y el dibujo de los modelos personalizados, leídos de sus archivos .dff.
@@ -68,11 +68,13 @@ A la izquierda, un bot juega al billar contra un jugador en una mesa que calcula
 
 ## Objetos en el suelo
 
-`world.db` también guarda cada modelo tal como lo dibuja el juego, como la envolvente convexa de su archivo .dff, para 15.743 modelos, entre ellos las armas y los objetos que añade SA-MP. Los modelos personalizados leen la suya de su propio archivo .dff. Tres natives la usan:
+`world.db` también guarda cada modelo tal como lo dibuja el juego, como la envolvente convexa de su archivo .dff, para 15.743 modelos, entre ellos las armas y los objetos que añade SA-MP. Los modelos personalizados leen la suya de su propio archivo .dff. Cinco natives la usan:
 
 - `A3D_GetModelVisualBox` da la caja del modelo dibujado, girado de cualquier forma, así se conoce su punto más bajo.
 - `A3D_GetModelRestRotation` da la rotación con la que el modelo queda apoyado sobre la cara más cercana por debajo.
 - `A3D_SweepModel` mueve el modelo dibujado a lo largo de un segmento hasta que toca algo.
+- `A3D_RestModel` lo baja hasta que queda apoyado en lo que tiene debajo, inclinado con el suelo.
+- `A3D_PutDownModel` antes lo lleva hacia adelante, hasta donde el camino está libre, y luego lo apoya.
 
 Las imágenes, tomadas en el juego, muestran objetos que un gamemode deja en el suelo con estas natives. Cada caso aparece antes y después, desde la misma cámara.
 
@@ -86,7 +88,7 @@ Un arma acostada de lado con un cuarto de vuelta quedaba apoyada en la punta del
 
 ![Objetos en una ladera del monte Chiliad, derechos y girados según la pendiente](docs/items/slope.jpg)
 
-En una pendiente de 29 grados, los objetos toman la inclinación del suelo bajo ellos con `A3D_GetSurfaceRotation` y se apoyan en él. Derechos, se hundían en la colina.
+En una pendiente de 29 grados, `A3D_RestModel` inclina los objetos con el suelo que tienen debajo y los apoya en él. Derechos, se hundían en la colina.
 
 ![Cajas de pizza dejadas junto a una mesa, debajo y encima de ella](docs/items/table.jpg)
 
@@ -94,13 +96,12 @@ Un bot deja una caja de pizza delante de sí tres veces. Barrida hacia abajo des
 
 ![Una caja dejada delante de una pared, dentro de ella y contra ella](docs/items/wall.jpg)
 
-Si primero se barre hacia adelante desde las manos, una caja se detiene contra una pared en lugar de atravesarla. Este ejemplo deja un arma delante de un jugador de la misma forma, primero hacia adelante desde las manos y luego hacia abajo:
+Llevada primero hacia adelante desde las manos, una caja se detiene contra una pared en lugar de meterse en ella. Este ejemplo deja un arma delante de un jugador con `A3D_PutDownModel`:
 
 ```pawn
 #define GUN_MODEL                       (355)
 #define DROP_DISTANCE                   (0.85)
 #define HAND_HEIGHT                     (0.2)
-#define DROP_DEPTH                      (3.0)
 
 stock PutGunDown(playerid) {
     new
@@ -121,33 +122,25 @@ stock PutGunDown(playerid) {
     }
 
     new const
-        Float:handZ = z + HAND_HEIGHT,
         Float:frontX = x + DROP_DISTANCE * floatsin(-angle, degrees),
         Float:frontY = y + DROP_DISTANCE * floatcos(-angle, degrees)
     ;
 
     new
-        Float:reachX,
-        Float:reachY,
-        Float:reachZ,
         Float:restX,
         Float:restY,
-        Float:restZ
+        Float:restZ,
+        Float:restRX,
+        Float:restRY,
+        Float:restRZ
     ;
 
-    A3D_SweepModel(
-        GUN_MODEL, x, y, handZ,
-        frontX, frontY, handZ,
-        rx, ry, rz,
-        reachX, reachY, reachZ,
-        .flags = A3D_COLLIDE_MAP | A3D_COLLIDE_STATIC
-    );
-
-    new const bool:rests = A3D_SweepModel(
-        GUN_MODEL, reachX, reachY, handZ,
-        reachX, reachY, handZ - DROP_DEPTH,
+    new const bool:rests = A3D_PutDownModel(
+        GUN_MODEL, x, y, z + HAND_HEIGHT,
+        frontX, frontY,
         rx, ry, rz,
         restX, restY, restZ,
+        restRX, restRY, restRZ,
         .flags = A3D_COLLIDE_MAP | A3D_COLLIDE_STATIC
     );
 
@@ -155,21 +148,21 @@ stock PutGunDown(playerid) {
         return INVALID_OBJECT_ID;
     }
 
-    return CreateObject(GUN_MODEL, restX, restY, restZ, rx, ry, rz);
+    return CreateObject(GUN_MODEL, restX, restY, restZ, restRX, restRY, restRZ);
 }
 ```
 
-Hacen falta dos barridos. El primero, hacia adelante desde las manos, detiene el objeto antes de las paredes y de las mesas tan altas como las manos. El segundo, hacia abajo, lo apoya sobre lo que haya bajo toda su forma. Un solo barrido en diagonal se detendría en el aire al encontrar una pared, y un rayo no tiene anchura. [`tests/sweeps.pwn`](tests/sweeps.pwn) los mide en un mismo ordenador para seis modelos, desde una lata hasta una palmera en maceta. Cada intervalo abarca los seis:
+La native hace dos barridos. El primero, hacia adelante desde las manos, detiene el objeto antes de las paredes y de las mesas tan altas como las manos. El segundo, hacia abajo, lo apoya sobre lo que haya bajo toda su forma. Un solo barrido en diagonal se detendría en el aire al encontrar una pared, y un rayo no tiene anchura. [`tests/sweeps.pwn`](tests/sweeps.pwn) los mide en un mismo ordenador para seis modelos, desde una lata hasta una palmera en maceta. Cada intervalo abarca los seis:
 
-| Lugar | Barrido hacia adelante | Barrido hacia abajo |
-| --- | --- | --- |
-| Pista del aeropuerto | 0,5 a 1,5 µs | 2,0 a 3,0 µs |
-| Ladera del monte Chiliad | 2,0 a 3,0 µs | 2,0 a 3,0 µs |
-| Centro de Los Santos | 2,0 a 2,5 µs | 4,0 a 5,5 µs |
-| Bosque | 2,0 a 3,0 µs | 2,5 a 3,5 µs |
-| Dentro de una mansión | 0,5 a 1,0 µs | 2,0 a 4,5 µs |
+| Lugar | Barrido hacia adelante | Barrido hacia abajo | Dejar el objeto |
+| --- | --- | --- | --- |
+| Pista del aeropuerto | 0,9 µs | 1,7 a 2,4 µs | 3,7 a 4,4 µs |
+| Ladera del monte Chiliad | 1,7 a 2,3 µs | 2,0 a 2,5 µs | 4,7 a 6,3 µs |
+| Centro de Los Santos | 2,1 a 2,2 µs | 3,9 a 5,7 µs | 7,8 a 9,8 µs |
+| Bosque | 2,0 a 2,5 µs | 2,3 a 2,9 µs | 6,2 a 7,7 µs |
+| Dentro de una mansión | 0,8 a 0,9 µs | 2,0 a 4,0 µs | 6,2 a 8,4 µs |
 
-`A3D_GetModelRestRotation` tarda de 0,5 a 1 µs y `A3D_GetModelVisualBox`, medio microsegundo como máximo. Dejar 500 objetos a la vez, cada uno con su reposo, los dos barridos y un rayo, tarda 3 ms.
+`A3D_PutDownModel` hace los dos barridos y lanza un rayo para la pendiente, y deja 500 objetos a la vez en 2 a 3 ms. `A3D_GetModelRestRotation` tarda de 0,6 a 0,9 µs y `A3D_GetModelVisualBox`, 0,3 µs como máximo.
 
 ## Comparado con ColAndreas y MapAndreas
 
@@ -496,7 +489,7 @@ Los gráficos de esta página salen de [`docs/bench/charts.py`](docs/bench/chart
 
 ## Pruebas
 
-Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo que comprueban y apagan el servidor. Trabajan en el aeropuerto de Los Santos, y los que usan bots necesitan el componente de NPC de open.mp con `max_bots` en cuatro o más. GitHub Actions ejecuta `issues`, `extras`, `finite`, `moving`, `wake`, `water`, `interiors`, `discs`, `through`, `rest` y `vehiclesearch` en open.mp para Linux en cada push, en Ubuntu 20.04, Debian 12 y Ubuntu 24.04, después de `cargo test` en [`rust`](rust), que comprueba las mesas de discos por separado, y compila el plugin de SA-MP.
+Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo que comprueban y apagan el servidor. Trabajan en el aeropuerto de Los Santos, y los que usan bots necesitan el componente de NPC de open.mp con `max_bots` en cuatro o más. GitHub Actions ejecuta los que solo necesitan las bases de datos en open.mp para Linux en cada push, en Ubuntu 20.04, Debian 12 y Ubuntu 24.04, después de `cargo test` en [`rust`](rust), que comprueba las mesas de discos por separado, y compila el plugin de SA-MP.
 
 | Script | Qué comprueba |
 | --- | --- |
@@ -513,11 +506,18 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`features.pwn`](tests/features.pwn) | Zonas, fricción de rodadura, movimiento en un plano, gravedad, aceleración, filtros de colisión, cilindros y áreas. |
 | [`streamer.pwn`](tests/streamer.pwn) | Una caja mostrada con un objeto del streamer. Necesita el plugin streamer. |
 | [`queries.pwn`](tests/queries.pwn) | Rayos, suelo, visión, barridos, solapamientos, mundos, bots y vehículos dentro de formas, y el costo de cada native. |
+| [`through.pwn`](tests/through.pwn) | Visión y rayos que atraviesan superficies según sus flags, como cercas y vidrio. |
 | [`vehicles.pwn`](tests/vehicles.pwn) | Vehículos en el mundo físico, explosiones y el objetivo de un jugador. |
 | [`parked.pwn`](tests/parked.pwn) | Lo que cuestan mil vehículos estacionados. |
 | [`vehiclesearch.pwn`](tests/vehiclesearch.pwn) | `A3D_GetVehiclesInSphere`, que busca en el broadphase, frente a una búsqueda de todos los vehículos en Pawn: vehículos estacionados en tres mundos e interiores, bots conduciendo hasta 250 m/s, sitios ocupados en el mismo callback y un teletransporte. |
+| [`actorsearch.pwn`](tests/actorsearch.pwn) | `A3D_GetActorsInSphere` y `A3D_GetActorsInCone` frente a una búsqueda de todos los actores en Pawn, mientras los actores se mueven, cambian de mundo, se destruyen y se crean. |
+| [`vehiclefit.pwn`](tests/vehiclefit.pwn) | `A3D_FitVehicle` en suelo llano, en una losa en el aire y en rampas, sobre un bloque, en mar poco profundo, junto a lo que estorba y junto a un vehículo creado en el mismo callback. |
+| [`rest.pwn`](tests/rest.pwn) | La altura a la que se quedan quietos los vehículos terrestres, frente a vehículos que los jugadores guardaron en suelo llano del mapa. |
 | [`bench.pwn`](tests/bench.pwn) | Lo que cuestan por segundo 1.000 vehículos estacionados y 200 actores, en open.mp y en SA-MP. |
 | [`benchquery.pwn`](tests/benchquery.pwn) | El tiempo de las búsquedas de vehículos y de actores y de las posiciones relativas a vehículos entre 1.000 vehículos, en open.mp y en SA-MP. |
+| [`benchactors.pwn`](tests/benchactors.pwn) | El tiempo de las búsquedas de actores entre 1.000 de ellos. |
+| [`benchplace.pwn`](tests/benchplace.pwn) | El tiempo de `A3D_FitVehicle` en la pista, en el centro y entre vehículos estacionados, y de `A3D_RestModel` frente a las llamadas que reemplaza. |
+| [`servers.pwn`](tests/servers.pwn) | Las mismas medidas en open.mp y en SA-MP, que ejecuta [`servers.sh`](tests/servers.sh). |
 | [`samp.pwn`](tests/samp.pwn) | El plugin de SA-MP: el mapa, un coche y hacia dónde mira, un actor, un bot de samp-npc con [`a3didle.pwn`](tests/a3didle.pwn), una pelota y el objeto que la muestra, una ruta y un vehículo destruido. |
 | [`reload.pwn`](tests/reload.pwn) | El plugin de SA-MP con un filterscript, [`a3dfs.pwn`](tests/a3dfs.pwn), que se descarga, y un reinicio del gamemode. |
 | [`database.pwn`](tests/database.pwn) | La superficie de los impactos, el agua y los objetos que flotan, los datos de modelos y los nombres y propiedades de las superficies. |
@@ -526,13 +526,20 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`probes.pwn`](tests/probes.pwn) | Actores, visión en las búsquedas, puntos dentro del mapa, lugares libres, lanzamientos, desplazamientos, partes de vehículos y la pantalla. |
 | [`stress.pwn`](tests/stress.pwn) | Cuatro escenarios de carga, elegidos con `PHYBENCH_SCENARIO=1` a `4` y dimensionados con `PHYBENCH_COUNT` en la línea de comandos de pawncc. |
 | [`ground.pwn`](tests/ground.pwn) | El suelo de las columnas frente a un rayo hacia abajo: 100.000 puntos aleatorios más allá del borde del mapa, búsquedas bajo estructuras y en cada interior, 4.000.000 de puntos sobre las uniones de los triángulos, mundos, cuerpos estáticos, agua y un edificio quitado para un solo mundo. |
-| [`sweeps.pwn`](tests/sweeps.pwn) | El tiempo de dejar un objeto en el suelo: el reposo y la caja dibujada de seis modelos, barridos hacia adelante y hacia abajo en cinco lugares, y 500 objetos a la vez. Necesita un `world.db` de la tercera versión. |
+| [`sweeps.pwn`](tests/sweeps.pwn) | El tiempo de dejar un objeto en el suelo: el reposo y la caja dibujada de seis modelos, barridos hacia adelante y hacia abajo y `A3D_PutDownModel` en cinco lugares, y 500 objetos a la vez. Necesita un `world.db` de la tercera versión. |
 | [`visual.pwn`](tests/visual.pwn) | Modelos tal como los dibuja el juego: un arma sin colisión, una caja de pizza cuya colisión llega por debajo de ella, cajas giradas, barridos sobre el suelo, sobre una mesa, contra su lado y hacia abajo por él, desde dentro y hacia arriba desde encima, y el reposo de un arma acostada de lado. Necesita un `world.db` de la tercera versión. |
+| [`modelplace.pwn`](tests/modelplace.pwn) | `A3D_IsModelColliding` y `A3D_OverlapModel` colocan un modelo por su origen, también cuando su centro de masa queda lejos de él, como en las farolas. |
+| [`restmodel.pwn`](tests/restmodel.pwn) | `A3D_RestModel` frente a las llamadas que reemplaza en suelo llano y en una rampa, sobre el borde de un bloque, desde dentro de una caja, sobre la nada y sobre mar poco profundo. |
+| [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` frente a las llamadas que reemplaza en suelo llano, en una rampa y hacia una pared, y sobre una mesa baja y sobre la nada. |
 | [`versus.pwn`](tests/versus.pwn) | La comparación con ColAndreas y MapAndreas, que [`versus.sh`](tests/versus.sh) ejecuta en cada uno de ellos y en un servidor sin ninguno. |
 | [`routes.pwn`](tests/routes.pwn) | Rutas de todos los tipos, sus puntos, giros y progreso, mediciones, el lugar más cercano por carretera, ids que no existen y el costo de cada native. |
 | [`walks.pwn`](tests/walks.pwn) | La malla de navegación: puntos de caminata, puntos aleatorios, caminatas en línea recta y caminatas. Necesita `navmesh.db`. |
+| [`walknodes.pwn`](tests/walknodes.pwn) | Los nodos de los caminos de los peatones, sus enlaces, las calles que cruzan y una caminata de nodo en nodo. |
 | [`issues.pwn`](tests/issues.pwn) | Los casos reportados contra ColAndreas: agua sobre tierra seca, el mar abierto, suelo bajo un objeto a 1687 metros, quitar todos los modelos, rayos largos sobre las copas de los árboles, puntos bajo una calle sobre un suelo hecho del revés, la caja de un modelo girado e ids que no existen. |
+| [`limits.pwn`](tests/limits.pwn) | Números en los extremos de lo que un script puede dar: cada uno se rechaza o se limita, ninguna llamada tarda mucho y los rayos siguen encontrando lo que hay alrededor. Necesita `navmesh.db`. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: una plataforma que sube con una caja encima, llega, gira y se detiene, y una zona movida sobre una caja en reposo. |
+| [`cargo.pwn`](tests/cargo.pwn) | Lo que un script hace con vehículos y actores junto a objetos físicos: una carga cae cuando se va lo que la sostiene, ningún vehículo colocado, girado o conducido lanza lo que toca, y nada se hunde a presión en el suelo ni en una pared. |
+| [`lively.pwn`](tests/lively.pwn) | Los cuerpos de los jugadores, dormidos lejos de los objetos físicos y despiertos cerca de ellos: los rayos encuentran a un bot que camina, y este empuja una caja. |
 | [`discs.pwn`](tests/discs.pwn) | Mesas de discos: un golpe, una banda y su extremo, una tronera, un disco frenado hasta detenerse, una ejecución cortada en sus pasos, valores rechazados, y las mesas de un gamemode que desaparecen tras un reinicio. |
 | [`custom.pwn`](tests/custom.pwn) | La colisión de modelos personalizados desde sus archivos .dff, un archivo sin colisión y un modelo pedido antes de añadirse. Necesita en la carpeta de modelos los archivos que nombra al principio. |
 | [`compare.pwn`](tests/compare.pwn) | La comparación de rutas de arriba. Necesita samp-gps-plugin con su `GPS.dat`, y su `INVALID_PATH_ID` renombrado, porque choca con open.mp. |
