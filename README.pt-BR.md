@@ -470,7 +470,7 @@ Outros componentes do open.mp, não plugins do SA-MP, acessam o 3DAndreas em C++
 
 ## Compilação
 
-O CMake 3.19 ou mais novo baixa o SDK do open.mp, os headers do Pawn, o Jolt Physics, e o Recast e o Detour, e compila com o Cargo as mesas de discos, que são escritas em Rust. É preciso o Rust 1.100 ou mais novo com o target de 32 bits do sistema, porque o servidor é de 32 bits e o componente também precisa ser.
+O CMake 3.19 ou mais novo baixa o SDK do open.mp, os headers do Pawn, o Jolt Physics, e o Recast e o Detour, e compila com o Cargo as mesas de discos, que são escritas em Rust. É preciso o Rust 1.100 ou mais novo com o target de 32 bits do sistema, porque as versões publicadas do servidor são de 32 bits e o componente precisa acompanhar.
 
 No Windows, com o Visual Studio 2022 ou as Build Tools dele:
 
@@ -479,6 +479,8 @@ rustup target add i686-pc-windows-msvc
 cmake -S . -B build -A Win32
 cmake --build build --config Release
 ```
+
+Para o servidor de 64 bits do open.mp, use o target `x86_64-pc-windows-msvc` e `-A x64`.
 
 No Linux, com o GCC 13 ou mais novo e as bibliotecas de 32 bits dele:
 
@@ -503,6 +505,7 @@ Os scripts em [`tests`](tests) rodam como script principal, imprimem o que confe
 | [`interiors-legacy.pwn`](tests/interiors-legacy.pwn) | As natives como a 0.7.2 declarava, compiladas com o include dela e rodando no componente novo. |
 | [`water.pwn`](tests/water.pwn) | Uma esfera tocando o mar e uma piscina coberta com a superfície dela, caindo, subindo, arremessada ou começando a atravessá-la. |
 | [`wake.pwn`](tests/wake.pwn) | Um corpo dormindo sobre uma caixa estática ou em movimento que é movida, girada, destruída ou mandada para outro mundo, e que precisa cair. |
+| [`closing.pwn`](tests/closing.pwn) | O que um gamemode faz em `OnGameModeExit` enquanto o servidor fecha, com todas as natives ainda funcionando, e uma saída sem queda. |
 | [`finite.pwn`](tests/finite.pwn) | Valores infinitos ou que não são números, que toda native que cria ou altera precisa recusar. |
 | [`restart.pwn`](tests/restart.pwn) | Um reinício do gamemode com o [`restart-side.pwn`](tests/restart-side.pwn) como script paralelo: os objetos do mapa voltam com o script que removeu eles, e um objeto em movimento do script paralelo ganha um novo objeto global. |
 | [`optimization.pwn`](tests/optimization.pwn) | O tempo de raios longos e aleatórios sobre a água, varreduras de esfera e sobreposições densas, com checksums para comparar duas compilações. |

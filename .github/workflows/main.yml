@@ -1,5 +1,5 @@
 
-name: Build 3DAndreas for Linux x86
+name: Build 3DAndreas
 
 on:
   push:
@@ -116,6 +116,44 @@ jobs:
         with:
           name: 3DAndreas-samp-linux-x86
           path: dist-samp/
+          if-no-files-found: error
+          retention-days: 14
+
+  build-windows:
+    name: Windows ${{ matrix.size }}
+    runs-on: windows-2022
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - size: x86
+            platform: Win32
+            rust: i686-pc-windows-msvc
+          - size: x64
+            platform: x64
+            rust: x86_64-pc-windows-msvc
+
+    steps:
+      - name: Install Rust
+        run: |
+          rustup default 1.100.1
+          rustup target add ${{ matrix.rust }}
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -S . -B build -A ${{ matrix.platform }}
+
+      - name: Build 3DAndreas
+        run: cmake --build build --config Release --target 3DAndreas --parallel 2
+
+      - name: Upload the Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3DAndreas-windows-${{ matrix.size }}
+          path: build/Release/3DAndreas.dll
           if-no-files-found: error
           retention-days: 14
 

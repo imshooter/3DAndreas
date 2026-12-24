@@ -470,7 +470,7 @@ Other open.mp components, not SA-MP plugins, reach 3DAndreas in C++ through [`in
 
 ## Building
 
-CMake 3.19 or later fetches the open.mp SDK, the Pawn headers, Jolt Physics, and Recast and Detour, and builds the disc tables, which are written in Rust, with Cargo. It needs Rust 1.100 or later with the 32 bit target of the system, as the server is 32 bit and the component must be too.
+CMake 3.19 or later fetches the open.mp SDK, the Pawn headers, Jolt Physics, and Recast and Detour, and builds the disc tables, which are written in Rust, with Cargo. It needs Rust 1.100 or later with the 32 bit target of the system, as the releases of the server are 32 bit and the component must match it.
 
 On Windows, with Visual Studio 2022 or its Build Tools:
 
@@ -479,6 +479,8 @@ rustup target add i686-pc-windows-msvc
 cmake -S . -B build -A Win32
 cmake --build build --config Release
 ```
+
+For the 64 bit server of open.mp, use the target `x86_64-pc-windows-msvc` and `-A x64`.
 
 On Linux, with GCC 13 or later and its 32 bit libraries:
 
@@ -503,6 +505,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`interiors-legacy.pwn`](tests/interiors-legacy.pwn) | The natives as 0.7.2 declared them, compiled with its include and run on the new component. |
 | [`water.pwn`](tests/water.pwn) | A sphere touching the sea and an indoor pool with its surface, falling, rising, thrown or starting across it. |
 | [`wake.pwn`](tests/wake.pwn) | A body asleep on a static or a moving box that is moved, turned, destroyed or sent to another world, which must fall. |
+| [`closing.pwn`](tests/closing.pwn) | What a gamemode does in `OnGameModeExit` as the server closes, with every native still working, and an exit without a crash. |
 | [`finite.pwn`](tests/finite.pwn) | Values that are infinite or not a number, which every native that creates or sets must refuse. |
 | [`restart.pwn`](tests/restart.pwn) | A gamemode restart with [`restart-side.pwn`](tests/restart-side.pwn) as a side script: map objects come back with the script that removed them, and a moving object of the side script gets a new global object. |
 | [`optimization.pwn`](tests/optimization.pwn) | The time of long and random water rays, sphere sweeps and dense overlaps, with checksums to compare two builds. |
