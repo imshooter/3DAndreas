@@ -17,15 +17,12 @@ namespace physics {
 
 namespace {
 
-constexpr float VehicleTeleport = 30.0f;
-
 /**
  * What a search for vehicles widens by beyond how far the bodies of vehicles may be from the places
  * the server has for them.
  */
 constexpr float LeadSlack = 1.0f;
 constexpr float StillVehicle = 0.01f;
-constexpr float ThereSquared = 0.000001f;
 
 void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector3 position, JPH::QuatArg rotation, int world, int interior) {
 	State& s = state();
@@ -38,7 +35,9 @@ void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector
 	s.vehicleWorlds[vehicleid] = world;
 	s.vehicleInteriors[vehicleid] = interior;
 	s.vehiclePositions[vehicleid] = position;
+	s.vehicleSeenAt[vehicleid] = s.now;
 	s.vehicleMoving[vehicleid] = 0;
+	wakeAround(id);
 }
 
 }
@@ -86,9 +85,9 @@ void updateVehicles(float elapsed) {
 	if (!host::hasVehicles() || !s.settings.vehicles) {
 		return;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	const std::vector<host::VehicleView>& vehicles = host::vehicles(true);
 	float fastestSquared = 0.0f;
+	s.vehicleBehind = 0.0f;
 	s.bodilessVehicles.clear();
 	for (const host::VehicleView& vehicle : vehicles) {
 		int vehicleid = vehicle.id;
@@ -100,6 +99,7 @@ void updateVehicles(float elapsed) {
 			s.vehiclePositions.resize(vehicleid + 1);
 			s.vehicleRotations.resize(vehicleid + 1);
 			s.vehicleSeenAt.resize(vehicleid + 1, 0.0);
+			s.vehiclePace.resize(vehicleid + 1);
 			s.vehicleMoving.resize(vehicleid + 1, 0);
 			s.vehicleNear.resize(vehicleid + 1, 1);
 		}
@@ -112,7 +112,7 @@ void updateVehicles(float elapsed) {
 		}
 		Vector3 position = vehicle.position;
 		const glm::quat& synced = vehicle.rotation;
-		const Vector3& velocity = vehicle.velocity;
+		Vector3 velocity = metresPerSecond(vehicle.velocity);
 		fastestSquared = std::max(fastestSquared, glm::dot(velocity, velocity));
 		if (id.IsInvalid()) {
 			JPH::ShapeRefC shape = vehicleShape(model);
@@ -126,45 +126,45 @@ void updateVehicles(float elapsed) {
 			continue;
 		}
 		bool fresh = position != s.vehiclePositions[vehicleid] || synced != s.vehicleRotations[vehicleid];
-		if (!livelyNear(position, world, interior, s.vehicleNear[vehicleid])) {
-			if (fresh || s.vehicleMoving[vehicleid] != 0) {
-				s.vehiclePositions[vehicleid] = position;
-				s.vehicleRotations[vehicleid] = synced;
-				s.vehicleSeenAt[vehicleid] = s.now;
-				s.vehicleMoving[vehicleid] = 0;
-				bodies.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
-				bodies.DeactivateBody(id);
-				bodies.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z), vehicleRotation(synced), JPH::EActivation::DontActivate);
-			}
+		if (fresh && !placeable(position)) {
+			removeVehicle(vehicleid);
+			s.bodilessVehicles.push_back(vehicleid);
 			continue;
 		}
+		bool wasNear = s.vehicleNear[vehicleid] != 0;
+		bool pushes = livelyNear(position, world, interior, s.vehicleNear[vehicleid]);
 		if (fresh) {
-			float distance = glm::distance(position, s.vehiclePositions[vehicleid]);
+			if (pushes) {
+				double time = s.now - s.vehicleSeenAt[vehicleid];
+				s.vehiclePace[vehicleid].speed = paceBetween(s.vehiclePositions[vehicleid], position, time);
+				s.vehiclePace[vehicleid].turn = turnBetween(vehicleRotation(s.vehicleRotations[vehicleid]), vehicleRotation(synced), time);
+			}
 			s.vehiclePositions[vehicleid] = position;
 			s.vehicleRotations[vehicleid] = synced;
 			s.vehicleSeenAt[vehicleid] = s.now;
-			if (distance > VehicleTeleport) {
-				s.vehicleMoving[vehicleid] = 0;
-				bodies.SetPositionAndRotation(id, JPH::RVec3(position.x, position.y, position.z), vehicleRotation(synced), JPH::EActivation::DontActivate);
-				continue;
-			}
 		}
-		double since = s.now - s.vehicleSeenAt[vehicleid];
-		JPH::RVec3 target = carriedPosition(position, velocity, since);
-
-		if (!fresh && (since >= SyncLead || glm::length(velocity) * GameVelocity < StillVehicle)) {
-			if (s.vehicleMoving[vehicleid] == 0) {
-				continue;
+		if (!pushes) {
+			if (fresh || s.vehicleMoving[vehicleid] != 0) {
+				s.vehicleMoving[vehicleid] = 0;
+				placeBody(id, JPH::RVec3(position.x, position.y, position.z), vehicleRotation(synced), wasNear);
 			}
-			bool there = (bodies.GetPosition(id) - target).LengthSq() < ThereSquared;
-			bodies.MoveKinematic(id, target, vehicleRotation(synced), elapsed);
-			s.vehicleMoving[vehicleid] = there ? 0 : 1;
 			continue;
 		}
-		s.vehicleMoving[vehicleid] = 1;
-		bodies.MoveKinematic(id, target, vehicleRotation(synced), elapsed);
+		if (!wasNear) {
+			wakeAround(id);
+		}
+		double since = s.now - s.vehicleSeenAt[vehicleid];
+		float speed = glm::length(velocity);
+		bool still = !fresh && (since >= SyncLead || speed < StillVehicle);
+		if (still && s.vehicleMoving[vehicleid] == 0) {
+			continue;
+		}
+		Pace pace = s.vehiclePace[vehicleid];
+		pace.speed = std::max(pace.speed, speed);
+		float behind = followBody(id, carriedPosition(position, velocity, since), vehicleRotation(synced), pace, elapsed, still, s.vehicleMoving[vehicleid]);
+		s.vehicleBehind = std::max(s.vehicleBehind, behind);
 	}
-	s.vehicleSpeed = std::sqrt(fastestSquared) * GameVelocity;
+	s.vehicleSpeed = std::sqrt(fastestSquared);
 	s.vehiclesReadAt = std::chrono::steady_clock::now();
 }
 
@@ -186,7 +186,7 @@ void vehiclesAround(Vector3 centre, float radius, std::vector<int>& vehicles) {
 		return;
 	}
 	float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - s.vehiclesReadAt).count();
-	float lead = s.vehicleSpeed * (float(SyncLead) + since) + LeadSlack;
+	float lead = s.vehicleSpeed * (float(SyncLead) + since) + s.vehicleBehind + LeadSlack;
 	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> collector;
 	s.system->GetBroadPhaseQuery().CollideSphere(JPH::Vec3(centre.x, centre.y, centre.z), radius + lead, collector, onlyMoving(), onlyPlayerLayer());
 	for (const JPH::BodyID& id : collector.mHits) {
@@ -208,6 +208,7 @@ void removeVehicle(int vehicleid) {
 		return;
 	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	wakeAround(s.vehicleBodies[vehicleid]);
 	bodies.RemoveBody(s.vehicleBodies[vehicleid]);
 	bodies.DestroyBody(s.vehicleBodies[vehicleid]);
 	rememberBody(s.vehicleBodies[vehicleid], 0);

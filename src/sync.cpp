@@ -98,10 +98,6 @@ Vector3 clientRotation(const Body& body) {
 	return body.turnedFrom + (body.rotation - body.turnedFrom) * float(progress);
 }
 
-float angleBetween(JPH::QuatArg first, JPH::QuatArg second) {
-	return 2.0f * std::acos(std::min(std::abs(first.Dot(second)), 1.0f));
-}
-
 float settle(JPH::Vec3Arg velocity, JPH::Vec3Arg acceleration, float span) {
 	float slowing = velocity.Dot(acceleration);
 	return slowing < 0.0f ? std::min(span, velocity.LengthSq() / -slowing) : span;

@@ -3,9 +3,12 @@
 #include <Jolt/Physics/Body/BodyActivationListener.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
+#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
+#include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 
@@ -26,6 +29,29 @@ constexpr float MinimumTravel = 0.001f;
 constexpr float PlayerMass = 80.0f;
 constexpr float PlayerCatchUp = 1.0f;
 constexpr float PlayerLag = 1.0f;
+
+/**
+ * The body of a vehicle or an actor follows it at up to its pace and `CatchUpSpeed` metres and
+ * `CatchUpTurn` radians a second more, and is there once within `There` of it, in metres and in
+ * radians.
+ */
+constexpr float CatchUpSpeed = 2.0f;
+constexpr float CatchUpTurn = 0.5f;
+constexpr float There = 0.001f;
+
+/**
+ * By its places nothing goes faster than `FastestMoved` metres nor turns faster than `FastestTurned`
+ * radians a second, so one that does was put there, and by the velocity the server has nothing goes
+ * faster than `FastestDriven`, so one said to counts as still.
+ */
+constexpr float FastestMoved = 50.0f;
+constexpr float FastestTurned = 4.0f * JPH::JPH_PI;
+constexpr float FastestDriven = 300.0f;
+
+/**
+ * As deep as what rests on something reaches into it, in metres. Deeper, it is being pressed.
+ */
+constexpr float PressedDepth = 0.02f;
 
 /**
  * The body of a player asleep away from every physics object, the only bodies it meets, moves once it
@@ -99,6 +125,26 @@ void queueCrossing(const JPH::BodyID& first, uint64_t firstData, const JPH::Body
 	s.crossings.push_back({ indexOf(firstData), first, indexOf(secondData), second, entered });
 }
 
+/**
+ * Whether pushing an object `way` would take its middle through the map or a static object. What the
+ * simulation does not move, such as a vehicle over it or a gate that closes on it, would press it out
+ * of the map.
+ */
+bool squeezes(const JPH::Body& pusher, const JPH::Body& object, JPH::Vec3Arg way) {
+	Kind kind = kindOf(pusher.GetUserData());
+	if (kind == Kind::Object || kind == Kind::Map || kindOf(object.GetUserData()) != Kind::Object) {
+		return false;
+	}
+	const Body* body = findBody(indexOf(object.GetUserData()));
+	if (body == nullptr) {
+		return false;
+	}
+	QueryFilter filter(body->world, (CollideMap | CollideStatic) & body->collisions, body->interior, pusher.GetID());
+	JPH::RRayCast push(object.GetCenterOfMassPosition(), way);
+	JPH::RayCastResult hit;
+	return state().system->GetNarrowPhaseQueryNoLock().CastRay(push, hit, {}, {}, filter);
+}
+
 class Contacts final : public JPH::ContactListener {
 public:
 	void OnContactAdded(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override {
@@ -110,6 +156,11 @@ public:
 		float speed = (first.GetPointVelocity(point) - second.GetPointVelocity(point)).Dot(manifold.mWorldSpaceNormal);
 		queueCollision(first, second, point, speed);
 		queueCollision(second, first, point, speed);
+		letThrough(first, second, manifold, settings);
+	}
+
+	void OnContactPersisted(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override {
+		letThrough(first, second, manifold, settings);
 	}
 
 	void OnContactRemoved(const JPH::SubShapeIDPair& pair) override {
@@ -118,6 +169,15 @@ public:
 		if (kindOf(first) == Kind::Zone || kindOf(second) == Kind::Zone) {
 			queueCrossing(pair.GetBody1ID(), first, pair.GetBody2ID(), second, false);
 		}
+	}
+
+private:
+	static void letThrough(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) {
+		if (manifold.mPenetrationDepth <= PressedDepth || settings.mIsSensor) {
+			return;
+		}
+		JPH::Vec3 way = manifold.mWorldSpaceNormal * (manifold.mPenetrationDepth + PressedDepth);
+		settings.mIsSensor = squeezes(first, second, way) || squeezes(second, first, -way);
 	}
 };
 
@@ -190,7 +250,8 @@ void updatePlayers(float elapsed) {
 			createPlayerBody(playerid, position, world, interior);
 			continue;
 		}
-		JPH::RVec3 target = carriedPosition(position, player.velocity, s.now - s.playerSeenAt[playerid]);
+		Vector3 velocity = metresPerSecond(player.velocity);
+		JPH::RVec3 target = carriedPosition(position, velocity, s.now - s.playerSeenAt[playerid]);
 		JPH::RVec3 now = bodies.GetPosition(id);
 		bool awake = bodies.IsActive(id);
 		if (!livelyNear(position, world, interior, s.playerNear[playerid])) {
@@ -212,7 +273,7 @@ void updatePlayers(float elapsed) {
 			continue;
 		}
 		JPH::Vec3 want = JPH::Vec3(target - now) / elapsed;
-		float limit = std::max(glm::length(player.velocity) * GameVelocity, s.playerPace[playerid]) + PlayerCatchUp;
+		float limit = std::max(glm::length(velocity), s.playerPace[playerid]) + PlayerCatchUp;
 		if (want.Length() > limit) {
 			want = want.Normalized() * limit;
 		}
@@ -366,10 +427,65 @@ void dispatchEvents() {
 
 }
 
+Vector3 metresPerSecond(Vector3 velocity) {
+	Vector3 metres = velocity * GameVelocity;
+	return glm::dot(metres, metres) <= FastestDriven * FastestDriven ? metres : Vector3(0.0f);
+}
+
 JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since) {
-	float lead = float(std::min(std::max(since, 0.0), SyncLead));
-	Vector3 ahead = position + velocity * (GameVelocity * lead);
+	Vector3 ahead = position + velocity * float(std::min(std::max(since, 0.0), SyncLead));
 	return JPH::RVec3(ahead.x, ahead.y, ahead.z);
+}
+
+float paceBetween(Vector3 from, Vector3 to, double time) {
+	float pace = glm::distance(from, to) / float(std::max(time, 0.001));
+	return pace <= FastestMoved ? pace : 0.0f;
+}
+
+float turnBetween(JPH::QuatArg from, JPH::QuatArg to, double time) {
+	float pace = angleBetween(from, to) / float(std::max(time, 0.001));
+	return pace <= FastestTurned ? pace : 0.0f;
+}
+
+float angleBetween(JPH::QuatArg first, JPH::QuatArg second) {
+	JPH::Quat turn = first.Conjugated() * second;
+	return 2.0f * std::atan2(turn.GetXYZ().Length(), std::abs(turn.GetW()));
+}
+
+void placeBody(const JPH::BodyID& id, JPH::RVec3Arg position, JPH::QuatArg rotation, bool wakes) {
+	JPH::BodyInterface& bodies = state().system->GetBodyInterface();
+	if (wakes) {
+		wakeAround(id);
+	}
+	bodies.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+	bodies.SetPositionAndRotation(id, position, rotation, JPH::EActivation::DontActivate);
+	if (wakes) {
+		wakeAround(id);
+	}
+	bodies.DeactivateBody(id);
+}
+
+float followBody(const JPH::BodyID& id, JPH::RVec3Arg target, JPH::QuatArg rotation, Pace pace, float elapsed, bool still, uint8_t& moving) {
+	JPH::BodyInterface& bodies = state().system->GetBodyInterface();
+	JPH::RVec3 position;
+	JPH::Quat facing;
+	bodies.GetPositionAndRotation(id, position, facing);
+	JPH::Vec3 way = JPH::Vec3(target - position);
+	float behind = way.Length();
+	float turn = angleBetween(facing, rotation);
+	float speed = pace.speed + CatchUpSpeed;
+	float turnSpeed = pace.turn + CatchUpTurn;
+	bool there = behind < There && turn < There;
+	bool lost = behind > speed * float(SyncLead) || turn > turnSpeed * float(SyncLead);
+	moving = !still || !there;
+	if (lost || moving == 0) {
+		placeBody(id, target, rotation, lost);
+		return 0.0f;
+	}
+	float part = std::min(speed * elapsed / std::max(behind, There), 1.0f);
+	float turned = std::min(turnSpeed * elapsed / std::max(turn, There), 1.0f);
+	bodies.MoveKinematic(id, position + way * part, facing.SLERP(rotation, turned).Normalized(), elapsed);
+	return behind;
 }
 
 JPH::ShapeRefC pedShape() {
@@ -478,6 +594,9 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	}
 	if (body.rollingFriction > 0.0f) {
 		s.rolling.push_back(index);
+	}
+	if (kind == Kind::Static) {
+		wakeAround(id);
 	}
 	showBody(index);
 	if (model != nullptr && model->buoyancy.value_or(0.0f) > 0.0f) {

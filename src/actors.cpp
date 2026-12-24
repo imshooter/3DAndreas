@@ -8,8 +8,6 @@ namespace physics {
 
 namespace {
 
-constexpr float ActorTeleport = 10.0f;
-
 void createActorBody(int actorid, Vector3 position, int world) {
 	State& s = state();
 	JPH::BodyCreationSettings settings(pedShape(), JPH::RVec3(position.x, position.y, position.z), JPH::Quat::sIdentity(), JPH::EMotionType::Kinematic, playerLayer());
@@ -19,7 +17,9 @@ void createActorBody(int actorid, Vector3 position, int world) {
 	s.actorBodies[actorid] = id;
 	s.actorWorlds[actorid] = world;
 	s.actorPositions[actorid] = position;
+	s.actorSeenAt[actorid] = s.now;
 	s.actorMoving[actorid] = 0;
+	wakeAround(id);
 }
 
 }
@@ -29,13 +29,14 @@ void updateActors(float elapsed) {
 	if (!host::hasActors()) {
 		return;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	for (const host::ActorView& actor : host::actors()) {
 		int actorid = actor.id;
 		if (actorid >= int(s.actorBodies.size())) {
 			s.actorBodies.resize(actorid + 1);
 			s.actorWorlds.resize(actorid + 1, -1);
 			s.actorPositions.resize(actorid + 1);
+			s.actorSeenAt.resize(actorid + 1, 0.0);
+			s.actorPace.resize(actorid + 1);
 			s.actorMoving.resize(actorid + 1, 0);
 			s.actorNear.resize(actorid + 1, 1);
 		}
@@ -46,28 +47,31 @@ void updateActors(float elapsed) {
 		}
 		Vector3 position = actor.position;
 		if (id.IsInvalid()) {
-			createActorBody(actorid, position, world);
-			continue;
-		}
-		JPH::RVec3 target(position.x, position.y, position.z);
-		if (position == s.actorPositions[actorid]) {
-			if (s.actorMoving[actorid] != 0) {
-				s.actorMoving[actorid] = 0;
-				bodies.MoveKinematic(id, target, JPH::Quat::sIdentity(), elapsed);
+			if (placeable(position)) {
+				createActorBody(actorid, position, world);
 			}
 			continue;
 		}
-		float distance = glm::distance(position, s.actorPositions[actorid]);
-		s.actorPositions[actorid] = position;
-		if (distance > ActorTeleport || !livelyNear(position, world, -1, s.actorNear[actorid])) {
-			s.actorMoving[actorid] = 0;
-			bodies.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
-			bodies.DeactivateBody(id);
-			bodies.SetPosition(id, target, JPH::EActivation::DontActivate);
+		bool fresh = position != s.actorPositions[actorid];
+		if (!fresh && s.actorMoving[actorid] == 0) {
 			continue;
 		}
-		s.actorMoving[actorid] = 1;
-		bodies.MoveKinematic(id, target, JPH::Quat::sIdentity(), elapsed);
+		if (!placeable(position)) {
+			removeActor(actorid);
+			continue;
+		}
+		if (fresh) {
+			s.actorPace[actorid].speed = paceBetween(s.actorPositions[actorid], position, s.now - s.actorSeenAt[actorid]);
+			s.actorPositions[actorid] = position;
+			s.actorSeenAt[actorid] = s.now;
+		}
+		JPH::RVec3 target(position.x, position.y, position.z);
+		if (!livelyNear(position, world, -1, s.actorNear[actorid])) {
+			s.actorMoving[actorid] = 0;
+			placeBody(id, target, JPH::Quat::sIdentity(), true);
+			continue;
+		}
+		followBody(id, target, JPH::Quat::sIdentity(), s.actorPace[actorid], elapsed, !fresh, s.actorMoving[actorid]);
 	}
 	s.bodilessActors.clear();
 }
@@ -106,6 +110,7 @@ void removeActor(int actorid) {
 		return;
 	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	wakeAround(s.actorBodies[actorid]);
 	bodies.RemoveBody(s.actorBodies[actorid]);
 	bodies.DestroyBody(s.actorBodies[actorid]);
 	rememberBody(s.actorBodies[actorid], 0);

@@ -33,6 +33,11 @@
  * synced yet turns by the angle it was made with. An empty vehicle takes the interior of the last
  * player who sat in it, `0` before.
  *
+ * A vehicle or an actor pushes what is in its way at the speed it goes. One that is suddenly
+ * elsewhere, because its driver lags or a script put it there, throws nothing on the way: what rested
+ * on it falls, and what it comes to stand over is pushed out. What a vehicle or a moving gate presses
+ * against the map stays there, and never leaves the map through the ground or a wall.
+ *
  * Searches of vehicles and actors start from where the last step left them, so one a script moves,
  * as with `SetActorPos`, is found at its new place from the next step, a sixtieth of a second at the
  * default `rate`.

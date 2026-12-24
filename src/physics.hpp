@@ -166,6 +166,14 @@ enum class Sync {
 };
 
 /**
+ * @brief      How fast something goes and turns, in metres and in radians a second.
+ */
+struct Pace {
+	float speed = 0.0f;
+	float turn = 0.0f;
+};
+
+/**
  * `bodyContexts` uses Jolt body slots, so world and interior values need no packing or lookup.
  * It is sized before simulation starts and only changed between physics steps.
  */
@@ -417,19 +425,23 @@ struct State {
 	std::vector<Vector3> vehiclePositions;
 	std::vector<glm::quat> vehicleRotations;
 	std::vector<double> vehicleSeenAt;
+	std::vector<Pace> vehiclePace;
 	std::vector<uint8_t> vehicleMoving;
 	std::vector<int> bodilessVehicles;
 	/**
-	 * The speed of the fastest vehicle of the last step, and when it read the vehicles. A body runs ahead
-	 * of the place the server has for its vehicle by up to `SyncLead` of its velocity, and the vehicle
-	 * goes on after the step, so a body is no farther from it than that speed covers in `SyncLead` and
-	 * the time since.
+	 * The speed of the fastest vehicle of the last step, how far the body farthest behind its vehicle
+	 * was, and when the step read the vehicles. A body runs ahead of the place the server has for its
+	 * vehicle by up to `SyncLead` of its velocity, and the vehicle goes on after the step, so a body is
+	 * no farther from it than that speed covers in `SyncLead` and the time since, and what it is behind.
 	 */
 	float vehicleSpeed = 0.0f;
+	float vehicleBehind = 0.0f;
 	std::chrono::steady_clock::time_point vehiclesReadAt;
 	std::vector<JPH::BodyID> actorBodies;
 	std::vector<int> actorWorlds;
 	std::vector<Vector3> actorPositions;
+	std::vector<double> actorSeenAt;
+	std::vector<Pace> actorPace;
 	std::vector<uint8_t> actorMoving;
 	std::vector<int> bodilessActors;
 	std::unordered_map<AMX*, Script> scripts;
@@ -816,16 +828,60 @@ void actorsAround(Vector3 centre, float radius, std::vector<int>& actors);
 JPH::ShapeRefC pedShape();
 
 /**
+ * @brief      A velocity in the units of the game in metres per second, none for one that is not a
+ *             number or that nothing in the game reaches, such as a cheat may send.
+ */
+Vector3 metresPerSecond(Vector3 velocity);
+
+/**
  * @brief      Where a player or a vehicle is now, from the last position its client sent, carried on
  *             by the velocity sent with it. Positions arrive every 30 ms or so while the simulation
  *             steps every 17, so a body moved straight to them would jump and stand still in turn and
  *             shove what it touches in pulses. The lead is held to `SyncLead` when packets stop.
  *
  * @param      position  The last position sent.
- * @param      velocity  The velocity sent with it, in the units of the game.
+ * @param      velocity  The velocity sent with it, in metres per second.
  * @param      since     Seconds since that position arrived.
  */
 JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since);
+
+/**
+ * @brief      The speed something goes at by its last two places, `0.0` when they are so far apart that
+ *             a script put it there.
+ */
+float paceBetween(Vector3 from, Vector3 to, double time);
+
+/**
+ * @brief      The speed something turns at by its last two rotations, with the same rule.
+ */
+float turnBetween(JPH::QuatArg from, JPH::QuatArg to, double time);
+
+/**
+ * @brief      The smallest angle that turns one rotation into another, in radians.
+ */
+float angleBetween(JPH::QuatArg first, JPH::QuatArg second);
+
+/**
+ * @brief      Put the body of a vehicle or an actor somewhere at once, still and asleep.
+ *
+ * @param      wakes  Whether to wake the physics objects it leaves and those it comes to.
+ */
+void placeBody(const JPH::BodyID& id, JPH::RVec3Arg position, JPH::QuatArg rotation, bool wakes);
+
+/**
+ * @brief      Move the body of a vehicle or an actor on to where the server has it for the next step,
+ *             at little more than the speed it goes at, so it pushes as the vehicle would. One farther
+ *             behind than that covers in `SyncLead` is placed there at once, so neither a driver who
+ *             lags nor a script that puts a vehicle elsewhere throws what lies on the way.
+ *
+ * @param      pace     How fast it goes and turns.
+ * @param      elapsed  Seconds the next step lasts.
+ * @param      still    Whether it goes no further, so its body rests once there.
+ * @param      moving   Where whether its body still moves is kept.
+ *
+ * @return     how far behind its body was
+ */
+float followBody(const JPH::BodyID& id, JPH::RVec3Arg target, JPH::QuatArg rotation, Pace pace, float elapsed, bool still, uint8_t& moving);
 
 /**
  * @brief      Advance the simulation by the time since the last tick, in fixed steps.

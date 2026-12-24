@@ -574,10 +574,14 @@ bool mapMatches(uint32_t placement, const Context& context) {
 }
 
 void wakeAround(const JPH::BodyID& id) {
-	JPH::BodyInterface& bodies = state().system->GetBodyInterface();
+	State& s = state();
+	if (s.dynamics == 0) {
+		return;
+	}
+	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	JPH::AABox box = bodies.GetTransformedShape(id).GetWorldSpaceBounds();
 	box.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-	bodies.ActivateBodiesInAABox(box, {}, {});
+	bodies.ActivateBodiesInAABox(box, withoutMap(), {});
 }
 
 void rememberBody(const JPH::BodyID& id, uint64_t data) {
