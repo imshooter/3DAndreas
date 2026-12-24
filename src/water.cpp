@@ -188,16 +188,11 @@ bool waterAlong(Vector3 from, Vector3 to, float& fraction, float radius) {
 	float nextY = stepY == 0 ? INFINITY : (s.waterMinY + float(row + (stepY > 0)) * WaterCell - from.y) / delta.y;
 	float strideX = stepX == 0 ? INFINITY : WaterCell / std::abs(delta.x);
 	float strideY = stepY == 0 ? INFINITY : WaterCell / std::abs(delta.y);
-	std::vector<uint8_t> tested(s.waters.size(), 0);
 	auto visit = [&](int cellX, int cellY) {
 		if (cellX < 0 || cellY < 0 || cellX >= s.waterColumns || cellY >= s.waterRows) {
 			return;
 		}
 		for (int index : s.waterCells[size_t(cellY) * size_t(s.waterColumns) + size_t(cellX)]) {
-			if (tested[size_t(index)] != 0) {
-				continue;
-			}
-			tested[size_t(index)] = 1;
 			const Water& water = s.waters[size_t(index)];
 			for (int side = 0; side != count; ++side) {
 				Vector3 start = from + Vector3(0.0f, 0.0f, sides[side]);
@@ -216,7 +211,7 @@ bool waterAlong(Vector3 from, Vector3 to, float& fraction, float radius) {
 	while (column >= 0 && row >= 0 && column < s.waterColumns && row < s.waterRows) {
 		visit(column, row);
 		float next = std::min(nextX, nextY);
-		if (next > leave) {
+		if (next > std::min(leave, fraction)) {
 			break;
 		}
 		if (nextX < nextY - CornerTime) {

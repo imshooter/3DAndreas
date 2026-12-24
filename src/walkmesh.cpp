@@ -216,28 +216,28 @@ bool WalkMesh::path(const RoutePoint& from, const RoutePoint& to, std::vector<Ro
 		return false;
 	}
 	dtQueryFilter filter = walkFilter();
-	std::vector<dtPolyRef> polys(MaxPolys);
+	dtPolyRef polys[MaxPolys];
 	int count = 0;
-	dtStatus status = query_->findPath(startRef, endRef, start, end, &filter, polys.data(), &count, MaxPolys);
+	dtStatus status = query_->findPath(startRef, endRef, start, end, &filter, polys, &count, MaxPolys);
 	if (dtStatusFailed(status) || count == 0) {
 		return false;
 	}
-	if (dtStatusDetail(status, DT_PARTIAL_RESULT) || polys[size_t(count - 1)] != endRef) {
+	if (dtStatusDetail(status, DT_PARTIAL_RESULT) || polys[count - 1] != endRef) {
 		float target[3];
 		dtVcopy(target, end);
-		if (!partial || dtStatusFailed(query_->closestPointOnPoly(polys[size_t(count - 1)], target, end, nullptr))) {
+		if (!partial || dtStatusFailed(query_->closestPointOnPoly(polys[count - 1], target, end, nullptr))) {
 			return false;
 		}
 	}
-	std::vector<float> corners(size_t(MaxPolys) * 3);
+	float corners[MaxPolys * 3];
 	int cornerCount = 0;
-	if (dtStatusFailed(query_->findStraightPath(start, end, polys.data(), count, corners.data(), nullptr, nullptr, &cornerCount, MaxPolys, 0)) || cornerCount == 0) {
+	if (dtStatusFailed(query_->findStraightPath(start, end, polys, count, corners, nullptr, nullptr, &cornerCount, MaxPolys, 0)) || cornerCount == 0) {
 		return false;
 	}
 	points.clear();
 	length = 0.0f;
 	for (int index = 0; index != cornerCount; ++index) {
-		RoutePoint point = fromMesh(&corners[size_t(index) * 3]);
+		RoutePoint point = fromMesh(&corners[index * 3]);
 		if (!points.empty()) {
 			const RoutePoint& last = points.back();
 			length += std::sqrt((point.x - last.x) * (point.x - last.x) + (point.y - last.y) * (point.y - last.y) + (point.z - last.z) * (point.z - last.z));
@@ -259,9 +259,9 @@ bool WalkMesh::raycast(const RoutePoint& from, const RoutePoint& to, RoutePoint&
 	dtQueryFilter filter = walkFilter();
 	float t = 0.0f;
 	float normal[3];
-	std::vector<dtPolyRef> polys(MaxPolys);
+	dtPolyRef polys[MaxPolys];
 	int count = 0;
-	if (dtStatusFailed(query_->raycast(startRef, start, end, &filter, &t, normal, polys.data(), &count, MaxPolys))) {
+	if (dtStatusFailed(query_->raycast(startRef, start, end, &filter, &t, normal, polys, &count, MaxPolys))) {
 		hit = from;
 		return true;
 	}
@@ -271,7 +271,7 @@ bool WalkMesh::raycast(const RoutePoint& from, const RoutePoint& to, RoutePoint&
 	float position[3];
 	dtVlerp(position, start, end, t);
 	float height = position[1];
-	if (count > 0 && dtStatusSucceed(query_->getPolyHeight(polys[size_t(count - 1)], position, &height))) {
+	if (count > 0 && dtStatusSucceed(query_->getPolyHeight(polys[count - 1], position, &height))) {
 		position[1] = height;
 	}
 	hit = fromMesh(position);
