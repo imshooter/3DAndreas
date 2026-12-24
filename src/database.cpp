@@ -4,8 +4,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <unordered_set>
 
 namespace physics {
@@ -164,15 +164,6 @@ void writeGraph(Writer& writer, const PathGraph& graph) {
 		writer.write(link.lanes);
 		writer.write(link.flags);
 	}
-}
-
-bool readFile(const std::string& path, std::vector<char>& data) {
-	std::ifstream file(path, std::ios::binary);
-	if (!file) {
-		return false;
-	}
-	data.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-	return true;
 }
 
 int16_t quantise(float value) {
@@ -891,6 +882,17 @@ size_t cleanModel(Model& model) {
 	model.faces = std::move(faces);
 	model.vertices = std::move(vertices);
 	return dropped;
+}
+
+bool readFile(const std::string& path, std::vector<char>& data) {
+	std::error_code error;
+	uintmax_t size = std::filesystem::file_size(path, error);
+	std::ifstream file(path, std::ios::binary);
+	if (error || !file) {
+		return false;
+	}
+	data.resize(size_t(size));
+	return bool(file.read(data.data(), std::streamsize(data.size())));
 }
 
 bool readDatabase(const std::string& path, Database& database) {

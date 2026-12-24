@@ -231,6 +231,14 @@ struct Database {
 };
 
 /**
+ * @brief      Read a whole file.
+ *
+ * @return     - `true` the file was read
+ *             - `false` it is missing, or is not a file
+ */
+bool readFile(const std::string& path, std::vector<char>& data);
+
+/**
  * @brief      Read a database of this component, or a ColAndreas database, which has no materials,
  *             bounds, interiors or water.
  *

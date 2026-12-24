@@ -18,8 +18,6 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
-#include <iterator>
 #include <thread>
 
 namespace physics {
@@ -415,8 +413,7 @@ bool readCustomFile(int modelid, std::vector<char>& data) {
 	if (!host::customModelFile(modelid, path)) {
 		return false;
 	}
-	std::ifstream file(path, std::ios::binary);
-	data.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	readFile(path, data);
 	return true;
 }
 
