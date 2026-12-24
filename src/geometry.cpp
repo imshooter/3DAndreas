@@ -313,7 +313,8 @@ cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
 	}
 	float clearance = traits->height + shape->GetLocalBounds().mMin.GetZ() + shape->GetCenterOfMass().GetZ();
 	float level;
-	if (waterLevel(place.x, place.y, level) && level > surface.x + std::max(clearance, 0.0f)) {
+	bool under = waterLevel(place.x, place.y, level) && level > surface.x + std::max(clearance, 0.0f);
+	if (under && (level <= placeZ || !mapBetween(Vector3(place.x, place.y, level), Vector3(place.x, place.y, placeZ), world))) {
 		return answer(Fit::Water);
 	}
 	JPH::RVec3 centre = JPH::RVec3(place.x, place.y, placeZ) + up * std::max(RoomGap - clearance, 0.0f);
