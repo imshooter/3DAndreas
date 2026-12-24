@@ -3,13 +3,13 @@
 
 /**
  * Times what putting an item down costs with the drawn models: the rest and the drawn box of six
- * models from a can to a potted palm, a sweep forward from the hands and one down to the ground in
- * five places, from the airport tarmac to downtown Los Santos and the inside of a mansion, and 500
- * items put down at once with the rest, both sweeps and a ray. Needs a world.db of the third
+ * models from a can to a potted palm, a sweep forward from the hands, one down to the ground and
+ * `A3D_PutDownModel`, which makes both, in five places, from the airport tarmac to downtown Los
+ * Santos and the inside of a mansion, and 500 items put down at once. Needs a world.db of the third
  * version.
  */
 
-#define ROUNDS                          (2000)
+#define ROUNDS                          (20000)
 #define STORM                           (500)
 #define HAND_HEIGHT                     (1.16)
 #define DROP_DISTANCE                   (0.85)
@@ -131,25 +131,36 @@ static stock TimePlaces() {
                 );
             }
 
-            printf("[sweeps] %s, %s: forward %.2f us, down %.2f us", gPlaceNames[p], gModelNames[m], ahead, MicrosecondsSince(start, ROUNDS));
+            new const
+                Float:down = MicrosecondsSince(start, ROUNDS)
+            ;
+
+            start = GetTickCount();
+
+            for (new i; i != ROUNDS; ++i) {
+                new const
+                    Float:angle = float(i % 8) * 45.0
+                ;
+
+                A3D_PutDownModel(
+                    gModels[m], placeX, placeY, handZ,
+                    placeX + DROP_DISTANCE * floatsin(-angle, degrees), placeY + DROP_DISTANCE * floatcos(-angle, degrees),
+                    0.0, 0.0, angle,
+                    x, y, z,
+                    .flags = SWEEP_FLAGS
+                );
+            }
+
+            printf("[sweeps] %s, %s: forward %.2f us, down %.2f us, put down %.2f us", gPlaceNames[p], gModelNames[m], ahead, down, MicrosecondsSince(start, ROUNDS));
         }
     }
 }
 
 static stock TimeStorm() {
     new
-        Float:rx,
-        Float:ry,
-        Float:rz,
-        Float:reachX,
-        Float:reachY,
-        Float:reachZ,
-        Float:hitX,
-        Float:hitY,
-        Float:hitZ,
-        Float:normalX,
-        Float:normalY,
-        Float:normalZ,
+        Float:x,
+        Float:y,
+        Float:z,
         Float:ground
     ;
 
@@ -162,16 +173,16 @@ static stock TimeStorm() {
 
     for (new i; i != STORM; ++i) {
         new const
-            modelid = gModels[i % sizeof (gModels)],
-            Float:angle = float(i % 360),
-            Float:frontX = gPlaces[0][0] + DROP_DISTANCE * floatsin(-angle, degrees),
-            Float:frontY = gPlaces[0][1] + DROP_DISTANCE * floatcos(-angle, degrees)
+            Float:angle = float(i % 360)
         ;
 
-        A3D_GetModelRestRotation(modelid, 90.0, 0.0, angle, rx, ry, rz);
-        A3D_SweepModel(modelid, gPlaces[0][0], gPlaces[0][1], handZ, frontX, frontY, handZ, rx, ry, rz, reachX, reachY, reachZ, .flags = SWEEP_FLAGS);
-        A3D_RayCastNormal(reachX, reachY, handZ, reachX, reachY, handZ - DROP_DEPTH, hitX, hitY, hitZ, normalX, normalY, normalZ, .flags = SWEEP_FLAGS);
-        A3D_SweepModel(modelid, reachX, reachY, handZ, reachX, reachY, handZ - DROP_DEPTH, rx, ry, rz, hitX, hitY, hitZ, .flags = SWEEP_FLAGS);
+        A3D_PutDownModel(
+            gModels[i % sizeof (gModels)], gPlaces[0][0], gPlaces[0][1], handZ,
+            gPlaces[0][0] + DROP_DISTANCE * floatsin(-angle, degrees), gPlaces[0][1] + DROP_DISTANCE * floatcos(-angle, degrees),
+            90.0, 0.0, angle,
+            x, y, z,
+            .flags = SWEEP_FLAGS
+        );
     }
 
     printf("[sweeps] %i items put down at once: %i ms", STORM, GetTickCount() - start);
