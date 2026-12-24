@@ -624,7 +624,7 @@ void startWorld(int maxBodies) {
 	JPH::Trace = trace;
 	JPH::Factory::sInstance = new JPH::Factory();
 	JPH::RegisterTypes();
-	s.temp = std::make_unique<JPH::TempAllocatorImpl>(32 * 1024 * 1024);
+	s.temp = std::make_unique<JPH::TempAllocatorImplWithMallocFallback>(32 * 1024 * 1024);
 	s.jobs = std::make_unique<JPH::JobSystemThreadPool>(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers, std::max(s.settings.threads, 0));
 	s.worlds = new WorldFilter();
 	s.userDataById.assign(size_t(maxBodies), 0);

@@ -390,7 +390,7 @@ struct State {
 	std::unordered_map<int, JPH::ShapeRefC> staticShapes;
 	std::unordered_map<int, JPH::ShapeRefC> dynamicShapes;
 	JPH::ShapeRefC playerShape;
-	std::unique_ptr<JPH::TempAllocatorImpl> temp;
+	std::unique_ptr<JPH::TempAllocatorImplWithMallocFallback> temp;
 	std::unique_ptr<JPH::JobSystemThreadPool> jobs;
 	std::unique_ptr<JPH::PhysicsSystem> system;
 	JPH::Ref<JPH::GroupFilter> worlds;
