@@ -3,9 +3,10 @@
 # copy of the open.mp server in SERVER, with the freshly built 3DAndreas.dll, the
 # server's world.db and its models folder: SERVER=<folder> run.sh [script]
 # [timeout]. DLL=<path> runs another build, such as the installed one, and
-# DB=<path> another world.db. NAVMESH=1 copies the server's navmesh.db too. The
-# copy binds 127.0.0.1 on a free port and ends when the script stops it or at the
-# timeout. Git Bash.
+# DB=<path> another world.db. NAVMESH=1 copies the server's navmesh.db too, and
+# RUN=-<word> names the copy, so several run at once. The copy binds 127.0.0.1 on
+# a free port and ends when the script stops it or at the timeout, and its exit
+# code is told when it is not zero. Git Bash.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -14,10 +15,10 @@ name="${1:-issues}"
 limit="${2:-120}"
 dll="${DLL:-$root/build/Release/3DAndreas.dll}"
 db="${DB:-$server/scriptfiles/3dandreas/world.db}"
-run="$TEMP/a3d-test"
+run="$TEMP/a3d-test${RUN:-}"
 
 case "$run" in
-    */a3d-test) ;;
+    */a3d-test | */a3d-test-[a-z0-9]*) ;;
     *) echo "BAD RUN DIR"; exit 1 ;;
 esac
 
@@ -55,4 +56,6 @@ cat > "$run/config.json" <<EOF
 EOF
 
 cd "$run" && timeout "$limit" ./omp-server.exe > stdout.txt 2>&1
+code=$?
 grep -a "\[$name\]\|3DAndreas\|rror\|crash\|Run time" "$run/stdout.txt"
+[ "$code" = 0 ] || echo "EXIT CODE $code"

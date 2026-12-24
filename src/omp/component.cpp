@@ -140,6 +140,9 @@ public:
 
 	void onAmxUnload(IPawnScript& script) override {
 		scriptUnloaded(script.GetAMX());
+		if (freed_ && state().scripts.empty()) {
+			physics::stop();
+		}
 	}
 
 	void onTick(Microseconds elapsed, TimePoint now) override {
@@ -187,10 +190,8 @@ public:
 		if (component == s.customModels) {
 			s.customModels = nullptr;
 		}
-		if (component == s.pawn && s.pawn != nullptr) {
-			s.pawn->getEventDispatcher().removeEventHandler(this);
+		if (component == s.pawn) {
 			s.pawn = nullptr;
-			amxapi::setFunctions(nullptr);
 		}
 	}
 
@@ -319,6 +320,10 @@ public:
 		restarted();
 	}
 
+	/**
+	 * The server frees its components in no set order, and Pawn runs `OnGameModeExit` as it is freed,
+	 * so the world stops only after the last script.
+	 */
 	void free() override {
 		omp::Server& s = omp::server();
 		if (s.core != nullptr) {
@@ -338,9 +343,20 @@ public:
 			s.actors = nullptr;
 		}
 		s.customModels = nullptr;
+		if (s.pawn != nullptr && !state().scripts.empty()) {
+			freed_ = true;
+			return;
+		}
+		if (s.pawn != nullptr) {
+			s.pawn->getEventDispatcher().removeEventHandler(this);
+			s.pawn = nullptr;
+		}
 		physics::stop();
 		delete this;
 	}
+
+private:
+	bool freed_ = false;
 };
 
 COMPONENT_ENTRY_POINT() {
