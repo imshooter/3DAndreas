@@ -156,37 +156,60 @@ bool confirmed(const JPH::RRayCast& ray, JPH::RayCastResult& hit) {
 	return true;
 }
 
-std::vector<JPH::BodyID> overlapping(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior) {
+/**
+ * The first `most` bodies a shape touches, done with each at its first touch.
+ */
+class TouchedCollector final : public JPH::CollideShapeCollector {
+public:
+	explicit TouchedCollector(size_t most) :
+		most_(most) {
+	}
+
+	void AddHit(const JPH::CollideShapeResult& result) override {
+		bodies.push_back(result.mBodyID2);
+		ForceEarlyOut();
+	}
+
+	void OnBodyEnd() override {
+		if (bodies.size() < most_) {
+			ResetEarlyOutFraction();
+		}
+	}
+
+	std::vector<JPH::BodyID> bodies;
+
+private:
+	size_t most_;
+};
+
+std::vector<JPH::BodyID> overlapping(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior, size_t most) {
 	State& s = state();
 	JPH::CollideShapeSettings settings;
 	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
-	JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
+	TouchedCollector collector(most);
 	QueryFilter filter(world, flags, interior);
 	JPH::RMat44 centre = transform.PreTranslated(shape->GetCenterOfMass());
 	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), centre, settings, centre.GetTranslation(), collector, {}, {}, filter);
-	std::vector<JPH::BodyID> found;
-	for (const JPH::CollideShapeResult& result : collector.mHits) {
-		if (std::find(found.begin(), found.end(), result.mBodyID2) == found.end()) {
-			found.push_back(result.mBodyID2);
-		}
-	}
-	return found;
+	return std::move(collector.bodies);
 }
 
-cell writeOverlaps(AMX* amx, const std::vector<JPH::BodyID>& found, cell typesAddress, cell idsAddress, cell size) {
+/**
+ * Writes the bodies a shape touches into the arrays a script gave, as many as fit.
+ */
+cell writeOverlaps(AMX* amx, const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior, cell typesAddress, cell idsAddress, cell size) {
 	cell* types = addressOf(amx, typesAddress);
 	cell* ids = addressOf(amx, idsAddress);
-	if (types == nullptr || ids == nullptr) {
+	if (types == nullptr || ids == nullptr || size <= 0) {
 		return 0;
 	}
-	cell count = std::min(cell(found.size()), std::max(size, cell(0)));
-	for (cell index = 0; index != count; ++index) {
+	std::vector<JPH::BodyID> found = overlapping(shape, transform, world, flags, interior, size_t(size));
+	for (size_t index = 0; index != found.size(); ++index) {
 		QueryHit hit;
 		describe(found[index], hit);
 		types[index] = cell(hit.type);
 		ids[index] = hit.id;
 	}
-	return count;
+	return cell(found.size());
 }
 
 bool inPlace(int entityWorld, int entityInterior, int world, int interior) {
@@ -708,8 +731,7 @@ cell AMX_NATIVE_CALL A3D_OverlapSphere(AMX* amx, const cell* params) {
 	}
 	JPH::SphereShape sphere(radius);
 	sphere.SetEmbedded();
-	std::vector<JPH::BodyID> found = overlapping(&sphere, JPH::RMat44::sTranslation(toJoltPoint(centre)), params[8], uint32_t(params[9]), optional(params, 10, -1));
-	return writeOverlaps(amx, found, params[5], params[6], params[7]);
+	return writeOverlaps(amx, &sphere, JPH::RMat44::sTranslation(toJoltPoint(centre)), params[8], uint32_t(params[9]), optional(params, 10, -1), params[5], params[6], params[7]);
 }
 
 /**
@@ -734,8 +756,7 @@ cell AMX_NATIVE_CALL A3D_OverlapBox(AMX* amx, const cell* params) {
 	JPH::Vec3 half(size.x * 0.5f, size.y * 0.5f, size.z * 0.5f);
 	JPH::BoxShape box(half, std::min(JPH::cDefaultConvexRadius, half.ReduceMin()));
 	box.SetEmbedded();
-	std::vector<JPH::BodyID> found = overlapping(&box, transform, params[13], uint32_t(params[14]), optional(params, 15, -1));
-	return writeOverlaps(amx, found, params[10], params[11], params[12]);
+	return writeOverlaps(amx, &box, transform, params[13], uint32_t(params[14]), optional(params, 15, -1), params[10], params[11], params[12]);
 }
 
 cell AMX_NATIVE_CALL A3D_OverlapModel(AMX* amx, const cell* params) {
@@ -744,8 +765,7 @@ cell AMX_NATIVE_CALL A3D_OverlapModel(AMX* amx, const cell* params) {
 	if (shape == nullptr || !readTransform(params, 2, transform)) {
 		return 0;
 	}
-	std::vector<JPH::BodyID> found = overlapping(shape, transform, params[11], uint32_t(params[12]), optional(params, 13, -1));
-	return writeOverlaps(amx, found, params[8], params[9], params[10]);
+	return writeOverlaps(amx, shape, transform, params[11], uint32_t(params[12]), optional(params, 13, -1), params[8], params[9], params[10]);
 }
 
 cell AMX_NATIVE_CALL A3D_IsModelColliding(AMX* amx, const cell* params) {
@@ -906,7 +926,7 @@ cell AMX_NATIVE_CALL A3D_CreateExplosion(AMX* amx, const cell* params) {
 	}
 	JPH::SphereShape sphere(radius);
 	sphere.SetEmbedded();
-	std::vector<JPH::BodyID> found = overlapping(&sphere, JPH::RMat44::sTranslation(toJoltPoint(centre)), params[6], CollideObjects, optional(params, 7, -1));
+	std::vector<JPH::BodyID> found = overlapping(&sphere, JPH::RMat44::sTranslation(toJoltPoint(centre)), params[6], CollideObjects, optional(params, 7, -1), s.bodies.size());
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	cell pushed = 0;
 	for (const JPH::BodyID& id : found) {
