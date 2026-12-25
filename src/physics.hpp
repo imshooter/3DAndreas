@@ -683,6 +683,11 @@ JPH::BodyID addBody(const JPH::BodyCreationSettings& settings, int world, int in
 JPH::Quat toJolt(Vector3 euler);
 
 /**
+ * @brief      Bring an angle in degrees into [0, 360).
+ */
+float wrapDegrees(float angle);
+
+/**
  * @brief      Turn a Jolt quaternion into the rotation of a SA-MP object.
  */
 Vector3 toEuler(JPH::QuatArg rotation);

@@ -363,8 +363,8 @@ cell AMX_NATIVE_CALL A3D_EulerToQuaternion(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL A3D_QuaternionToEuler(AMX* amx, const cell* params) {
-	GTAQuat rotation(readFloat(params, 1), readFloat(params, 2), readFloat(params, 3), readFloat(params, 4));
-	return writeVector(amx, params, 5, rotation.ToEuler());
+	JPH::Quat rotation(-readFloat(params, 2), -readFloat(params, 3), -readFloat(params, 4), readFloat(params, 1));
+	return writeVector(amx, params, 5, toEuler(rotation));
 }
 
 cell AMX_NATIVE_CALL A3D_GetSurfaceRotation(AMX* amx, const cell* params) {

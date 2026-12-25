@@ -5,8 +5,8 @@
  * Checks the cases reported against ColAndreas that a collision library can get wrong: water
  * whose quad lies above dry ground, the open sea beyond the map, ground under an object high in
  * the sky, removals of every model, rays that end on the water, long rays onto the crowns of
- * trees, points under a deck over a floor made inside out, the box of a turned model and ids that
- * do not exist.
+ * trees, points under a deck over a floor made inside out, the box of a turned model, angles a hair
+ * under zero and ids that do not exist.
  */
 
 #define STUNT_X 2320.40234
@@ -250,6 +250,15 @@ static stock Invalid() {
     DestroyVehicle(vehicleid);
 }
 
+static stock Angles() {
+    new Float:rx, Float:ry, Float:rz;
+
+    A3D_QuaternionToEuler(1.0, 1.0e-9, 1.0e-9, 1.0e-9, rx, ry, rz);
+    Check(rx < 360.0 && ry < 360.0 && rz < 360.0, "angles a hair to one side of zero");
+    A3D_QuaternionToEuler(1.0, -1.0e-9, -1.0e-9, -1.0e-9, rx, ry, rz);
+    Check(rx < 360.0 && ry < 360.0 && rz < 360.0, "angles a hair to the other side of zero");
+}
+
 public OnGameModeInit() {
     Water();
     HighGround();
@@ -258,6 +267,7 @@ public OnGameModeInit() {
     InsideMap();
     Removals();
     Bounds();
+    Angles();
     Invalid();
 
     printf("[issues] DONE checks %i failures %i", gChecks, gFailures);

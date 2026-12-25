@@ -597,8 +597,14 @@ JPH::Quat toJolt(Vector3 euler) {
 	return JPH::Quat(-rotation.q.x, -rotation.q.y, -rotation.q.z, rotation.q.w).Normalized();
 }
 
+float wrapDegrees(float angle) {
+	angle = glm::mod(angle, 360.0f);
+	return angle < 360.0f ? angle : 0.0f;
+}
+
 Vector3 toEuler(JPH::QuatArg rotation) {
-	return GTAQuat(rotation.GetW(), -rotation.GetX(), -rotation.GetY(), -rotation.GetZ()).ToEuler();
+	Vector3 euler = GTAQuat(rotation.GetW(), -rotation.GetX(), -rotation.GetY(), -rotation.GetZ()).ToEuler();
+	return Vector3(wrapDegrees(euler.x), wrapDegrees(euler.y), wrapDegrees(euler.z));
 }
 
 const JPH::PhysicsMaterial* surfaceMaterial(uint8_t surface) {

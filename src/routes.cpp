@@ -476,7 +476,7 @@ cell AMX_NATIVE_CALL A3D_GetNearestPathPoint(AMX* amx, const cell* params) {
 	if (!network.nearest(readFloat(params, 1), readFloat(params, 2), readFloat(params, 3), reach, type, false, place)) {
 		return false;
 	}
-	float angle = network.headingAt(place, type);
+	float angle = wrapDegrees(network.headingAt(place, type));
 	writeVector(amx, params, 4, Vector3(place.point.x, place.point.y, place.point.z));
 	output(amx, params, 7, amx_ftoc(angle));
 	return true;

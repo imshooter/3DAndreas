@@ -1186,8 +1186,7 @@ float RouteNetwork::headingAt(const NetworkPlace& place, RouteType type) const {
 		x = -x;
 		y = -y;
 	}
-	float angle = std::atan2(-x, y) * Degrees;
-	return angle < 0.0f ? angle + 360.0f : angle;
+	return std::atan2(-x, y) * Degrees;
 }
 
 void RouteNetwork::ends(const NetworkPlace& from, const NetworkPlace& to, const Hierarchy& hierarchy, RouteType type, float heading, Ends& ends) const {

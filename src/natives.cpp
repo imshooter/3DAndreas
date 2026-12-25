@@ -202,10 +202,7 @@ cell AMX_NATIVE_CALL A3D_GetMoveAngle(AMX* amx, const cell* params) {
 		return amx_ftoc(none);
 	}
 	JPH::Vec3 velocity = bodies().GetLinearVelocity(body->id);
-	float angle = std::atan2(-velocity.GetX(), velocity.GetY()) * 180.0f / JPH::JPH_PI;
-	if (angle < 0.0f) {
-		angle += 360.0f;
-	}
+	float angle = wrapDegrees(std::atan2(-velocity.GetX(), velocity.GetY()) * 180.0f / JPH::JPH_PI);
 	return amx_ftoc(angle);
 }
 
