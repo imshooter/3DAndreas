@@ -71,7 +71,7 @@ public Drive() {
         NPC_Move(gDrivers[i], AREA_X - 60.0, AREA_Y + 40.0 * float(i) + (gRound % 100 < 50 ? 900.0 : -300.0), GROUND, NPC_MOVE_TYPE_DRIVE, gSpeeds[i]);
     }
     SpawnLoop();
-    SetTimer("Compare", 50, true);
+    SetTimer("Compare", 50, false);
     return 1;
 }
 
@@ -188,6 +188,9 @@ public Compare() {
         Check(gFastest > 200.0, "a bot drove faster than 200 m/s");
         printf("[vehiclesearch] DONE checks %d failures %d", gChecks, gFailures);
         SendRconCommand("exit");
+        return 1;
     }
+    // A repeating timer that is late calls twice between two steps
+    SetTimer("Compare", 50, false);
     return 1;
 }

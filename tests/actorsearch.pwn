@@ -188,9 +188,6 @@ Churn() {
 
 forward Compare();
 public Compare() {
-    if (gRound == 0) {
-        SetTimer("Compare", 50, true);
-    }
     for (new i; i != QUERIES; ++i) {
         new const Float:x = Random(AREA_X - 20.0, AREA_X + 200.0), Float:y = Random(AREA_Y - 20.0, AREA_Y + 140.0), Float:z = GROUND + Random(-2.0, 2.0);
         new const world = random(3) - 1;
@@ -227,5 +224,7 @@ public Compare() {
         return 1;
     }
     Churn();
+    // A repeating timer that is late calls twice between two steps
+    SetTimer("Compare", 50, false);
     return 1;
 }
