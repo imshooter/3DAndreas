@@ -1143,7 +1143,8 @@ bool RouteNetwork::nearest(float x, float y, float z, float reach, RouteType typ
 				}
 			}
 		}
-		if ((bestPosition != None && best <= radius * radius) || radius >= reach) {
+		bool everywhere = left == 0 && bottom == 0 && right == gridColumns_ - 1 && top == gridRows_ - 1;
+		if ((bestPosition != None && best <= radius * radius) || radius >= reach || everywhere) {
 			break;
 		}
 		radius = std::min(radius * 2.0f, reach);
