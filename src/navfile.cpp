@@ -1,5 +1,6 @@
 #include "navmesh.hpp"
 
+#include <DetourCommon.h>
 #include <DetourNavMesh.h>
 
 #include <algorithm>
@@ -185,6 +186,20 @@ bool soundTile(void* data, uint32_t size) {
 	return soundNodes(tile) && placed(tile.vertices, header.vertCount) && placed(tile.detailVertices, header.detailVertCount);
 }
 
+bool convex(const Tile& tile, const dtPoly& poly) {
+	const Point* before = &tile.vertices[poly.verts[poly.vertCount - 2]];
+	const Point* corner = &tile.vertices[poly.verts[poly.vertCount - 1]];
+	for (int index = 0; index != poly.vertCount; ++index) {
+		const Point* after = &tile.vertices[poly.verts[index]];
+		if (!(dtTriArea2D(before->at, corner->at, after->at) > 0.0f)) {
+			return false;
+		}
+		before = corner;
+		corner = after;
+	}
+	return true;
+}
+
 }
 
 bool NavmeshReader::open(const std::string& path, NavmeshHeader& header) {
@@ -217,6 +232,20 @@ bool NavmeshReader::next(uint32_t& size) {
 bool NavmeshReader::read(void* data, uint32_t size) {
 	file_.read(static_cast<char*>(data), size);
 	return bool(file_) && soundTile(data, size);
+}
+
+int markBent(void* data, uint32_t size) {
+	Tile tile;
+	int count = 0;
+	if (splitTile(data, size, tile)) {
+		for (int index = 0; index != tile.header->polyCount; ++index) {
+			if (!convex(tile, tile.polys[index])) {
+				tile.polys[index].flags |= BentFlag;
+				++count;
+			}
+		}
+	}
+	return count;
 }
 
 bool writeNavmesh(const std::string& path, const NavmeshHeader& header, const std::vector<NavmeshTile>& tiles) {

@@ -533,7 +533,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` against the calls it stands for on level ground, on a ramp and towards a wall, and over a low table and over nothing. |
 | [`versus.pwn`](tests/versus.pwn) | The comparison with ColAndreas and MapAndreas, which [`versus.sh`](tests/versus.sh) runs on each of them and on a server with none. |
 | [`routes.pwn`](tests/routes.pwn) | Routes of every type, their points, turns and progress, measures, the nearest place by road, ids that do not exist and the cost of each native. |
-| [`walks.pwn`](tests/walks.pwn) | The navigation mesh: walk points, random points, straight walks and walks. Needs `navmesh.db`. |
+| [`walks.pwn`](tests/walks.pwn) | The navigation mesh: walk points, random points, straight walks, also over a slope where they once never ended, and walks. Needs `navmesh.db`. |
 | [`walknodes.pwn`](tests/walknodes.pwn) | The nodes of the paths of pedestrians, their links, the roads they cross and a walk from node to node. |
 | [`issues.pwn`](tests/issues.pwn) | The cases reported against ColAndreas: water above dry ground, the open sea, ground under an object at 1687 metres, removals of every model, long rays onto the crowns of trees, points under a road over a floor made inside out, the box of a turned model and ids that do not exist. |
 | [`limits.pwn`](tests/limits.pwn) | Numbers at the ends of what a script may give: each is refused or held to a bound, no call takes long, and rays still find what stands around. Needs `navmesh.db`. |

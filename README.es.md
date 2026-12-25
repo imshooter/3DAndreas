@@ -533,7 +533,7 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` frente a las llamadas que reemplaza en suelo llano, en una rampa y hacia una pared, y sobre una mesa baja y sobre la nada. |
 | [`versus.pwn`](tests/versus.pwn) | La comparación con ColAndreas y MapAndreas, que [`versus.sh`](tests/versus.sh) ejecuta en cada uno de ellos y en un servidor sin ninguno. |
 | [`routes.pwn`](tests/routes.pwn) | Rutas de todos los tipos, sus puntos, giros y progreso, mediciones, el lugar más cercano por carretera, ids que no existen y el costo de cada native. |
-| [`walks.pwn`](tests/walks.pwn) | La malla de navegación: puntos de caminata, puntos aleatorios, caminatas en línea recta y caminatas. Necesita `navmesh.db`. |
+| [`walks.pwn`](tests/walks.pwn) | La malla de navegación: puntos de caminata, puntos aleatorios, caminatas en línea recta, también en una cuesta donde antes no terminaban, y caminatas. Necesita `navmesh.db`. |
 | [`walknodes.pwn`](tests/walknodes.pwn) | Los nodos de los caminos de los peatones, sus enlaces, las calles que cruzan y una caminata de nodo en nodo. |
 | [`issues.pwn`](tests/issues.pwn) | Los casos reportados contra ColAndreas: agua sobre tierra seca, el mar abierto, suelo bajo un objeto a 1687 metros, quitar todos los modelos, rayos largos sobre las copas de los árboles, puntos bajo una calle sobre un suelo hecho del revés, la caja de un modelo girado e ids que no existen. |
 | [`limits.pwn`](tests/limits.pwn) | Números en los extremos de lo que un script puede dar: cada uno se rechaza o se limita, ninguna llamada tarda mucho y los rayos siguen encontrando lo que hay alrededor. Necesita `navmesh.db`. |

@@ -27,7 +27,6 @@ constexpr float Snap = 3.0f;
 constexpr float FirstLook = 4.0f;
 constexpr float FarthestLook = 8192.0f;
 constexpr int RandomAttempts = 16;
-constexpr unsigned short WalkFlag = 1;
 
 void toMesh(const RoutePoint& point, float out[3]) {
 	out[0] = point.x;
@@ -57,6 +56,7 @@ bool addTiles(NavmeshReader& reader, dtNavMesh& mesh, size_t& bytes) {
 			dtFree(data);
 			return false;
 		}
+		markBent(data, size);
 		if (dtStatusFailed(mesh.addTile(data, int(size), DT_TILE_FREE_DATA, 0, nullptr))) {
 			dtFree(data);
 			return false;
@@ -272,6 +272,7 @@ bool WalkMesh::raycast(const RoutePoint& from, const RoutePoint& to, RoutePoint&
 	float end[3];
 	toMesh(to, end);
 	dtQueryFilter filter = walkFilter();
+	filter.setExcludeFlags(BentFlag);
 	float t = 0.0f;
 	float normal[3];
 	dtPolyRef polys[MaxPolys];

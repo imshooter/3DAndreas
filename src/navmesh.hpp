@@ -27,6 +27,17 @@ struct NavmeshHeader {
 };
 
 /**
+ * @brief      The flag of a polygon that can be walked on.
+ */
+constexpr uint16_t WalkFlag = 1;
+
+/**
+ * @brief      The flag of a polygon that is flat or not convex, over which Detour can cast a ray that
+ *             goes round for ever.
+ */
+constexpr uint16_t BentFlag = 2;
+
+/**
  * @brief      A tile of a navigation mesh: where it is in the grid of tiles and its Detour data.
  */
 struct NavmeshTile {
@@ -74,6 +85,13 @@ private:
 	std::ifstream file_;
 	uint32_t count_ = 0;
 };
+
+/**
+ * @brief      Give `BentFlag` to the polygons of a tile that need it.
+ *
+ * @return     How many they are.
+ */
+int markBent(void* data, uint32_t size);
 
 /**
  * @brief      Write a navigation mesh file.
