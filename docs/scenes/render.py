@@ -12,6 +12,7 @@ frame in seconds.
 import json
 import math
 import os
+import re
 import sys
 
 import bmesh
@@ -108,6 +109,17 @@ def drawn():
     return drawn.hulls
 
 
+def vehicle(model):
+    """The hull of the collision of a vehicle, which the component keeps in src/vehicleshapes.hpp."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "vehicleshapes.hpp")
+    with open(path, encoding="utf-8") as handle:
+        starts, points = re.findall(r"= \{ \{(.*?)\} \};", handle.read(), re.S)
+    starts = [int(number) for number in re.findall(r"-?\d+", starts)]
+    numbers = [int(number) / 100.0 for number in re.findall(r"-?\d+", points)]
+    first, last = starts[model - 400:model - 398]
+    return [numbers[i * 3:i * 3 + 3] for i in range(first, last)]
+
+
 def section(obj, cut):
     """Cuts away the map in front of a vertical plane, on the side its normal points to, so the
     camera there sees what lies under a deck or inside a model as a section."""
@@ -137,6 +149,7 @@ class Marks:
 
     def __init__(self, camera):
         self.camera = camera
+        self.edges = []
         self.materials = {
             "query": glow("query", QUERY),
             "faint": glow("faint", QUERY, 0.35),
@@ -182,6 +195,7 @@ class Marks:
         disc.data.materials.append(self.materials["inside"])
         self.facing(disc, at)
         disc.location = Vector(at) + (self.camera.location - Vector(at)).normalized() * 0.01
+        torus.visible_shadow = disc.visible_shadow = False
 
     def point(self, at, material):
         bpy.ops.mesh.primitive_uv_sphere_add(radius=POINT_PX * self.pixel(at), location=at, segments=24, ring_count=12)
@@ -229,8 +243,9 @@ class Marks:
             self.tube([corner(a), corner(b)], "answer")
 
     def model(self, mark, material):
-        """A model as the game draws it, the convex hull of its corners in world.db, turned by `rz`."""
-        corners = drawn()[mark["model"]]
+        """A model as the game draws it, the convex hull of its corners in world.db, or a vehicle as it
+        collides, turned by `rx`, `ry` and `rz`."""
+        corners = vehicle(mark["model"]) if 400 <= mark["model"] <= 611 else drawn()[mark["model"]]
         mesh = bpy.data.meshes.new("model")
         hull = bmesh.new()
         for corner in corners:
@@ -242,10 +257,12 @@ class Marks:
         obj.location = mark["at"]
         obj.rotation_euler = tuple(math.radians(mark.get(axis, 0.0)) for axis in ("rx", "ry", "rz"))
         obj.data.materials.append(self.materials[material])
+        bpy.context.view_layer.update()
         if "rest_on" in mark:
-            bpy.context.view_layer.update()
             lowest = min((obj.matrix_world @ vertex.co).z for vertex in mesh.vertices)
             obj.location.z += mark["rest_on"] - lowest
+            bpy.context.view_layer.update()
+        self.edges += [[obj.matrix_world @ mesh.vertices[end].co for end in edge.vertices] for edge in mesh.edges]
 
     def cross(self, at, px=11.0):
         size = self.pixel(at)
@@ -335,8 +352,8 @@ def on_screen(scene, camera, point):
 def traced(scene, camera, scene_data, marks):
     """Points along every mark on screen, every 8 pixels or so, which no label may cover."""
     points = []
-    for mark in scene_data["marks"]:
-        line = corners(mark) or ([mark["at"], marks.tip(mark)] if mark["kind"] == "arrow" else [mark["at"]])
+    lines = [corners(mark) or ([mark["at"], marks.tip(mark)] if mark["kind"] == "arrow" else [mark["at"]]) for mark in scene_data["marks"]]
+    for line in lines + marks.edges:
         for a, b in zip(line, line[1:] or line):
             sa, sb = on_screen(scene, camera, a), on_screen(scene, camera, b)
             steps = max(1, int(math.hypot(sb[0] - sa[0], sb[1] - sa[1]) / 8.0))

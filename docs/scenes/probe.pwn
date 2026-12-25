@@ -80,5 +80,18 @@ public Probe() {
     A3D_SweepModel(1271, 2511.7, -1657.5, 20.0, 2511.7, -1657.5, 10.0, 0.0, 0.0, 30.0, x, y, z, type, hitid, material);
     Hit("A3D_SweepModel", x, y, z, type, hitid, material);
 
+    new Float:rx, Float:ry, Float:rz;
+    A3D_RestModel(1271, 2438.0, -1703.5, 18.0, 0.0, 0.0, 0.0, x, y, z, rx, ry, rz, nx, ny, nz, type, hitid, material);
+    Hit("A3D_RestModel", x, y, z, type, hitid, material);
+    printf("[probe] A3D_RestModel rotation: %.2f, %.2f, %.2f", rx, ry, rz);
+
+    A3D_PutDownModel(1271, 2506.0, -1659.0, 13.8, 2511.7, -1657.5, 0.0, 0.0, 15.0, x, y, z, rx, ry, rz, nx, ny, nz, type, hitid, material);
+    Hit("A3D_PutDownModel", x, y, z, type, hitid, material);
+    printf("[probe] A3D_PutDownModel rotation: %.2f, %.2f, %.2f", rx, ry, rz);
+
+    new A3D_FIT:fit;
+    A3D_FitVehicle(560, 2424.0, -1703.5, 15.3, 0.0, z, rx, ry, rz, fit);
+    printf("[probe] A3D_FitVehicle: placeZ %.2f, rotation %.2f, %.2f, %.2f, result %i", z, rx, ry, rz, _:fit);
+
     SendRconCommand("exit");
 }
