@@ -605,24 +605,27 @@ bool readSetting(const std::string& path, int modelid, const std::string& name, 
 	return true;
 }
 
+/**
+ * Without a database this would be said of every model, and the server says once that there is none.
+ */
+bool leaveOut(const std::string& path, int modelid, const char* reason) {
+	if (!state().models.empty()) {
+		report(path, "model %i %s and is left out", modelid, reason);
+	}
+	return false;
+}
+
 bool completeShape(const std::string& path, int modelid, ModelSettings& settings, bool sized, bool placed) {
 	State& s = state();
 	auto found = s.models.find(modelid);
 	const Model* model = found == s.models.end() ? nullptr : &found->second;
 	if (settings.shape == ModelShape::Collision) {
-		if (model == nullptr || (model->spheres.empty() && model->boxes.empty() && model->faces.empty())) {
-			report(path, "model %i has no collision in the database, so it needs a \"shape\" and is left out", modelid);
-			return false;
-		}
-		return true;
+		bool solid = model != nullptr && !(model->spheres.empty() && model->boxes.empty() && model->faces.empty());
+		return solid || leaveOut(path, modelid, "has no collision in the database, so it needs a \"shape\"");
 	}
 	bool missing = settings.shape == ModelShape::Box ? !sized : (settings.radius <= 0.0f || (settings.shape == ModelShape::Cylinder && settings.height <= 0.0f));
 	if (model == nullptr) {
-		if (missing) {
-			report(path, "model %i is not in the database, so its shape needs every size and is left out", modelid);
-			return false;
-		}
-		return true;
+		return !missing || leaveOut(path, modelid, "is not in the database, so its shape needs every size");
 	}
 	const Bounds& bounds = model->bounds;
 	Vector3 extent(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY, bounds.maxZ - bounds.minZ);
