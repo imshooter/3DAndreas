@@ -4,11 +4,13 @@
 #include <DetourCommon.h>
 #include <DetourNavMesh.h>
 #include <DetourNavMeshBuilder.h>
+#include <DetourNavMeshQuery.h>
 #include <Recast.h>
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -34,7 +36,8 @@ constexpr float SlopeAngle = 45.0f;
 constexpr float WaterDepth = 1.0f;
 constexpr float SeaEdge = 3000.0f;
 constexpr float MapEdge = 4000.0f;
-constexpr unsigned short WalkFlag = 1;
+constexpr float FinestContour = 0.8f;
+constexpr float BehindWall = 0.2f;
 
 struct LocalMesh {
 	std::vector<float> vertices;
@@ -166,6 +169,49 @@ bool waterAt(const std::vector<const Water*>& waters, float x, float y, float& l
 	return found;
 }
 
+bool groundBehind(const dtNavMeshQuery& query, const float* from, const float* to) {
+	const float extents[3] = { 0.05f, AgentClimb, 0.05f };
+	float length = dtVdist2D(from, to);
+	dtQueryFilter filter;
+	int found = 0;
+	for (float share : { 0.25f, 0.5f, 0.75f }) {
+		float at[3];
+		float nearest[3];
+		dtPolyRef ref = 0;
+		dtVlerp(at, from, to, share);
+		at[0] -= (to[2] - from[2]) / length * BehindWall;
+		at[2] += (to[0] - from[0]) / length * BehindWall;
+		query.findNearestPoly(at, extents, &filter, &ref, nearest);
+		found += ref != 0 && dtVdist2D(at, nearest) < 0.02f ? 1 : 0;
+	}
+	return found > 1;
+}
+
+/**
+ * A wall keeps the walker away on both sides, so one with ground right behind it is not there.
+ */
+int countFalseWalls(std::vector<uint8_t> data) {
+	dtNavMesh mesh;
+	dtNavMeshQuery query;
+	dtMeshHeader* header = reinterpret_cast<dtMeshHeader*>(data.data());
+	header->x = 0;
+	header->y = 0;
+	if (dtStatusFailed(mesh.init(data.data(), int(data.size()), 0)) || dtStatusFailed(query.init(&mesh, 1))) {
+		return 0;
+	}
+	const dtMeshTile& tile = *static_cast<const dtNavMesh&>(mesh).getTile(0);
+	int count = 0;
+	for (int index = 0; index != header->polyCount; ++index) {
+		const dtPoly& poly = tile.polys[index];
+		for (int edge = 0; edge != poly.vertCount; ++edge) {
+			const float* from = &tile.verts[poly.verts[edge] * 3];
+			const float* to = &tile.verts[poly.verts[(edge + 1) % poly.vertCount] * 3];
+			count += poly.neis[edge] == 0 && groundBehind(query, from, to) ? 1 : 0;
+		}
+	}
+	return count;
+}
+
 class Builder {
 public:
 	Builder(const Database& database, const Settings& settings) : database_(database), settings_(settings) {
@@ -229,6 +275,10 @@ public:
 
 	size_t polygons() const {
 		return polygons_;
+	}
+
+	size_t faults() const {
+		return faults_;
 	}
 
 private:
@@ -297,7 +347,6 @@ private:
 		config.walkableClimb = int(std::floor(AgentClimb / CellHeight));
 		config.walkableRadius = int(std::ceil(AgentRadius / settings_.cellSize));
 		config.maxEdgeLen = int(settings_.edge / settings_.cellSize);
-		config.maxSimplificationError = settings_.simplification;
 		config.minRegionArea = settings_.region * settings_.region;
 		config.mergeRegionArea = 20 * 20;
 		config.maxVertsPerPoly = 6;
@@ -343,15 +392,9 @@ private:
 		std::vector<unsigned char> areas(size_t(triangleCount), 0);
 		rcHeightfield* solid = rcAllocHeightfield();
 		rcCompactHeightfield* compact = nullptr;
-		rcContourSet* contours = nullptr;
-		rcPolyMesh* mesh = nullptr;
-		rcPolyMeshDetail* detail = nullptr;
 		auto release = [&]() {
 			rcFreeHeightField(solid);
 			rcFreeCompactHeightfield(compact);
-			rcFreeContourSet(contours);
-			rcFreePolyMesh(mesh);
-			rcFreePolyMeshDetail(detail);
 		};
 		if (!rcCreateHeightfield(&context, *solid, config.width, config.height, config.bmin, config.bmax, config.cs, config.ch)) {
 			release();
@@ -377,12 +420,49 @@ private:
 			release();
 			return false;
 		}
-		if (!rcBuildLayerRegions(&context, *compact, config.borderSize, config.minRegionArea)) {
-			release();
+		int fewest = INT_MAX;
+		bool strips = false;
+		config.maxSimplificationError = settings_.simplification;
+		while (fewest != 0 && config.maxSimplificationError >= FinestContour) {
+			std::vector<uint8_t> data;
+			if (!buildPolygons(context, config, *compact, strips, tile, data)) {
+				break;
+			}
+			int faults = markBent(data.data(), uint32_t(data.size())) + countFalseWalls(data);
+			if (faults < fewest) {
+				fewest = faults;
+				tile.data = std::move(data);
+			}
+			config.maxSimplificationError *= strips ? 0.9f : 1.0f;
+			strips = !strips;
+		}
+		release();
+		if (fewest == INT_MAX) {
 			return false;
 		}
-		contours = rcAllocContourSet();
-		if (!rcBuildContours(&context, *compact, config.maxSimplificationError, config.maxEdgeLen, *contours) || contours->nconts == 0) {
+		faults_ += size_t(fewest);
+		polygons_ += size_t(reinterpret_cast<const dtMeshHeader*>(tile.data.data())->polyCount);
+		return true;
+	}
+
+	/**
+	 * Recast can cross the contour of a region with holes, which bends polygons and leaves walls where
+	 * there is none. Regions in strips have no holes, but make long and thin polygons.
+	 */
+	bool buildPolygons(rcContext& context, const rcConfig& config, rcCompactHeightfield& compact, bool strips, const NavmeshTile& tile, std::vector<uint8_t>& result) {
+		bool split = strips ? rcBuildRegionsMonotone(&context, compact, config.borderSize, config.minRegionArea, config.mergeRegionArea) : rcBuildLayerRegions(&context, compact, config.borderSize, config.minRegionArea);
+		if (!split) {
+			return false;
+		}
+		rcContourSet* contours = rcAllocContourSet();
+		rcPolyMesh* mesh = nullptr;
+		rcPolyMeshDetail* detail = nullptr;
+		auto release = [&]() {
+			rcFreeContourSet(contours);
+			rcFreePolyMesh(mesh);
+			rcFreePolyMeshDetail(detail);
+		};
+		if (!rcBuildContours(&context, compact, config.maxSimplificationError, config.maxEdgeLen, *contours) || contours->nconts == 0) {
 			release();
 			return false;
 		}
@@ -392,7 +472,7 @@ private:
 			return false;
 		}
 		detail = rcAllocPolyMeshDetail();
-		if (!rcBuildPolyMeshDetail(&context, *mesh, *compact, config.detailSampleDist, config.detailSampleMaxError, *detail)) {
+		if (!rcBuildPolyMeshDetail(&context, *mesh, compact, config.detailSampleDist, config.detailSampleMaxError, *detail)) {
 			release();
 			return false;
 		}
@@ -426,15 +506,13 @@ private:
 		params.buildBvTree = true;
 		unsigned char* data = nullptr;
 		int size = 0;
-		int count = mesh->npolys;
 		bool created = dtCreateNavMeshData(&params, &data, &size);
 		release();
 		if (!created) {
 			return false;
 		}
-		tile.data.assign(data, data + size);
+		result.assign(data, data + size);
 		dtFree(data);
-		polygons_ += size_t(count);
 		return true;
 	}
 
@@ -486,6 +564,7 @@ private:
 	int columns_ = 0;
 	int rows_ = 0;
 	std::atomic<size_t> polygons_{ 0 };
+	std::atomic<size_t> faults_{ 0 };
 };
 
 void dump(const std::vector<NavmeshTile>& tiles, const std::string& path) {
@@ -561,6 +640,6 @@ int main(int argc, char** argv) {
 		return 1;
 	}
 	double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-	std::printf("%zu tiles and %zu polygons, %s written in %.1f s, %ju bytes\n", tiles.size(), builder.polygons(), argv[2], seconds, uintmax_t(std::filesystem::file_size(argv[2])));
+	std::printf("%zu tiles and %zu polygons, %zu of them bent or with a false wall, %s written in %.1f s, %ju bytes\n", tiles.size(), builder.polygons(), builder.faults(), argv[2], seconds, uintmax_t(std::filesystem::file_size(argv[2])));
 	return 0;
 }
