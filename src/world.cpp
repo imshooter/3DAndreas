@@ -28,7 +28,6 @@ constexpr JPH::ObjectLayer StaticLayer = 0;
 constexpr JPH::ObjectLayer MovingLayer = 1;
 constexpr JPH::ObjectLayer PlayerLayer = 2;
 constexpr JPH::ObjectLayer MapLayer = 3;
-constexpr JPH::ObjectLayer LayerCount = 4;
 constexpr uint32_t ClumpChunk = 0x10;
 constexpr uint32_t ExtensionChunk = 0x03;
 constexpr uint32_t CollisionChunk = 0x0253F2FF;
