@@ -45,23 +45,34 @@ public:
 	 * @brief      Open a file and read what it holds before its tiles.
 	 *
 	 * @return     - `true` the file was opened
-	 *             - `false` it is missing or of an unknown version
+	 *             - `false` it is missing, damaged or of an unknown version
 	 */
 	bool open(const std::string& path, NavmeshHeader& header);
 
 	/**
-	 * @brief      Read where the next tile is and the size of its data, which `read` then takes.
+	 * @brief      How many tiles the file says it holds.
+	 */
+	uint32_t count() const;
+
+	/**
+	 * @brief      Read the size of the data of the next tile, which `read` then takes.
 	 *
 	 * @return     - `true` a tile follows
-	 *             - `false` no tile is left, or the file is truncated
+	 *             - `false` the file is cut short
 	 */
-	bool next(int32_t& x, int32_t& y, uint32_t& size);
+	bool next(uint32_t& size);
 
+	/**
+	 * @brief      Read the data of a tile, and look for what Detour cannot take in it.
+	 *
+	 * @return     - `true` the tile can be added to a mesh
+	 *             - `false` the file is cut short or damaged
+	 */
 	bool read(void* data, uint32_t size);
 
 private:
 	std::ifstream file_;
-	uint32_t left_ = 0;
+	uint32_t count_ = 0;
 };
 
 /**

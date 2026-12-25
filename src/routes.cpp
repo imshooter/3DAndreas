@@ -617,6 +617,9 @@ void updateRoutes() {
 		} else {
 			host::print("3DAndreas " A3D_VERSION ": routes on %u road and %u path junctions, ready in %.1f s, without %s", unsigned(s.roadNetwork.junctionCount()), unsigned(s.walkNetwork.junctionCount()), seconds, s.settings.navmesh.c_str());
 		}
+		if (s.walkMesh.damaged()) {
+			host::warn("[3DAndreas] %s is cut short or damaged, so there is no navigation mesh. Copy it to the server again, as a binary file.", s.settings.navmesh.c_str());
+		}
 	}
 	if (s.now - s.routesUpdatedAt < DisplayInterval) {
 		return;

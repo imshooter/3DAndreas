@@ -1,4 +1,5 @@
 #include "walkmesh.hpp"
+#include "navmesh.hpp"
 
 #include <DetourCommon.h>
 #include <DetourNavMesh.h>
@@ -7,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 
 namespace physics {
 
@@ -44,6 +46,26 @@ dtQueryFilter walkFilter() {
 	return filter;
 }
 
+bool addTiles(NavmeshReader& reader, dtNavMesh& mesh, size_t& bytes) {
+	for (uint32_t tile = 0; tile != reader.count(); ++tile) {
+		uint32_t size;
+		if (!reader.next(size)) {
+			return false;
+		}
+		unsigned char* data = static_cast<unsigned char*>(dtAlloc(size, DT_ALLOC_PERM));
+		if (data == nullptr || !reader.read(data, size)) {
+			dtFree(data);
+			return false;
+		}
+		if (dtStatusFailed(mesh.addTile(data, int(size), DT_TILE_FREE_DATA, 0, nullptr))) {
+			dtFree(data);
+			return false;
+		}
+		bytes += size;
+	}
+	return true;
+}
+
 }
 
 WalkMesh::~WalkMesh() {
@@ -61,6 +83,7 @@ void WalkMesh::clear() {
 	tiles_ = 0;
 	bytes_ = 0;
 	started_ = false;
+	damaged_ = false;
 	done_.store(false);
 	readyAt_.store(0);
 }
@@ -69,48 +92,8 @@ void WalkMesh::load(const std::string& path) {
 	clear();
 	started_ = true;
 	worker_ = std::thread([this, path]() {
-		NavmeshHeader header;
-		NavmeshReader reader;
-		dtNavMesh* mesh = reader.open(path, header) ? dtAllocNavMesh() : nullptr;
-		dtNavMeshParams params;
-		std::memset(&params, 0, sizeof params);
-		dtVcopy(params.orig, header.origin);
-		params.tileWidth = header.tileWidth;
-		params.tileHeight = header.tileHeight;
-		params.maxTiles = int(header.maxTiles);
-		params.maxPolys = int(header.maxPolys);
-		if (mesh != nullptr && dtStatusSucceed(mesh->init(&params))) {
-			size_t bytes = 0;
-			size_t count = 0;
-			int32_t x;
-			int32_t y;
-			uint32_t size;
-			while (reader.next(x, y, size)) {
-				unsigned char* data = static_cast<unsigned char*>(dtAlloc(int(size), DT_ALLOC_PERM));
-				if (data == nullptr || !reader.read(data, size)) {
-					dtFree(data);
-					break;
-				}
-				if (dtStatusFailed(mesh->addTile(data, int(size), DT_TILE_FREE_DATA, 0, nullptr))) {
-					dtFree(data);
-					continue;
-				}
-				bytes += size;
-				++count;
-			}
-			dtNavMeshQuery* query = dtAllocNavMeshQuery();
-			if (query != nullptr && dtStatusSucceed(query->init(mesh, MaxNodes))) {
-				mesh_ = mesh;
-				query_ = query;
-				header_ = header;
-				tiles_ = count;
-				bytes_ = bytes;
-				mesh = nullptr;
-			} else {
-				dtFreeNavMeshQuery(query);
-			}
-		}
-		dtFreeNavMesh(mesh);
+		std::error_code error;
+		damaged_ = !read(path) && std::filesystem::exists(path, error);
 		readyAt_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
 		{
 			std::lock_guard<std::mutex> lock(mutex_);
@@ -118,6 +101,34 @@ void WalkMesh::load(const std::string& path) {
 		}
 		changed_.notify_all();
 	});
+}
+
+bool WalkMesh::read(const std::string& path) {
+	NavmeshHeader header;
+	NavmeshReader reader;
+	if (!reader.open(path, header)) {
+		return false;
+	}
+	dtNavMeshParams params;
+	std::memset(&params, 0, sizeof params);
+	dtVcopy(params.orig, header.origin);
+	params.tileWidth = header.tileWidth;
+	params.tileHeight = header.tileHeight;
+	params.maxTiles = int(reader.count());
+	params.maxPolys = int(header.maxPolys);
+	dtNavMesh* mesh = dtAllocNavMesh();
+	dtNavMeshQuery* query = dtAllocNavMeshQuery();
+	size_t bytes = 0;
+	if (mesh == nullptr || query == nullptr || dtStatusFailed(mesh->init(&params)) || !addTiles(reader, *mesh, bytes) || dtStatusFailed(query->init(mesh, MaxNodes))) {
+		dtFreeNavMeshQuery(query);
+		dtFreeNavMesh(mesh);
+		return false;
+	}
+	mesh_ = mesh;
+	query_ = query;
+	tiles_ = reader.count();
+	bytes_ = bytes;
+	return true;
 }
 
 bool WalkMesh::ready() const {
@@ -139,6 +150,10 @@ bool WalkMesh::loaded() const {
 		});
 	}
 	return mesh_ != nullptr;
+}
+
+bool WalkMesh::damaged() const {
+	return ready() && damaged_;
 }
 
 size_t WalkMesh::tileCount() const {

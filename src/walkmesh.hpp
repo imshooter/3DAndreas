@@ -1,6 +1,5 @@
 #pragma once
 
-#include "navmesh.hpp"
 #include "routing.hpp"
 
 #include <atomic>
@@ -56,6 +55,12 @@ public:
 	bool loaded() const;
 
 	/**
+	 * @brief      Whether there is no mesh because the file is cut short or damaged, once `ready` says
+	 *             so.
+	 */
+	bool damaged() const;
+
+	/**
 	 * @brief      The nearest point of the mesh, within `reach` across and twice that up and down.
 	 */
 	bool nearest(const RoutePoint& at, float reach, RoutePoint& point) const;
@@ -92,17 +97,18 @@ public:
 	size_t byteCount() const;
 
 private:
+	bool read(const std::string& path);
 	bool place(const RoutePoint& at, float reach, uint64_t& ref, float point[3]) const;
 
 	dtNavMesh* mesh_ = nullptr;
 	dtNavMeshQuery* query_ = nullptr;
-	NavmeshHeader header_;
 	size_t tiles_ = 0;
 	size_t bytes_ = 0;
 	std::thread worker_;
 	std::atomic<bool> done_{ false };
 	std::atomic<std::chrono::steady_clock::rep> readyAt_{ 0 };
 	bool started_ = false;
+	bool damaged_ = false;
 	mutable std::mutex mutex_;
 	mutable std::condition_variable changed_;
 };
