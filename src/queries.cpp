@@ -40,6 +40,22 @@ constexpr float TouchDepth = 0.01f;
 constexpr float DeepestGround = 1.0e5f;
 
 /**
+ * The cosine of the steepest ground a model put down rests on, 45 degrees, how far over the ground
+ * under its middle it may end, and how far behind where it started it may go for that. It goes back
+ * by steps that double, and then by halves of the last one.
+ */
+constexpr float SteepestRest = 0.7071f;
+constexpr float LargestGap = 0.05f;
+constexpr float FarthestBehind = 0.5f;
+constexpr float FirstStepBack = 0.02f;
+constexpr int FinerSteps = 3;
+
+/**
+ * How far short of what stops it a model carried ahead stays, so that it comes down clear of it.
+ */
+constexpr float Clearance = 0.001f;
+
+/**
  * Whether there is a way to cast something along: some length, no longer than its square can hold.
  */
 bool castable(JPH::Vec3Arg way) {
@@ -662,30 +678,114 @@ cell AMX_NATIVE_CALL A3D_SweepModel(AMX* amx, const cell* params) {
 }
 
 /**
- * Lowers a drawn shape from `from` onto what lies under it within `depth`, as `A3D_RestModel`
- * describes, and writes where and how it rests from the parameter `first` on.
+ * How a drawn shape comes down on what lies under it.
  */
-bool restShape(AMX* amx, const cell* params, int first, const JPH::Shape* shape, Vector3 from, JPH::Quat turn, bool align, float depth, int world, uint32_t flags, int interior) {
-	Vector3 to(from.x, from.y, from.z - depth);
+struct Descent {
+	const JPH::Shape* shape;
+	JPH::Quat turn;
+	bool align;
+	float depth;
+	int world;
+	uint32_t flags;
+	int interior;
+};
+
+struct Rest {
+	QueryHit hit;
+	JPH::Quat turn;
+	JPH::Vec3 normal;
+	bool hangs;
+};
+
+/**
+ * How far a shape reaches from its position against a direction.
+ */
+float reachAgainst(const JPH::Shape* shape, JPH::QuatArg turn, JPH::Vec3Arg direction) {
+	JPH::Mat44 level = JPH::Mat44::sRotation(JPH::Quat::sFromTo(direction, JPH::Vec3::sAxisZ()) * turn);
+	return -shape->GetWorldSpaceBounds(level.PreTranslated(shape->GetCenterOfMass()), JPH::Vec3::sReplicate(1.0f)).mMin.GetZ();
+}
+
+/**
+ * Lowers a shape as `A3D_RestModel` describes. It hangs when what holds it is not the ground under
+ * its middle, or that is too steep to hold it.
+ */
+bool descend(const Descent& descent, Vector3 from, Rest& rest) {
+	Vector3 to(from.x, from.y, from.z - descent.depth);
 	QueryHit ground;
-	if (!castRay(from, to, world, flags, true, ground, interior)) {
+	if (!castRay(from, to, descent.world, descent.flags, true, ground, descent.interior)) {
 		return false;
 	}
-	if (align) {
-		turn = (JPH::Quat::sFromTo(JPH::Vec3::sAxisZ(), ground.normal) * turn).Normalized();
+	rest.normal = ground.normal;
+	rest.turn = descent.align ? (JPH::Quat::sFromTo(JPH::Vec3::sAxisZ(), ground.normal) * descent.turn).Normalized() : descent.turn;
+	if (sweepShape(descent.shape, from, to, rest.turn, descent.world, descent.flags, rest.hit, descent.interior) && rest.hit.point != toJoltPoint(from)) {
+		float height = float(rest.hit.point.GetZ() - ground.point.GetZ());
+		rest.hangs = ground.normal.GetZ() < SteepestRest || height > reachAgainst(descent.shape, rest.turn, ground.normal) / ground.normal.GetZ() + LargestGap;
+		return true;
 	}
-	QueryHit hit;
-	if (!sweepShape(shape, from, to, turn, world, flags, hit, interior) || hit.point == toJoltPoint(from)) {
-		JPH::AABox bounds = shape->GetWorldSpaceBounds(JPH::Mat44::sRotation(turn).PreTranslated(shape->GetCenterOfMass()), JPH::Vec3::sReplicate(1.0f));
-		hit = ground;
-		hit.point += JPH::Vec3(0.0f, 0.0f, -bounds.mMin.GetZ());
+	rest.hit = ground;
+	rest.hit.point += JPH::Vec3(0.0f, 0.0f, reachAgainst(descent.shape, rest.turn, JPH::Vec3::sAxisZ()));
+	rest.hangs = true;
+	return true;
+}
+
+bool settles(const Descent& descent, Vector3 from, Rest& rest) {
+	return descend(descent, from, rest) && !rest.hangs;
+}
+
+Vector3 carry(const Descent& descent, Vector3 from, Vector3 to) {
+	QueryHit stop;
+	if (!sweepShape(descent.shape, from, to, descent.turn, descent.world, descent.flags, stop, descent.interior)) {
+		return to;
 	}
-	writeVector(amx, params, first, toPoint(hit.point));
-	writeVector(amx, params, first + 3, toEuler(turn));
-	writeVector(amx, params, first + 6, toPoint(ground.normal));
-	writeCell(amx, params[first + 9], cell(hit.type));
-	writeCell(amx, params[first + 10], hit.id);
-	writeCell(amx, params[first + 11], hit.material);
+	Vector3 reached = toPoint(stop.point);
+	return glm::distance(from, reached) > Clearance ? reached - glm::normalize(to - from) * Clearance : from;
+}
+
+/**
+ * Brings a shape that hangs where it stopped on its way from `from` to `to` back, no farther than it
+ * needs to have the ground under its middle, and behind `from` when there is no room for it there
+ * either.
+ */
+void bringBack(const Descent& descent, Vector3 from, Vector3 to, Vector3 stopped, Rest& rest) {
+	Vector3 ahead = glm::normalize(to - from);
+	Vector3 behind = from - ahead * FarthestBehind;
+	if (stopped != from) {
+		behind = carry(descent, from, behind);
+	} else if (blocked(from, behind, descent.world, descent.flags, descent.interior)) {
+		return;
+	} else {
+		stopped = carry(descent, behind, to);
+	}
+	float length = glm::distance(behind, stopped);
+	float hanging = 0.0f;
+	float back = std::min(FirstStepBack, length);
+	Rest nearer;
+	while (!settles(descent, stopped - ahead * back, nearer)) {
+		if (!(back < length)) {
+			return;
+		}
+		hanging = back;
+		back = std::min(back * 2.0f, length);
+	}
+	rest = nearer;
+	for (int step = 0; step != FinerSteps; ++step) {
+		float middle = (hanging + back) * 0.5f;
+		if (settles(descent, stopped - ahead * middle, nearer)) {
+			rest = nearer;
+			back = middle;
+		} else {
+			hanging = middle;
+		}
+	}
+}
+
+bool writeRest(AMX* amx, const cell* params, int first, const Rest& rest) {
+	writeVector(amx, params, first, toPoint(rest.hit.point));
+	writeVector(amx, params, first + 3, toEuler(rest.turn));
+	writeVector(amx, params, first + 6, toPoint(rest.normal));
+	writeCell(amx, params[first + 9], cell(rest.hit.type));
+	writeCell(amx, params[first + 10], rest.hit.id);
+	writeCell(amx, params[first + 11], rest.hit.material);
 	return true;
 }
 
@@ -697,7 +797,8 @@ cell AMX_NATIVE_CALL A3D_RestModel(AMX* amx, const cell* params) {
 	if (shape == nullptr) {
 		return false;
 	}
-	return restShape(amx, params, 8, shape, from, toJolt(rotation), params[20] != 0, depth, params[22], uint32_t(params[23]) & ~CollideWater, params[24]);
+	Rest rest;
+	return descend({ shape, toJolt(rotation), params[20] != 0, depth, params[22], uint32_t(params[23]) & ~CollideWater, params[24] }, from, rest) && writeRest(amx, params, 8, rest);
 }
 
 cell AMX_NATIVE_CALL A3D_PutDownModel(AMX* amx, const cell* params) {
@@ -705,22 +806,22 @@ cell AMX_NATIVE_CALL A3D_PutDownModel(AMX* amx, const cell* params) {
 	Vector3 to(readFloat(params, 5), readFloat(params, 6), from.z);
 	Vector3 rotation = readVector(params, 7);
 	float depth = readFloat(params, 23);
-	int world = params[24];
-	uint32_t flags = uint32_t(params[25]) & ~CollideWater;
-	int interior = params[26];
 	const JPH::Shape* shape = finite(from) && finite(to) && finite(rotation) && finite(depth) && depth > 0.0f ? findDrawnShape(params[1]) : nullptr;
 	if (shape == nullptr) {
 		writeVector(amx, params, 10, to);
 		return false;
 	}
-	JPH::Quat turn = toJolt(rotation);
-	QueryHit stop;
-	Vector3 carried = sweepShape(shape, from, to, turn, world, flags, stop, interior) ? toPoint(stop.point) : to;
-	if (!restShape(amx, params, 10, shape, carried, turn, params[22] != 0, depth, world, flags, interior)) {
+	Descent descent{ shape, toJolt(rotation), params[22] != 0, depth, params[24], uint32_t(params[25]) & ~CollideWater, params[26] };
+	Vector3 carried = carry(descent, from, to);
+	Rest rest;
+	if (!descend(descent, carried, rest)) {
 		writeVector(amx, params, 10, carried);
 		return false;
 	}
-	return true;
+	if (from != to && (rest.hangs || carried == from)) {
+		bringBack(descent, from, to, carried, rest);
+	}
+	return writeRest(amx, params, 10, rest);
 }
 
 cell AMX_NATIVE_CALL A3D_OverlapSphere(AMX* amx, const cell* params) {

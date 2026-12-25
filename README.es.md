@@ -74,7 +74,7 @@ A la izquierda, un bot juega al billar contra un jugador en una mesa que calcula
 - `A3D_GetModelRestRotation` da la rotación con la que el modelo queda apoyado sobre la cara más cercana por debajo.
 - `A3D_SweepModel` mueve el modelo dibujado a lo largo de un segmento hasta que toca algo.
 - `A3D_RestModel` lo baja hasta que queda apoyado en lo que tiene debajo, inclinado con el suelo.
-- `A3D_PutDownModel` antes lo lleva hacia adelante, hasta donde el camino está libre, y luego lo apoya.
+- `A3D_PutDownModel` antes lo lleva hacia adelante, hasta donde el camino está libre, y luego lo apoya. Donde quedaría colgado de un borde, retrocede.
 
 Las imágenes, tomadas en el juego, muestran objetos que un gamemode deja en el suelo con estas natives. Cada caso aparece antes y después, desde la misma cámara.
 
@@ -157,12 +157,12 @@ La native hace dos barridos. El primero, hacia adelante desde las manos, detiene
 | Lugar | Barrido hacia adelante | Barrido hacia abajo | Dejar el objeto |
 | --- | --- | --- | --- |
 | Pista del aeropuerto | 0,9 µs | 1,7 a 2,4 µs | 3,7 a 4,4 µs |
-| Ladera del monte Chiliad | 1,7 a 2,3 µs | 2,0 a 2,5 µs | 4,7 a 6,3 µs |
-| Centro de Los Santos | 2,1 a 2,2 µs | 3,9 a 5,7 µs | 7,8 a 9,8 µs |
+| Ladera del monte Chiliad | 1,7 a 2,3 µs | 2,0 a 2,5 µs | 4,8 a 22 µs |
+| Centro de Los Santos | 2,1 a 2,2 µs | 3,9 a 5,7 µs | 8,1 a 19 µs |
 | Bosque | 2,0 a 2,5 µs | 2,3 a 2,9 µs | 6,2 a 7,7 µs |
 | Dentro de una mansión | 0,8 a 0,9 µs | 2,0 a 4,0 µs | 6,2 a 8,4 µs |
 
-`A3D_PutDownModel` hace los dos barridos y lanza un rayo para la pendiente, y deja 500 objetos a la vez en 2 a 3 ms. `A3D_GetModelRestRotation` tarda de 0,6 a 0,9 µs y `A3D_GetModelVisualBox`, 0,3 µs como máximo.
+`A3D_PutDownModel` hace los dos barridos y lanza un rayo para la pendiente, y deja 500 objetos a la vez en 2 a 3 ms. Los tiempos más altos del monte Chiliad y del centro son de objetos que allí quedarían colgados de un borde y retroceden. `A3D_GetModelRestRotation` tarda de 0,6 a 0,9 µs y `A3D_GetModelVisualBox`, 0,3 µs como máximo.
 
 ## Comparado con ColAndreas y MapAndreas
 
@@ -530,7 +530,7 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`visual.pwn`](tests/visual.pwn) | Modelos tal como los dibuja el juego: un arma sin colisión, una caja de pizza cuya colisión llega por debajo de ella, cajas giradas, barridos sobre el suelo, sobre una mesa, contra su lado y hacia abajo por él, desde dentro y hacia arriba desde encima, y el reposo de un arma acostada de lado. Necesita un `world.db` de la tercera versión. |
 | [`modelplace.pwn`](tests/modelplace.pwn) | `A3D_IsModelColliding` y `A3D_OverlapModel` colocan un modelo por su origen, también cuando su centro de masa queda lejos de él, como en las farolas. |
 | [`restmodel.pwn`](tests/restmodel.pwn) | `A3D_RestModel` frente a las llamadas que reemplaza en suelo llano y en una rampa, sobre el borde de un bloque, desde dentro de una caja, sobre la nada y sobre mar poco profundo. |
-| [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` frente a las llamadas que reemplaza en suelo llano, en una rampa y hacia una pared, y sobre una mesa baja y sobre la nada. |
+| [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` frente a las llamadas que reemplaza en suelo llano, en una rampa y hacia una pared, y sobre una mesa baja y sobre la nada. Una caja que quedaría colgada de una mesa o en una cuesta empinada vuelve al suelo, y la que empieza dentro de una pared queda detrás. |
 | [`versus.pwn`](tests/versus.pwn) | La comparación con ColAndreas y MapAndreas, que [`versus.sh`](tests/versus.sh) ejecuta en cada uno de ellos y en un servidor sin ninguno. |
 | [`routes.pwn`](tests/routes.pwn) | Rutas de todos los tipos, sus puntos, giros y progreso, mediciones, el lugar más cercano por carretera, ids que no existen y el costo de cada native. |
 | [`walks.pwn`](tests/walks.pwn) | La malla de navegación: puntos de caminata, puntos aleatorios, caminatas en línea recta, también en una cuesta donde antes no terminaban, y caminatas. Necesita `navmesh.db`. |

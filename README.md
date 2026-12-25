@@ -74,7 +74,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 - `A3D_GetModelRestRotation` gives the rotation in which the model rests on its face nearest below.
 - `A3D_SweepModel` moves the drawn model along a segment until it touches something.
 - `A3D_RestModel` lowers it until it rests on what lies under it, leaning with the ground.
-- `A3D_PutDownModel` carries it ahead first, as far as the way is clear, and then rests it.
+- `A3D_PutDownModel` carries it ahead first, as far as the way is clear, and then rests it. Where it would hang from an edge, it comes back.
 
 The pictures, taken in the game, show items a gamemode puts on the ground with them, each case before and after from the same camera.
 
@@ -157,12 +157,12 @@ The native makes two sweeps. The first, forward from the hands, stops the item s
 | Place | Sweep forward | Sweep down | Put down |
 | --- | --- | --- | --- |
 | Airport tarmac | 0.9 µs | 1.7 to 2.4 µs | 3.7 to 4.4 µs |
-| Slope of Mount Chiliad | 1.7 to 2.3 µs | 2.0 to 2.5 µs | 4.7 to 6.3 µs |
-| Downtown Los Santos | 2.1 to 2.2 µs | 3.9 to 5.7 µs | 7.8 to 9.8 µs |
+| Slope of Mount Chiliad | 1.7 to 2.3 µs | 2.0 to 2.5 µs | 4.8 to 22 µs |
+| Downtown Los Santos | 2.1 to 2.2 µs | 3.9 to 5.7 µs | 8.1 to 19 µs |
 | Forest | 2.0 to 2.5 µs | 2.3 to 2.9 µs | 6.2 to 7.7 µs |
 | Inside a mansion | 0.8 to 0.9 µs | 2.0 to 4.0 µs | 6.2 to 8.4 µs |
 
-`A3D_PutDownModel` makes both sweeps and casts a ray for the slope, and it puts 500 items down at once in 2 to 3 ms. `A3D_GetModelRestRotation` takes 0.6 to 0.9 µs and `A3D_GetModelVisualBox` 0.3 µs at most.
+`A3D_PutDownModel` makes both sweeps and casts a ray for the slope, and it puts 500 items down at once in 2 to 3 ms. The highest times on Mount Chiliad and downtown are of items that would hang from an edge there and come back. `A3D_GetModelRestRotation` takes 0.6 to 0.9 µs and `A3D_GetModelVisualBox` 0.3 µs at most.
 
 ## Compared with ColAndreas and MapAndreas
 
@@ -530,7 +530,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`visual.pwn`](tests/visual.pwn) | Models as the game draws them: a weapon without collision, a pizza box whose collision reaches under it, turned boxes, sweeps onto the ground, onto a table, against its side and down it, from inside it and up from its top, and the rest of a gun laid on its side. Needs a `world.db` of the third version. |
 | [`modelplace.pwn`](tests/modelplace.pwn) | `A3D_IsModelColliding` and `A3D_OverlapModel` place a model by its origin, also when its centre of mass lies far from it, as in the lamp posts. |
 | [`restmodel.pwn`](tests/restmodel.pwn) | `A3D_RestModel` against the calls it stands for on level ground and on a ramp, over the edge of a block, from inside a box, over nothing and over shallow sea. |
-| [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` against the calls it stands for on level ground, on a ramp and towards a wall, and over a low table and over nothing. |
+| [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` against the calls it stands for on level ground, on a ramp and towards a wall, and over a low table and over nothing. A crate that would hang from a table or stay on a steep slope comes back to the floor, and one that starts inside a wall goes behind. |
 | [`versus.pwn`](tests/versus.pwn) | The comparison with ColAndreas and MapAndreas, which [`versus.sh`](tests/versus.sh) runs on each of them and on a server with none. |
 | [`routes.pwn`](tests/routes.pwn) | Routes of every type, their points, turns and progress, measures, the nearest place by road, ids that do not exist and the cost of each native. |
 | [`walks.pwn`](tests/walks.pwn) | The navigation mesh: walk points, random points, straight walks, also over a slope where they once never ended, and walks. Needs `navmesh.db`. |

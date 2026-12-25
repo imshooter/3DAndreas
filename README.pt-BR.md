@@ -74,7 +74,7 @@ O `world.db` também guarda cada modelo do jeito que o jogo desenha, como a envo
 - `A3D_GetModelRestRotation` dá a rotação em que o modelo fica apoiado na face mais próxima embaixo dele.
 - `A3D_SweepModel` move o modelo desenhado ao longo de um segmento até ele encostar em algo.
 - `A3D_RestModel` baixa ele até ficar apoiado no que tem embaixo, inclinado junto com o chão.
-- `A3D_PutDownModel` antes leva ele para a frente, até onde o caminho está livre, e depois apoia.
+- `A3D_PutDownModel` antes leva ele para a frente, até onde o caminho está livre, e depois apoia. Onde ele ficaria pendurado numa beirada, ela recua.
 
 As imagens, tiradas no jogo, mostram itens que um gamemode coloca no chão com essas natives. Cada caso aparece antes e depois, da mesma câmera.
 
@@ -157,12 +157,12 @@ A native faz duas varreduras. A primeira, para a frente a partir das mãos, para
 | Lugar | Varredura para a frente | Varredura para baixo | Colocar o item |
 | --- | --- | --- | --- |
 | Pista do aeroporto | 0,9 µs | 1,7 a 2,4 µs | 3,7 a 4,4 µs |
-| Encosta do Mount Chiliad | 1,7 a 2,3 µs | 2,0 a 2,5 µs | 4,7 a 6,3 µs |
-| Centro de Los Santos | 2,1 a 2,2 µs | 3,9 a 5,7 µs | 7,8 a 9,8 µs |
+| Encosta do Mount Chiliad | 1,7 a 2,3 µs | 2,0 a 2,5 µs | 4,8 a 22 µs |
+| Centro de Los Santos | 2,1 a 2,2 µs | 3,9 a 5,7 µs | 8,1 a 19 µs |
 | Floresta | 2,0 a 2,5 µs | 2,3 a 2,9 µs | 6,2 a 7,7 µs |
 | Dentro de uma mansão | 0,8 a 0,9 µs | 2,0 a 4,0 µs | 6,2 a 8,4 µs |
 
-A `A3D_PutDownModel` faz as duas varreduras e lança um raio para a inclinação, e coloca 500 itens de uma vez em 2 a 3 ms. `A3D_GetModelRestRotation` leva de 0,6 a 0,9 µs e `A3D_GetModelVisualBox`, no máximo 0,3 µs.
+A `A3D_PutDownModel` faz as duas varreduras e lança um raio para a inclinação, e coloca 500 itens de uma vez em 2 a 3 ms. Os maiores tempos do Mount Chiliad e do centro são de itens que ali ficariam pendurados numa beirada e recuam. `A3D_GetModelRestRotation` leva de 0,6 a 0,9 µs e `A3D_GetModelVisualBox`, no máximo 0,3 µs.
 
 ## Comparado com ColAndreas e MapAndreas
 
@@ -530,7 +530,7 @@ Os scripts em [`tests`](tests) rodam como script principal, imprimem o que confe
 | [`visual.pwn`](tests/visual.pwn) | Modelos como o jogo desenha: uma arma sem colisão, uma caixa de pizza cuja colisão vai até embaixo dela, caixas giradas, varreduras sobre o chão, sobre uma mesa, contra a lateral dela e descendo por ela, de dentro dela e para cima a partir do tampo, e o repouso de uma arma deitada de lado. Precisa de um `world.db` da terceira versão. |
 | [`modelplace.pwn`](tests/modelplace.pwn) | `A3D_IsModelColliding` e `A3D_OverlapModel` posicionam um modelo pela origem, também quando o centro de massa fica longe dela, como nos postes. |
 | [`restmodel.pwn`](tests/restmodel.pwn) | `A3D_RestModel` contra as chamadas que ela substitui em chão plano e numa rampa, sobre a borda de um bloco, de dentro de uma caixa, sobre o nada e sobre o mar raso. |
-| [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` contra as chamadas que ela substitui em chão plano, numa rampa e em direção a uma parede, e sobre uma mesa baixa e sobre o nada. |
+| [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` contra as chamadas que ela substitui em chão plano, numa rampa e em direção a uma parede, e sobre uma mesa baixa e sobre o nada. Uma caixa que ficaria pendurada numa mesa ou numa ladeira íngreme volta para o chão, e a que começa dentro de uma parede fica atrás. |
 | [`versus.pwn`](tests/versus.pwn) | A comparação com o ColAndreas e o MapAndreas, que o [`versus.sh`](tests/versus.sh) roda em cada um deles e num servidor sem nenhum. |
 | [`routes.pwn`](tests/routes.pwn) | Rotas de todos os tipos, seus pontos, curvas e progresso, medições, o lugar mais próximo pela estrada, ids que não existem e o custo de cada native. |
 | [`walks.pwn`](tests/walks.pwn) | A malha de navegação: pontos de caminhada, pontos aleatórios, caminhadas em linha reta, também numa ladeira onde antes não terminavam, e caminhadas. Precisa do `navmesh.db`. |

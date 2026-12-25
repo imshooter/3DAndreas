@@ -1093,6 +1093,10 @@ native bool:A3D_RestModel(modelid, Float:x, Float:y, Float:z, Float:rx, Float:ry
  * `A3D_RestModel`. One slanted sweep to the floor would stop in midair at a wall, and a ray has no
  * width, so the two moves keep the model out of what stands in front of it.
  *
+ * Where it would hang from an edge or stay on a slope of more than 45 degrees, it comes back until
+ * the ground is right under it, or goes up to half a metre behind where it started when there is no
+ * room there either. When that does not help, it rests where it stopped.
+ *
  * @param      modelid     Model to put down, custom models included.
  * @param      x           Where it starts on the X axis, such as the player's position.
  * @param      y           Where it starts on the Y axis.
