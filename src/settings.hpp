@@ -24,6 +24,7 @@ struct Settings {
 	float floor = -100.0f;
 	float maxUpdates = 1000.0f;
 	bool vehicles = true;
+	int extraBodies = 20000;
 };
 
 }

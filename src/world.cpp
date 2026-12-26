@@ -552,6 +552,10 @@ JPH::BodyID addBody(const JPH::BodyCreationSettings& settings, int world, int in
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	JPH::Body* body = bodies.CreateBody(settings);
 	if (body == nullptr) {
+		if (!s.fullAnnounced) {
+			s.fullAnnounced = true;
+			host::warn("[3DAndreas] The world is full: there is room for %i bodies besides the map objects, and what comes after them has no collision. Raise extra_bodies.", s.settings.extraBodies);
+		}
 		return JPH::BodyID();
 	}
 	JPH::BodyID id = body->GetID();

@@ -398,7 +398,8 @@ Every setting is optional. These are the defaults:
     "draw_distance": 0.0,
     "max_updates": 1000,
     "floor": -100.0,
-    "vehicles": true
+    "vehicles": true,
+    "extra_bodies": 20000
 }
 ```
 
@@ -419,6 +420,7 @@ Every setting is optional. These are the defaults:
 | `max_updates` | Most moves of objects sent to the players in a second. Every player acknowledges each one, and open.mp allows 3,000 acknowledgements a second by default. |
 | `floor` | Height under which a falling object is stopped. |
 | `vehicles` | Whether vehicles take part in the physics world and in the queries. |
+| `extra_bodies` | Room for the bodies of scripts, players, vehicles and actors besides the map objects, from `1000` to `1000000`. When it is full, a new body is not created and the log says so once. |
 
 On SA-MP the same keys go in `scriptfiles/3dandreas/config.cfg`, one to a line, as `threads 2`. The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
 
@@ -538,6 +540,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`walknodes.pwn`](tests/walknodes.pwn) | The nodes of the paths of pedestrians, their links, the roads they cross and a walk from node to node. |
 | [`issues.pwn`](tests/issues.pwn) | The cases reported against ColAndreas: water above dry ground, the open sea, ground under an object at 1687 metres, removals of every model, long rays onto the crowns of trees, points under a road over a floor made inside out, the box of a turned model, angles a hair under zero and ids that do not exist. |
 | [`limits.pwn`](tests/limits.pwn) | Numbers at the ends of what a script may give: each is refused or held to a bound, no call takes long, and rays still find what stands around. Needs `navmesh.db`. |
+| [`full.pwn`](tests/full.pwn) | The world filled with static boxes until there is no room: the next one is refused, and one that is destroyed makes room for another. |
 | [`spin.pwn`](tests/spin.pwn) | The spin and the speed a push at a point and an explosion give by the inertia of a box, how fast a small ball rolls, a plank that tumbles, the mass of objects, and that no move turns an object the wrong way round. |
 | [`shots.pwn`](tests/shots.pwn) | What a bot shoots: the objects the game throws by itself go back to their bodies once, and what the script pushed or the game leaves alone gets nothing. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: a platform that rises with a crate on it, arrives, turns, stops, and a zone moved over a resting crate. |

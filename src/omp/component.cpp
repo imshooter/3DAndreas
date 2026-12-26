@@ -70,6 +70,9 @@ public:
 		if (defaults || config.getType("3dandreas.vehicles") == ConfigOptionType_None) {
 			config.setBool("3dandreas.vehicles", true);
 		}
+		if (defaults || config.getType("3dandreas.extra_bodies") == ConfigOptionType_None) {
+			config.setInt("3dandreas.extra_bodies", 20000);
+		}
 	}
 
 	void onLoad(ICore* core) override {
@@ -107,6 +110,10 @@ public:
 		settings.maxUpdates = readNumber(config, "3dandreas.max_updates", 1000.0f);
 		bool* vehicles = config.getBool("3dandreas.vehicles");
 		settings.vehicles = vehicles == nullptr || *vehicles;
+		int* extraBodies = config.getInt("3dandreas.extra_bodies");
+		if (extraBodies != nullptr) {
+			settings.extraBodies = *extraBodies;
+		}
 		physics::start(settings);
 		core->getEventDispatcher().addEventHandler(this);
 		s.players->getPlayerConnectDispatcher().addEventHandler(this);

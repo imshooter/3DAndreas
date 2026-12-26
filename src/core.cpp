@@ -8,7 +8,8 @@ namespace physics {
 
 namespace {
 
-constexpr int ExtraBodies = 20000;
+constexpr int FewestExtraBodies = 1000;
+constexpr int MostExtraBodies = 1000000;
 const char* const OwnDatabase = "scriptfiles/3dandreas/world.db";
 const char* const ColAndreasDatabase = "scriptfiles/colandreas/ColAndreas.cadb";
 
@@ -27,6 +28,7 @@ void start(const Settings& settings) {
 	s.settings.bounceSpeed = std::max(settings.bounceSpeed, 0.0f);
 	s.settings.contactDistance = std::max(settings.contactDistance, 0.0005f);
 	s.settings.maxUpdates = std::max(settings.maxUpdates, 10.0f);
+	s.settings.extraBodies = std::clamp(settings.extraBodies, FewestExtraBodies, MostExtraBodies);
 
 	auto start = std::chrono::steady_clock::now();
 	bool loaded = loadDatabase(s.settings.database);
@@ -39,7 +41,7 @@ void start(const Settings& settings) {
 	start = std::chrono::steady_clock::now();
 	int described = loadModelSettings(s.settings.models);
 	double settingsRead = since(start);
-	startWorld(int(s.placements.size()) + ExtraBodies);
+	startWorld(int(s.placements.size()) + s.settings.extraBodies);
 	listen();
 	start = std::chrono::steady_clock::now();
 	int built = loaded ? buildMap() : 0;

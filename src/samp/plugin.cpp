@@ -96,6 +96,8 @@ physics::Settings readSettings() {
 			settings.maxUpdates = number;
 		} else if (key == "vehicles") {
 			settings.vehicles = truth(value);
+		} else if (key == "extra_bodies") {
+			settings.extraBodies = std::atoi(value.c_str());
 		} else {
 			physics::host::warn("[3DAndreas] %s: there is no setting %s.", ConfigFile, key.c_str());
 		}
