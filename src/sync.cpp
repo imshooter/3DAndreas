@@ -27,6 +27,18 @@ constexpr float RestTurn = 0.02f;
 constexpr float SagShare = 0.8f;
 
 /**
+ * From an object that got its shot to the word that brings it back, so the word is the last to arrive.
+ */
+constexpr double ReturnDelay = 0.25;
+
+/**
+ * What the game asks of an object before a bullet throws it, in the columns of object.dat.
+ */
+constexpr float ImmovableMass = 99998.0f;
+constexpr float UnharmedMultiplier = 99.9f;
+constexpr int BreakableEffect = 200;
+
+/**
  * The game turns an object along the shortest way to where a move ends, and a frame or two late, so
  * what a move turns and `ClientLag` seconds more of the spin stay within `LargestTurn` radians. A spin
  * that would need moves shorter than `SpinMoveTime` seconds shows as `BlurSpin`.
@@ -232,6 +244,22 @@ void move(Body& body, Vector3 client, Vector3 target, float duration, JPH::QuatA
 	body.sentAt = s.now;
 }
 
+bool gameThrows(int modelid) {
+	const Model* model = findModel(modelid);
+	if (model == nullptr || (model->flags & ModelDynamic) == 0) {
+		return false;
+	}
+	const Dynamics& dynamics = model->dynamics;
+	return dynamics.mass < ImmovableMass && dynamics.uprootLimit <= 0.0f && dynamics.damageMultiplier < UnharmedMultiplier && dynamics.damageEffect < BreakableEffect;
+}
+
+void rememberShot(int index, const Body& body) {
+	State& s = state();
+	if (std::none_of(s.shots.begin(), s.shots.end(), [&](const Shot& shot) { return shot.id == body.id; })) {
+		s.shots.push_back({ index, body.id, s.now });
+	}
+}
+
 }
 
 void syncBodies() {
@@ -376,6 +404,55 @@ void syncTeleport(Body& body) {
 	JPH::RVec3 position = bodies.GetPosition(body.id);
 	Vector3 euler = nearestEuler(toEuler(bodies.GetRotation(body.id)), body.rotation);
 	place(body, Vector3(float(position.GetX()), float(position.GetY()), float(position.GetZ())), euler);
+}
+
+void shootObject(int objectid) {
+	State& s = state();
+	if (objectid < 0 || objectid >= int(s.objectBodies.size())) {
+		return;
+	}
+	int index = s.objectBodies[size_t(objectid)];
+	const Body* body = findBody(index);
+	if (body != nullptr && gameThrows(body->modelid)) {
+		rememberShot(index, *body);
+	}
+}
+
+void shootObject(int modelid, Vector3 position) {
+	if (!gameThrows(modelid)) {
+		return;
+	}
+	for (int index = 0; index != int(state().bodies.size()); ++index) {
+		const Body* body = findBody(index);
+		if (body != nullptr && body->sync == Sync::Script && glm::distance(body->to, position) < Nudge) {
+			rememberShot(index, *body);
+		}
+	}
+}
+
+void returnShot() {
+	State& s = state();
+	if (s.shots.empty()) {
+		return;
+	}
+	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
+	auto due = std::partition(s.shots.begin(), s.shots.end(), [&](const Shot& shot) { return s.now < shot.at + ReturnDelay; });
+	for (auto shot = due; shot != s.shots.end(); ++shot) {
+		Body* body = findBody(shot->phys);
+		if (body == nullptr || body->id != shot->id || body->sync == Sync::None) {
+			continue;
+		}
+		if (body->duration > 0.0 && body->sentAt + body->duration > shot->at) {
+			continue;
+		}
+		JPH::RVec3 at = bodies.GetPosition(body->id);
+		Vector3 position(float(at.GetX()), float(at.GetY()), float(at.GetZ()));
+		JPH::Quat rotation = bodies.GetRotation(body->id);
+		Vector3 beside(position.x, position.y, position.z + Nudge);
+		place(*body, beside, nearestEuler(toEuler(rotation), body->rotation));
+		move(*body, beside, position, StillMoveTime, rotation, JPH::Vec3::sZero());
+	}
+	s.shots.erase(due, s.shots.end());
 }
 
 void showBody(int index) {

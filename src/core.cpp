@@ -110,6 +110,14 @@ void objectGone(int objectid) {
 	loseObject(objectid);
 }
 
+void objectShot(int objectid) {
+	shootObject(objectid);
+}
+
+void playerObjectShot(int modelid, Vector3 position) {
+	shootObject(modelid, position);
+}
+
 void restarted() {
 	state().restarted = true;
 }

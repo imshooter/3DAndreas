@@ -821,6 +821,7 @@ void step(double elapsed) {
 		if (s.lookAround) {
 			s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
 		}
+		returnShot();
 		s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 		dispatchEvents();
 		return;
@@ -829,6 +830,7 @@ void step(double elapsed) {
 	finishTravel();
 	applyRollingFriction(delta);
 	syncBodies();
+	returnShot();
 	s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 	dispatchEvents();
 }

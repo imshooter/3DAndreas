@@ -30,7 +30,7 @@ void defaultNumber(IEarlyConfig& config, bool defaults, const char* key, float v
 
 }
 
-class PhysicsComponent final : public A3D::IComponent3DAndreas, public PawnEventHandler, public CoreEventHandler, public PlayerConnectEventHandler, public PoolEventHandler<IVehicle>, public PoolEventHandler<IActor>, public PoolEventHandler<IObject> {
+class PhysicsComponent final : public A3D::IComponent3DAndreas, public PawnEventHandler, public CoreEventHandler, public PlayerConnectEventHandler, public PlayerShotEventHandler, public PoolEventHandler<IVehicle>, public PoolEventHandler<IActor>, public PoolEventHandler<IObject> {
 public:
 	PROVIDE_UID(0x7a3c91e45d2b8f16);
 
@@ -110,6 +110,7 @@ public:
 		physics::start(settings);
 		core->getEventDispatcher().addEventHandler(this);
 		s.players->getPlayerConnectDispatcher().addEventHandler(this);
+		s.players->getPlayerShotDispatcher().addEventHandler(this, EventPriority_Highest);
 	}
 
 	void onInit(IComponentList* components) override {
@@ -151,6 +152,19 @@ public:
 
 	void onPlayerDisconnect(IPlayer& player, PeerDisconnectReason reason) override {
 		playerLeft(player.getID());
+	}
+
+	/**
+	 * Heard before any script, since the client that shot threw the object even when a script refuses.
+	 */
+	bool onPlayerShotObject(IPlayer& player, IObject& target, const PlayerBulletData& bullet) override {
+		objectShot(target.getID());
+		return true;
+	}
+
+	bool onPlayerShotPlayerObject(IPlayer& player, IPlayerObject& target, const PlayerBulletData& bullet) override {
+		playerObjectShot(target.getModel(), target.getPosition());
+		return true;
 	}
 
 	void onPoolEntryCreated(IVehicle& vehicle) override {
@@ -328,6 +342,7 @@ public:
 		if (s.core != nullptr) {
 			s.core->getEventDispatcher().removeEventHandler(this);
 			s.players->getPlayerConnectDispatcher().removeEventHandler(this);
+			s.players->getPlayerShotDispatcher().removeEventHandler(this);
 		}
 		if (s.objects != nullptr) {
 			s.objects->getPoolEventDispatcher().removeEventHandler(this);

@@ -2,6 +2,8 @@
 
 #include "settings.hpp"
 
+#include <types.hpp>
+
 struct tagAMX;
 
 /**
@@ -39,6 +41,12 @@ void vehicleGone(int vehicleid);
 void actorMade(int actorid);
 void actorGone(int actorid);
 void objectGone(int objectid);
+
+/**
+ * A bullet of a player hit a global object, or an object of `modelid` that one player has at `position`.
+ */
+void objectShot(int objectid);
+void playerObjectShot(int modelid, Vector3 position);
 
 /**
  * The gamemode restarted, which destroyed every global object.

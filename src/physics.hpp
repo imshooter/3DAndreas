@@ -260,6 +260,16 @@ struct Stop {
 };
 
 /**
+ * @brief      A bullet that hit the object of a body, whose model the game throws on the screens of the
+ *             players without a word to the server.
+ */
+struct Shot {
+	int phys;
+	JPH::BodyID id;
+	double at;
+};
+
+/**
  * @brief      A moving object that entered or left a zone.
  */
 struct Crossing {
@@ -420,6 +430,7 @@ struct State {
 	std::vector<uint8_t> vehicleNear;
 	std::vector<uint8_t> actorNear;
 	std::vector<int> orphans;
+	std::vector<Shot> shots;
 	bool restarted = false;
 	std::vector<JPH::BodyID> playerBodies;
 	std::vector<int> playerWorlds;
@@ -943,6 +954,22 @@ void syncRest(Body& body);
  *             object takes over.
  */
 void syncTeleport(Body& body);
+
+/**
+ * @brief      Remember a bullet that hit a global object, or an object of `modelid` that one player has
+ *             at `position`, when the game throws that model by itself.
+ */
+void shootObject(int objectid);
+void shootObject(int modelid, Vector3 position);
+
+/**
+ * @brief      Bring the objects shot a moment ago back to their bodies, unless a move that ended after
+ *             the shot did it already.
+ *
+ * Only the end of a move takes from an object the speed the bullet gave it, so it is put a few
+ * millimetres off and moved the rest.
+ */
+void returnShot();
 
 /**
  * @brief      Create the global object that shows a moving body with a model, where the body is.
