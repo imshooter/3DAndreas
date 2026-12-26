@@ -29,6 +29,7 @@ void updateActors(float elapsed) {
 	if (!host::hasActors()) {
 		return;
 	}
+	s.bodilessActors.clear();
 	for (const host::ActorView& actor : host::actors()) {
 		int actorid = actor.id;
 		if (actorid >= int(s.actorBodies.size())) {
@@ -50,6 +51,9 @@ void updateActors(float elapsed) {
 			if (placeable(position)) {
 				createActorBody(actorid, position, world);
 			}
+			if (id.IsInvalid()) {
+				s.bodilessActors.push_back(actorid);
+			}
 			continue;
 		}
 		bool fresh = position != s.actorPositions[actorid];
@@ -58,6 +62,7 @@ void updateActors(float elapsed) {
 		}
 		if (!placeable(position)) {
 			removeActor(actorid);
+			s.bodilessActors.push_back(actorid);
 			continue;
 		}
 		if (fresh) {
@@ -73,7 +78,6 @@ void updateActors(float elapsed) {
 		}
 		followBody(id, target, JPH::Quat::sIdentity(), s.actorPace[actorid], elapsed, !fresh, s.actorMoving[actorid]);
 	}
-	s.bodilessActors.clear();
 }
 
 void addActor(int actorid) {
