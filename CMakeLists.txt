@@ -258,6 +258,7 @@ add_executable(navbuild
     tools/navbuild.cpp
     src/database.cpp
     src/navfile.cpp
+    src/navtile.cpp
 )
 
 if(WIN32)
