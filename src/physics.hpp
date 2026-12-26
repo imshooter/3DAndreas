@@ -434,6 +434,8 @@ struct State {
 	std::vector<int> travelling;
 	std::vector<int> objectBodies;
 	int dynamics = 0;
+	uint64_t unsorted = 0;
+	uint64_t detours = 0;
 	bool lookAround = false;
 	double lookDue = 0.0;
 	std::vector<uint8_t> playerNear;
@@ -701,6 +703,12 @@ JPH::ShapeRefC dynamicShape(int modelid);
 JPH::CollisionGroup bodyGroup(const JPH::BodyID& id, Kind kind, uint32_t collisions);
 
 JPH::BodyID addBody(const JPH::BodyCreationSettings& settings, int world, int interior, JPH::EActivation activation);
+
+/**
+ * @brief      What every search goes through. Each body added since the last step makes it longer, so once
+ *             searches have lost as much time as putting the bodies in order takes, that is done.
+ */
+const JPH::NarrowPhaseQuery& worldQuery();
 
 /**
  * @brief      Turn the rotation of a SA-MP object into a Jolt quaternion.

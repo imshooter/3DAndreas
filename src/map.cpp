@@ -177,6 +177,7 @@ bool settleBuilding(uint32_t index, const std::vector<Removal>& held) {
 	JPH::BodyID id = s.placementBodies[index];
 	if (s.placementRemoved[index] != 0 && !removed) {
 		s.system->GetBodyInterface().AddBody(id, JPH::EActivation::DontActivate);
+		++s.unsorted;
 		s.placementRemoved[index] = 0;
 	}
 	s.placementHidden[index] = hidden ? 1 : 0;

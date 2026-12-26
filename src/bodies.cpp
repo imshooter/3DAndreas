@@ -822,17 +822,22 @@ void step(double elapsed) {
 	applyAccelerations();
 	applyBuoyancy(delta);
 	applyTravel(delta);
+	auto advance = [&s, delta, steps]() {
+		s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
+		s.unsorted = 0;
+		s.detours = 0;
+	};
 	if (s.travelling.empty() && s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody) == 0) {
 		// Bodies added one at a time slow every search until an update rebuilds the broadphase.
 		if (s.lookAround) {
-			s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
+			advance();
 		}
 		returnShot();
 		s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 		dispatchEvents();
 		return;
 	}
-	s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
+	advance();
 	finishTravel();
 	applyRollingFriction(delta);
 	syncBodies();

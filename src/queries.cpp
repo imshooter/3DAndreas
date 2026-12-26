@@ -206,13 +206,12 @@ private:
 };
 
 std::vector<JPH::BodyID> overlapping(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior, size_t most) {
-	State& s = state();
 	JPH::CollideShapeSettings settings;
 	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
 	TouchedCollector collector(most);
 	QueryFilter filter(world, flags, interior);
 	JPH::RMat44 centre = transform.PreTranslated(shape->GetCenterOfMass());
-	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), centre, settings, centre.GetTranslation(), collector, {}, {}, filter);
+	worldQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), centre, settings, centre.GetTranslation(), collector, {}, {}, filter);
 	return std::move(collector.bodies);
 }
 
@@ -313,13 +312,12 @@ private:
  * goes on beyond it.
  */
 bool nearestHit(const JPH::RRayCast& ray, const JPH::BroadPhaseLayerFilter& layers, const QueryFilter& filter, uint32_t through, float& fraction, JPH::RVec3& point, JPH::RayCastResult& result) {
-	State& s = state();
 	float margin = RefineMargin / ray.mDirection.Length();
 	float start = 0.0f;
 	while (start < 1.0f) {
 		JPH::RRayCast rest(ray.GetPointOnRay(start), ray.mDirection * (1.0f - start));
 		PassingCollector<JPH::ClosestHitCollisionCollector<JPH::CastRayCollector>> collector(through);
-		s.system->GetNarrowPhaseQuery().CastRay(rest, raySettings(), collector, layers, {}, filter);
+		worldQuery().CastRay(rest, raySettings(), collector, layers, {}, filter);
 		if (!collector.HadHit()) {
 			return false;
 		}
@@ -413,7 +411,6 @@ bool findGround(Vector3 from, float depth, int world, uint32_t flags, int interi
 }
 
 bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, uint32_t through) {
-	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
 	if (!castable(direction)) {
 		return false;
@@ -424,12 +421,11 @@ bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, 
 	}
 	PassingCollector<JPH::AnyHitCollisionCollector<JPH::CastRayCollector>> collector(through);
 	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CastRay(JPH::RRayCast(toJoltPoint(from), direction), raySettings(), collector, {}, {}, filter);
+	worldQuery().CastRay(JPH::RRayCast(toJoltPoint(from), direction), raySettings(), collector, {}, {}, filter);
 	return collector.HadHit();
 }
 
 bool sweepSphere(float radius, Vector3 from, Vector3 to, int world, uint32_t flags, QueryHit& hit, int interior) {
-	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
 	if (!positive(radius) || !castable(direction)) {
 		return false;
@@ -441,7 +437,7 @@ bool sweepSphere(float radius, Vector3 from, Vector3 to, int world, uint32_t fla
 	settings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
 	JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector;
 	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CastShape(cast, settings, toJoltPoint(from), collector, {}, {}, filter);
+	worldQuery().CastShape(cast, settings, toJoltPoint(from), collector, {}, {}, filter);
 	float water;
 	if ((flags & CollideWater) != 0 && waterAlong(from, to, water, radius) && (!collector.HadHit() || water < collector.mHit.mFraction)) {
 		hit.point = cast.GetPointOnRay(water);
@@ -530,7 +526,6 @@ private:
  * when it first touches something in its way.
  */
 bool sweepShape(const JPH::Shape* shape, Vector3 from, Vector3 to, JPH::QuatArg rotation, int world, uint32_t flags, QueryHit& hit, int interior) {
-	State& s = state();
 	JPH::Vec3 direction(to.x - from.x, to.y - from.y, to.z - from.z);
 	if (!castable(direction)) {
 		return false;
@@ -542,7 +537,7 @@ bool sweepShape(const JPH::Shape* shape, Vector3 from, Vector3 to, JPH::QuatArg 
 	settings.mReturnDeepestPoint = true;
 	AheadCollector collector(direction);
 	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CastShape(cast, settings, toJoltPoint(from), collector, {}, {}, filter);
+	worldQuery().CastShape(cast, settings, toJoltPoint(from), collector, {}, {}, filter);
 	collector.judgeTouches(toJoltPoint(from));
 	if (!collector.hadHit()) {
 		return false;
@@ -554,13 +549,12 @@ bool sweepShape(const JPH::Shape* shape, Vector3 from, Vector3 to, JPH::QuatArg 
 }
 
 bool touching(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior) {
-	State& s = state();
 	JPH::CollideShapeSettings settings;
 	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
 	JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> collector;
 	QueryFilter filter(world, flags, interior);
 	JPH::RMat44 centre = transform.PreTranslated(shape->GetCenterOfMass());
-	s.system->GetNarrowPhaseQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), centre, settings, centre.GetTranslation(), collector, {}, {}, filter);
+	worldQuery().CollideShape(shape, JPH::Vec3::sReplicate(1.0f), centre, settings, centre.GetTranslation(), collector, {}, {}, filter);
 	return collector.HadHit();
 }
 
@@ -1117,7 +1111,7 @@ std::vector<QueryHit> castRayAll(Vector3 from, Vector3 to, int world, uint32_t f
 	JPH::RRayCast ray(toJoltPoint(from), direction);
 	JPH::AllHitCollisionCollector<JPH::CastRayCollector> collector;
 	QueryFilter filter(world, flags, interior);
-	s.system->GetNarrowPhaseQuery().CastRay(ray, raySettings(), collector, {}, {}, filter);
+	worldQuery().CastRay(ray, raySettings(), collector, {}, {}, filter);
 	std::vector<JPH::RayCastResult> kept;
 	for (JPH::RayCastResult result : collector.mHits) {
 		if (confirmed(ray, result)) {

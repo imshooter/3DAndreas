@@ -38,6 +38,7 @@ const JPH::BroadPhaseLayer MovingBroadPhase(1);
 const JPH::BroadPhaseLayer MapBroadPhase(2);
 
 constexpr float MinimumHalfExtent = 0.005f;
+constexpr uint64_t WorthSorting = 2'000'000;
 constexpr size_t MaxMeshMaterials = 32;
 constexpr unsigned MaxBuildThreads = 16;
 
@@ -563,7 +564,19 @@ JPH::BodyID addBody(const JPH::BodyCreationSettings& settings, int world, int in
 	body->SetCollisionGroup(bodyGroup(id, kindOf(settings.mUserData), CollideAll));
 	rememberBody(id, settings.mUserData);
 	bodies.AddBody(id, activation);
+	++s.unsorted;
 	return id;
+}
+
+const JPH::NarrowPhaseQuery& worldQuery() {
+	State& s = state();
+	s.detours += s.unsorted;
+	if (s.detours > WorthSorting) {
+		s.system->OptimizeBroadPhase();
+		s.unsorted = 0;
+		s.detours = 0;
+	}
+	return s.system->GetNarrowPhaseQuery();
 }
 
 bool mapMatches(uint32_t placement, const Context& context) {

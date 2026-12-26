@@ -36,7 +36,7 @@ bool firstSurface(Vector3 from, float reach, int world, int interior, JPH::BodyI
 	settings.mTreatConvexAsSolid = false;
 	JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
 	QueryFilter filter(world, CollideMap, interior);
-	s.system->GetNarrowPhaseQuery().CastRay(ray, settings, collector, {}, {}, filter);
+	worldQuery().CastRay(ray, settings, collector, {}, {}, filter);
 	if (!collector.HadHit()) {
 		return false;
 	}
@@ -55,7 +55,7 @@ bool inSolidPart(Vector3 point, int world, int interior) {
 	State& s = state();
 	JPH::AllHitCollisionCollector<JPH::CollidePointCollector> collector;
 	QueryFilter filter(world, CollideMap, interior);
-	s.system->GetNarrowPhaseQuery().CollidePoint(toJoltPoint(point), collector, {}, {}, filter);
+	worldQuery().CollidePoint(toJoltPoint(point), collector, {}, {}, filter);
 	for (const JPH::CollidePointResult& result : collector.mHits) {
 		JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), result.mBodyID);
 		if (!lock.Succeeded()) {
