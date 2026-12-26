@@ -408,6 +408,7 @@ cell AMX_NATIVE_CALL A3D_SetPosition(AMX* amx, const cell* params) {
 	bodies().SetPosition(body->id, JPH::RVec3(position.x, position.y, position.z), body->kind == Kind::Object ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
 	if (body->kind == Kind::Static) {
 		wakeAround(body->id);
+		state().walkUpdates.bodyChanged(params[1]);
 	}
 	syncTeleport(*body);
 	return true;
@@ -434,6 +435,7 @@ cell AMX_NATIVE_CALL A3D_SetRotation(AMX* amx, const cell* params) {
 	bodies().SetRotation(body->id, toJolt(rotation), body->kind == Kind::Object ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
 	if (body->kind == Kind::Static) {
 		wakeAround(body->id);
+		state().walkUpdates.bodyChanged(params[1]);
 	}
 	syncTeleport(*body);
 	return true;

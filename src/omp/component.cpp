@@ -73,6 +73,9 @@ public:
 		if (defaults || config.getType("3dandreas.extra_bodies") == ConfigOptionType_None) {
 			config.setInt("3dandreas.extra_bodies", 20000);
 		}
+		if (defaults || config.getType("3dandreas.update_walk_mesh") == ConfigOptionType_None) {
+			config.setBool("3dandreas.update_walk_mesh", false);
+		}
 	}
 
 	void onLoad(ICore* core) override {
@@ -114,6 +117,8 @@ public:
 		if (extraBodies != nullptr) {
 			settings.extraBodies = *extraBodies;
 		}
+		bool* updateWalkMesh = config.getBool("3dandreas.update_walk_mesh");
+		settings.updateWalkMesh = updateWalkMesh != nullptr && *updateWalkMesh;
 		physics::start(settings);
 		core->getEventDispatcher().addEventHandler(this);
 		s.players->getPlayerConnectDispatcher().addEventHandler(this);

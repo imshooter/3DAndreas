@@ -1643,10 +1643,13 @@ native A3D_GetActorsOnScreen(playerid, actors[], size = sizeof (actors), bool:si
  * @param      radius      Distance from the centre to the position of the map objects.
  * @param      worldid     Virtual world they are removed in, or `-1` for every world.
  * @param      interiorid  IPL interior of the placements, or `-1` for every interior.
+ * @param      walkable    Whether the navigation mesh opens up where they stood, when the setting
+ *                         `update_walk_mesh` is on. Pass `false` for what players still see, such as
+ *                         fences a car can knock over, so that walks keep going round it.
  *
  * @return     - the number of map objects removed
  */
-native A3D_RemoveBuilding(modelid, Float:x, Float:y, Float:z, Float:radius, worldid = -1, interiorid = -1);
+native A3D_RemoveBuilding(modelid, Float:x, Float:y, Float:z, Float:radius, worldid = -1, interiorid = -1, bool:walkable = true);
 
 /**
  * @brief      Bring back map objects removed by `A3D_RemoveBuilding`.
@@ -2113,6 +2116,29 @@ native bool:A3D_FitVehicle(modelid, Float:x, Float:y, Float:z, Float:angle, &Flo
 native Route:A3D_FindRoute(Float:fromX, Float:fromY, Float:fromZ, Float:toX, Float:toY, Float:toZ, A3D_ROUTE:type = A3D_ROUTE_FASTEST, Float:heading = -1.0, Float:reach = 300.0);
 
 /**
+ * @brief      Find a walk on the navigation mesh alone, for someone who must never walk through a wall.
+ *
+ * Unlike `A3D_FindRoute`, it does not go on along the paths of the game when the mesh does not join
+ * the ends. It is meant for ends within a few hundred metres and gives up after 4096 polygons of the
+ * mesh, so looking for an end that cannot be reached stays cheap. Each end goes to the mesh within 3
+ * metres. Its points are the turns and every place where the ground rises or falls, so straight lines
+ * between them stay within 0.15 metres of the ground.
+ *
+ * @param      fromX    Start on the X axis.
+ * @param      fromY    Start on the Y axis.
+ * @param      fromZ    Start on the Z axis.
+ * @param      toX      End on the X axis.
+ * @param      toY      End on the Y axis.
+ * @param      toZ      End on the Z axis.
+ * @param      partial  When the end cannot be reached, walk to the point found nearest it.
+ *
+ * @return     - the route
+ *             - `INVALID_ROUTE_ID` an end is off the mesh, or cannot be reached and `partial` is
+ *               `false`
+ */
+native Route:A3D_FindWalkRoute(Float:fromX, Float:fromY, Float:fromZ, Float:toX, Float:toY, Float:toZ, bool:partial = true);
+
+/**
  * @brief      Destroy a route, and hide it from the players it is shown to.
  *
  * @param      routeid  Route to destroy.
@@ -2401,6 +2427,18 @@ native Route:A3D_GetPlayerRoute(playerid);
  * @brief      Whether the navigation mesh was read. A call made while the server starts waits for it.
  */
 native bool:A3D_IsWalkMeshLoaded();
+
+/**
+ * @brief      How many tiles of the navigation mesh are yet to be built again.
+ *
+ * With `update_walk_mesh` on, the mesh follows the static bodies in virtual world `0` or in every one
+ * and outside interiors, and the map objects removed there. The tiles a change touches are built
+ * again about a second later, on threads of low priority, and walks take them as they were until
+ * then.
+ *
+ * @return     - the number of changes and tiles left, `0` once the mesh is up to date
+ */
+native A3D_GetWalkMeshUpdates();
 
 /**
  * @brief      Create a table of discs: circles that slide on a plane and knock

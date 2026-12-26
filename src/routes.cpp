@@ -25,6 +25,15 @@ constexpr float BackTurn = 160.0f;
 constexpr float WalkDirect = 500.0f;
 constexpr float WalkLeg = 3.0f;
 
+/**
+ * How far above and under the mesh the ground of a walk is looked for, and how far a line between two
+ * points of the walk may be off the ground and off its turns.
+ */
+constexpr float GroundAbove = 0.6f;
+constexpr float GroundBelow = 0.8f;
+constexpr float GroundTolerance = 0.15f;
+constexpr float TurnTolerance = 0.05f;
+
 enum class Turn : cell {
 	None,
 	SlightLeft,
@@ -248,20 +257,8 @@ void destroyRoute(int routeid) {
 	s.freeRoutes.push_back(routeid);
 }
 
-cell AMX_NATIVE_CALL A3D_FindRoute(AMX* amx, const cell* params) {
+cell keepRoute(AMX* amx, RouteType type, RouteResult result) {
 	State& s = state();
-	RouteType type;
-	if (!typeOf(params[7], type)) {
-		return -1;
-	}
-	float heading = readFloat(params, 8);
-	float reach = optionalFloat(params, 9, DefaultReach);
-	RouteResult result;
-	Vector3 from = readVector(params, 1);
-	Vector3 to = readVector(params, 4);
-	if (!(type == RouteType::Walk ? walkPath(from, to, reach, result) : findPath(type, from, to, heading, reach, result))) {
-		return -1;
-	}
 	int routeid;
 	if (!s.freeRoutes.empty()) {
 		routeid = s.freeRoutes.back();
@@ -282,6 +279,75 @@ cell AMX_NATIVE_CALL A3D_FindRoute(AMX* amx, const cell* params) {
 		route.along[index] = route.along[index - 1] + glm::distance(Vector3(a.x, a.y, a.z), Vector3(b.x, b.y, b.z));
 	}
 	return routeid;
+}
+
+cell AMX_NATIVE_CALL A3D_FindRoute(AMX* amx, const cell* params) {
+	RouteType type;
+	if (!typeOf(params[7], type)) {
+		return -1;
+	}
+	float heading = readFloat(params, 8);
+	float reach = optionalFloat(params, 9, DefaultReach);
+	RouteResult result;
+	Vector3 from = readVector(params, 1);
+	Vector3 to = readVector(params, 4);
+	if (!(type == RouteType::Walk ? walkPath(from, to, reach, result) : findPath(type, from, to, heading, reach, result))) {
+		return -1;
+	}
+	return keepRoute(amx, type, std::move(result));
+}
+
+/**
+ * Puts the steps of a walk on the ground, as the mesh is up to a few decimetres off it, and leaves out
+ * those a straight line passes close to.
+ */
+void followGround(std::vector<RoutePoint>& steps, RouteResult& result) {
+	for (RoutePoint& step : steps) {
+		QueryHit hit;
+		if (castRay(Vector3(step.x, step.y, step.z + GroundAbove), Vector3(step.x, step.y, step.z - GroundBelow), 0, CollideMap | CollideStatic, false, hit)) {
+			step.z = float(hit.point.GetZ());
+		}
+	}
+	auto passes = [&steps](size_t first, size_t last) {
+		Vector3 start(steps[first].x, steps[first].y, steps[first].z);
+		Vector3 way = Vector3(steps[last].x, steps[last].y, steps[last].z) - start;
+		float across = std::hypot(way.x, way.y);
+		for (size_t index = first + 1; index < last; ++index) {
+			Vector3 offset = Vector3(steps[index].x, steps[index].y, steps[index].z) - start;
+			Vector3 off = offset - way * (across > 0.0f ? std::min(std::hypot(offset.x, offset.y) / across, 1.0f) : 0.0f);
+			if (std::abs(off.z) > GroundTolerance || std::hypot(off.x, off.y) > TurnTolerance) {
+				return false;
+			}
+		}
+		return true;
+	};
+	result.points.assign(1, steps.front());
+	result.length = 0.0f;
+	for (size_t from = 0; from + 1 < steps.size();) {
+		size_t to = from + 1;
+		while (to + 1 < steps.size() && passes(from, to + 1)) {
+			++to;
+		}
+		const RoutePoint& a = steps[from];
+		const RoutePoint& b = steps[to];
+		result.length += glm::distance(Vector3(a.x, a.y, a.z), Vector3(b.x, b.y, b.z));
+		result.points.push_back(b);
+		from = to;
+	}
+}
+
+cell AMX_NATIVE_CALL A3D_FindWalkRoute(AMX* amx, const cell* params) {
+	RouteResult result;
+	RoutePoint from = { readFloat(params, 1), readFloat(params, 2), readFloat(params, 3) };
+	RoutePoint to = { readFloat(params, 4), readFloat(params, 5), readFloat(params, 6) };
+	std::vector<RoutePoint> steps;
+	if (!state().walkMesh.walk(from, to, steps, params[7] != 0)) {
+		return -1;
+	}
+	followGround(steps, result);
+	result.time = result.length / WalkSpeed;
+	result.cost = result.time;
+	return keepRoute(amx, RouteType::Walk, std::move(result));
 }
 
 cell AMX_NATIVE_CALL A3D_DestroyRoute(AMX* amx, const cell* params) {
@@ -537,6 +603,7 @@ cell AMX_NATIVE_CALL A3D_GetPlayerRoute(AMX* amx, const cell* params) {
 
 const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_FindRoute", A3D_FindRoute },
+	{ "A3D_FindWalkRoute", A3D_FindWalkRoute },
 	{ "A3D_DestroyRoute", A3D_DestroyRoute },
 	{ "A3D_IsValidRoute", A3D_IsValidRoute },
 	{ "A3D_GetRouteLength", A3D_GetRouteLength },

@@ -32,6 +32,7 @@
 #include "routeline.hpp"
 #include "routing.hpp"
 #include "walkmesh.hpp"
+#include "walkupdates.hpp"
 
 #include "../include/3DAndreas.hpp"
 
@@ -289,10 +290,12 @@ struct Crossing {
 /**
  * @brief      A script that removed a map object with `A3D_RemoveBuilding`, in one virtual world or
  *             in every world, `-1`. The map object comes back when no script that removed it is left.
+ *             The navigation mesh keeps the map object unless the removal is `walkable`.
  */
 struct Removal {
 	AMX* owner = nullptr;
 	int world = -1;
+	bool walkable = true;
 };
 
 /**
@@ -476,6 +479,7 @@ struct State {
 	RouteNetwork roadNetwork;
 	RouteNetwork walkNetwork;
 	WalkMesh walkMesh;
+	WalkUpdates walkUpdates;
 	std::vector<Route> routes;
 	std::vector<int> freeRoutes;
 	std::vector<RouteDisplay> routeDisplays;

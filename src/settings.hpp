@@ -25,6 +25,7 @@ struct Settings {
 	float maxUpdates = 1000.0f;
 	bool vehicles = true;
 	int extraBodies = 20000;
+	bool updateWalkMesh = false;
 };
 
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "navmesh.hpp"
 #include "routing.hpp"
 
 #include <atomic>
@@ -85,6 +86,18 @@ public:
 	bool path(const RoutePoint& from, const RoutePoint& to, std::vector<RoutePoint>& points, float& length, bool partial = false) const;
 
 	/**
+	 * @brief      The shortest walk between two points, as a point at least every `WalkStep` metres at
+	 *             the height of the mesh there. It gives up looking after `NearNodes` polygons, so an end
+	 *             that cannot be reached costs little.
+	 *
+	 * @param      partial  When the end cannot be reached, walk to the reachable point nearest it.
+	 *
+	 * @return     - `true` the walk reaches the end, or the point nearest it when `partial`
+	 *             - `false` a point is off the mesh, or the walk cannot reach the end
+	 */
+	bool walk(const RoutePoint& from, const RoutePoint& to, std::vector<RoutePoint>& points, bool partial) const;
+
+	/**
 	 * @brief      Whether something stops a straight walk between two points, and where it stops. A
 	 *             start off the mesh stops the walk where it starts.
 	 *
@@ -93,15 +106,31 @@ public:
 	 */
 	bool raycast(const RoutePoint& from, const RoutePoint& to, RoutePoint& hit) const;
 
+	/**
+	 * @brief      The parameters of the mesh, once `loaded` says there is one.
+	 */
+	const NavmeshHeader& header() const;
+
+	/**
+	 * @brief      Put another tile in the place of the one at a place of the grid. Without data nobody can
+	 *             walk there.
+	 */
+	void replace(int x, int y, const std::vector<uint8_t>& data);
+
 	size_t tileCount() const;
 	size_t byteCount() const;
 
 private:
 	bool read(const std::string& path);
+	struct Corridor;
+	bool corridor(const dtNavMeshQuery& query, const RoutePoint& from, const RoutePoint& to, bool partial, int options, Corridor& found) const;
+	void trimLinks(int x, int y, uint64_t with);
 	bool place(const RoutePoint& at, float reach, uint64_t& ref, float point[3]) const;
 
 	dtNavMesh* mesh_ = nullptr;
 	dtNavMeshQuery* query_ = nullptr;
+	dtNavMeshQuery* nearQuery_ = nullptr;
+	NavmeshHeader header_;
 	size_t tiles_ = 0;
 	size_t bytes_ = 0;
 	std::thread worker_;

@@ -399,7 +399,8 @@ Todas as configurações são opcionais. Estes são os valores padrão:
     "max_updates": 1000,
     "floor": -100.0,
     "vehicles": true,
-    "extra_bodies": 20000
+    "extra_bodies": 20000,
+    "update_walk_mesh": false
 }
 ```
 
@@ -421,6 +422,7 @@ Todas as configurações são opcionais. Estes são os valores padrão:
 | `floor` | Altura abaixo da qual um objeto caindo é parado. |
 | `vehicles` | Se os veículos fazem parte do mundo da física e das consultas. |
 | `extra_bodies` | Espaço para os corpos dos scripts, jogadores, veículos e atores além dos objetos do mapa, de `1000` a `1000000`. Quando enche, nenhum corpo novo é criado e o log avisa uma vez. |
+| `update_walk_mesh` | Se a malha de navegação acompanha os corpos estáticos que os scripts criam, movem e destroem e os objetos do mapa que eles removem, fora de interiores e no mundo virtual `0` ou em todos. As partes que uma mudança toca são construídas de novo em segundo plano cerca de um segundo depois. Elas aceitam degraus mais altos (0,65 m), vãos mais estreitos, ladeiras mais íngremes (60°) e pisos menores que a malha do mapa, para o que os jogadores constroem. Com 37.000 objetos carregados no início, termina em uns 70 segundos com 2 `threads`. |
 
 No SA-MP as mesmas chaves vão no `scriptfiles/3dandreas/config.cfg`, uma por linha, como `threads 2`. A página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR) da wiki explica quando mudar cada uma.
 
@@ -537,6 +539,7 @@ Os scripts em [`tests`](tests) rodam como script principal, imprimem o que confe
 | [`versus.pwn`](tests/versus.pwn) | A comparação com o ColAndreas e o MapAndreas, que o [`versus.sh`](tests/versus.sh) roda em cada um deles e num servidor sem nenhum. |
 | [`routes.pwn`](tests/routes.pwn) | Rotas de todos os tipos, seus pontos, curvas e progresso, medições, o lugar mais próximo pela estrada, ids que não existem e o custo de cada native. |
 | [`walks.pwn`](tests/walks.pwn) | A malha de navegação: pontos de caminhada, pontos aleatórios, caminhadas em linha reta, também numa ladeira onde antes não terminavam, e caminhadas. Precisa do `navmesh.db`. |
+| [`walkupdates.pwn`](tests/walkupdates.pwn) | A malha de navegação com `update_walk_mesh`: um muro, uma caixa fechada, um degrau e um portão que vai e volta mudam as caminhadas em volta deles, um muro em outro mundo não, e uma palmeira removida só abre caminho quando é `walkable`. Precisa do `navmesh.db` e da configuração. |
 | [`walknodes.pwn`](tests/walknodes.pwn) | Os nós dos caminhos dos pedestres, as ligações deles, as ruas que eles cruzam e uma caminhada de nó em nó. |
 | [`issues.pwn`](tests/issues.pwn) | Os casos relatados contra o ColAndreas: água sobre terra seca, o mar aberto, chão embaixo de um objeto a 1687 metros, remoção de todos os modelos, raios longos sobre as copas das árvores, pontos embaixo de uma rua sobre um piso feito do avesso, a caixa de um modelo girado, ângulos pouco abaixo de zero e ids que não existem. |
 | [`limits.pwn`](tests/limits.pwn) | Números nos extremos do que um script pode passar: cada um é recusado ou limitado, nenhuma chamada demora e os raios continuam encontrando o que está em volta. Precisa do `navmesh.db`. |
