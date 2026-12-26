@@ -13,6 +13,7 @@
 #define SKY_Z (400.0)
 #define INFINITE (Float:0x7F800000)
 #define NOT_A_NUMBER (Float:0x7FC00000)
+#define HUGE (Float:0x7E967699)
 #define RADIAN (57.2957795)
 
 enum E_WATCHED {
@@ -130,7 +131,7 @@ static stock CheckImpulses() {
     Check(!A3D_ApplyImpulseAt(pushed, NOT_A_NUMBER, 0.0, 0.0, SKY_X, SKY_Y, SKY_Z), "an impulse that is no number is refused");
     Check(!A3D_ApplyImpulseAt(pushed, 0.0, INFINITE, 0.0, SKY_X, SKY_Y, SKY_Z), "an endless impulse is refused");
     Check(!A3D_ApplyImpulseAt(pushed, 0.0, 1.0, 0.0, SKY_X, NOT_A_NUMBER, SKY_Z), "a point that is no place is refused");
-    Check(!A3D_ApplyImpulseAt(pushed, 0.0, 1.0e38, 0.0, 900000.0, SKY_Y, SKY_Z), "a push that would turn it past every number is refused");
+    Check(!A3D_ApplyImpulseAt(pushed, 0.0, HUGE, 0.0, 900000.0, SKY_Y, SKY_Z), "a push that would turn it past every number is refused");
     Check(SpinsAt(pushed, 0.0, 0.0, 12.0 / 1.36 * RADIAN, 0.5), "what is refused changes nothing");
 
     A3D_DestroyObject(box);

@@ -253,9 +253,9 @@ static stock Invalid() {
 static stock Angles() {
     new Float:rx, Float:ry, Float:rz;
 
-    A3D_QuaternionToEuler(1.0, 1.0e-9, 1.0e-9, 1.0e-9, rx, ry, rz);
+    A3D_QuaternionToEuler(1.0, 0.000000001, 0.000000001, 0.000000001, rx, ry, rz);
     Check(rx < 360.0 && ry < 360.0 && rz < 360.0, "angles a hair to one side of zero");
-    A3D_QuaternionToEuler(1.0, -1.0e-9, -1.0e-9, -1.0e-9, rx, ry, rz);
+    A3D_QuaternionToEuler(1.0, -0.000000001, -0.000000001, -0.000000001, rx, ry, rz);
     Check(rx < 360.0 && ry < 360.0 && rz < 360.0, "angles a hair to the other side of zero");
 }
 

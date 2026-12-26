@@ -17,11 +17,17 @@
 #define BOT_X (ROW_X + 11.0)
 #define CRATE (1220)
 #define LONGEST_CALL (250)
-#define FARTHEST (1.0e6)
+#define FARTHEST (1000000.0)
 
+/**
+ * The Pawn compiler of Linux reads an exponent wrong, 1.0e5 as 10000.0, so no number here has one.
+ */
 new const
     Float:gNone = Float:0x7FC00000,
-    Float:gEndless = Float:0x7F800000
+    Float:gEndless = Float:0x7F800000,
+    Float:gHuge = Float:0x7F61B1E6,
+    Float:gAlmostNoMass = Float:0x000AE398,
+    Float:gAlmostNoSize = Float:0x1E3CE508
 ;
 
 new const Float:gBorders[] = { -3072.0, -3071.9999, 3071.9995, 3071.9997, 3071.99975, 3071.9999, 3072.0 };
@@ -104,9 +110,9 @@ static Refusals() {
     Check(!A3D_OverlapSphere(x, y, z, gEndless, types, hitids) && !A3D_OverlapSphere(x, y, z, gNone, types, hitids), "a sphere without a size overlaps nothing");
     Check(!A3D_OverlapBox(1.0, 1.0, 1.0, x, y, z, gEndless, 0.0, 0.0, types, hitids), "a box turned by no number overlaps nothing");
     Check(!A3D_OverlapModel(CRATE, x, y, z, 0.0, gNone, 0.0, types, hitids) && !A3D_IsModelColliding(CRATE, x, y, z, gNone), "nor does a model");
-    Check(A3D_CreateSphere(-1, 1.0e5, x, y, z) == INVALID_PHYSIC_ID && A3D_CreateStaticBox(1.0, 1.0e5, 1.0, x, y, z) == INVALID_PHYSIC_ID, "a body wider than ten kilometres is refused");
+    Check(A3D_CreateSphere(-1, 100000.0, x, y, z) == INVALID_PHYSIC_ID && A3D_CreateStaticBox(1.0, 100000.0, 1.0, x, y, z) == INVALID_PHYSIC_ID, "a body wider than ten kilometres is refused");
     Check(A3D_CreateSphere(-1, 1.0, FARTHEST * 2.0, y, z) == INVALID_PHYSIC_ID && !A3D_SetPosition(gBoxes[0], x, -FARTHEST * 2.0, z) && !A3D_MoveObject(gWall, x, y, FARTHEST * 2.0, 1.0), "a place past a thousand kilometres is refused");
-    Check(!A3D_CreateExplosion(x, y, z, 5.0, 3.0e38), "an explosion of more force than a light body can take pushes nothing");
+    Check(!A3D_CreateExplosion(x, y, z, 5.0, gHuge), "an explosion of more force than a light body can take pushes nothing");
     Check(A3D_MoveObject(gWall, ROW_X + 1000.0, ROW_Y - 20.0, gGround, 0.0001) == cellmax, "a move of months takes the most a cell holds");
     A3D_StopObject(gWall);
 }
@@ -170,8 +176,8 @@ public OnGameModeInit() {
     for (new i; i != sizeof (gFar); ++i) {
         gFar[i] = A3D_CreateSphere(-1, 2.0, FARTHEST, -FARTHEST, FARTHEST - float(i), 1.0, 0);
     }
-    gLight = A3D_CreateSphere(-1, 0.3, ROW_X, ROW_Y + 40.0, gGround + 2.0, 1.0e-39, 0);
-    gSheet = A3D_CreateBox(-1, 3.0, 2.0, 1.0e-20, ROW_X + 10.0, ROW_Y - 40.0, gGround + 3.0, 20.0, 30.0, 0.0, 1.0, 0);
+    gLight = A3D_CreateSphere(-1, 0.3, ROW_X, ROW_Y + 40.0, gGround + 2.0, gAlmostNoMass, 0);
+    gSheet = A3D_CreateBox(-1, 3.0, 2.0, gAlmostNoSize, ROW_X + 10.0, ROW_Y - 40.0, gGround + 3.0, 20.0, 30.0, 0.0, 1.0, 0);
     A3D_CreateStaticCylinder(1.0, 1.0, ROW_X + 10.0, ROW_Y - 40.0, gGround + 0.5);
     gWall = A3D_CreateStaticBox(1.0, 1.0, 1.0, ROW_X, ROW_Y - 20.0, gGround);
     gCar = CreateVehicle(411, CAR_X, ROW_Y + BESIDE, gGround + 0.75, 0.0, -1, -1, 600);
@@ -201,7 +207,7 @@ public @Limits_Step() {
         }
         case 6: {
             Check(BoxesMet(), "and at no place");
-            Place(3.0e38, 3.0e38, 3.0e38);
+            Place(gHuge, gHuge, gHuge);
         }
         case 7: {
             Check(BoxesMet(), "and at the last place a number holds");
@@ -210,7 +216,7 @@ public @Limits_Step() {
         case 9: {
             Check(Met(CAR_X, ROW_Y + BESIDE, A3D_COLLIDE_VEHICLES) && Met(ACTOR_X, ROW_Y + BESIDE, A3D_COLLIDE_ACTORS) && Met(BOT_X, ROW_Y + BESIDE, A3D_COLLIDE_PLAYERS), "rays meet the three again once they are back");
             SetVehiclePos(gCar, CAR_X + 0.5, ROW_Y + BESIDE, gGround + 0.75);
-            SetVehicleVelocity(gCar, 1.0e10, 0.0, 0.0);
+            SetVehicleVelocity(gCar, 10000000000.0, 0.0, 0.0);
         }
         case 10: {
             Check(Met(CAR_X + 0.5, ROW_Y + BESIDE, A3D_COLLIDE_VEHICLES), "a car said to go at an absurd speed is met where it stands");
