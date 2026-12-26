@@ -398,7 +398,8 @@ Todas as configurações são opcionais. Estes são os valores padrão:
     "draw_distance": 0.0,
     "max_updates": 1000,
     "floor": -100.0,
-    "vehicles": true
+    "vehicles": true,
+    "extra_bodies": 20000
 }
 ```
 
@@ -419,6 +420,7 @@ Todas as configurações são opcionais. Estes são os valores padrão:
 | `max_updates` | Máximo de movimentos de objetos enviados aos jogadores por segundo. Cada jogador confirma cada um, e o open.mp aceita 3.000 confirmações por segundo por padrão. |
 | `floor` | Altura abaixo da qual um objeto caindo é parado. |
 | `vehicles` | Se os veículos fazem parte do mundo da física e das consultas. |
+| `extra_bodies` | Espaço para os corpos dos scripts, jogadores, veículos e atores além dos objetos do mapa, de `1000` a `1000000`. Quando enche, nenhum corpo novo é criado e o log avisa uma vez. |
 
 No SA-MP as mesmas chaves vão no `scriptfiles/3dandreas/config.cfg`, uma por linha, como `threads 2`. A página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR) da wiki explica quando mudar cada uma.
 
@@ -538,6 +540,7 @@ Os scripts em [`tests`](tests) rodam como script principal, imprimem o que confe
 | [`walknodes.pwn`](tests/walknodes.pwn) | Os nós dos caminhos dos pedestres, as ligações deles, as ruas que eles cruzam e uma caminhada de nó em nó. |
 | [`issues.pwn`](tests/issues.pwn) | Os casos relatados contra o ColAndreas: água sobre terra seca, o mar aberto, chão embaixo de um objeto a 1687 metros, remoção de todos os modelos, raios longos sobre as copas das árvores, pontos embaixo de uma rua sobre um piso feito do avesso, a caixa de um modelo girado, ângulos pouco abaixo de zero e ids que não existem. |
 | [`limits.pwn`](tests/limits.pwn) | Números nos extremos do que um script pode passar: cada um é recusado ou limitado, nenhuma chamada demora e os raios continuam encontrando o que está em volta. Precisa do `navmesh.db`. |
+| [`full.pwn`](tests/full.pwn) | O mundo cheio de caixas estáticas até não haver mais espaço: a próxima é recusada, e uma que é destruída abre lugar para outra. |
 | [`spin.pwn`](tests/spin.pwn) | O giro e a velocidade que um empurrão num ponto e uma explosão dão pela inércia de uma caixa, a rapidez com que uma bola pequena rola, uma tábua que dá cambalhotas, a massa dos objetos e que nenhum movimento gira um objeto ao contrário. |
 | [`shots.pwn`](tests/shots.pwn) | O que um bot acerta a tiros: os objetos que o jogo joga longe por conta própria voltam para os corpos deles uma vez só, e o que o script empurrou ou o jogo não move não recebe nada. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: uma plataforma que sobe com um caixote em cima, chega, gira e para, e uma zona movida sobre um caixote parado. |

@@ -408,6 +408,7 @@ struct State {
 	Columns columns;
 	bool columnsStarted = false;
 	bool columnsAnnounced = false;
+	bool fullAnnounced = false;
 	std::vector<std::vector<int>> waterCells;
 	float waterMinX = 0.0f;
 	float waterMinY = 0.0f;
