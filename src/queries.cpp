@@ -56,6 +56,13 @@ constexpr int FinerSteps = 3;
 constexpr float Clearance = 0.001f;
 
 /**
+ * The game pushes what it blows away over its centre, by `ToppleHeight` of its radius, so the top goes
+ * first. Nothing goes faster than `FastestThrown` metres a second.
+ */
+constexpr float ToppleHeight = 0.5f;
+constexpr float FastestThrown = 500.0f;
+
+/**
  * Whether there is a way to cast something along: some length, no longer than its square can hold.
  */
 bool castable(JPH::Vec3Arg way) {
@@ -1035,10 +1042,17 @@ cell AMX_NATIVE_CALL A3D_CreateExplosion(AMX* amx, const cell* params) {
 		float distance = offset.Length();
 		JPH::Vec3 direction = distance > 0.01f ? offset / distance : JPH::Vec3::sAxisZ();
 		float share = 1.0f - distance / radius;
-		if (share <= 0.0f) {
+		const Body* body = findBody(indexOf(bodies.GetUserData(id)));
+		if (share <= 0.0f || body == nullptr) {
 			continue;
 		}
-		bodies.AddImpulse(id, direction * force * share);
+		JPH::Vec3 speed = direction * std::clamp(force * share / body->mass, -FastestThrown, FastestThrown);
+		JPH::Vec3 spin = JPH::Vec3::sAxisZ().Cross(speed) * (ToppleHeight * body->reach);
+		if (!spin.IsNearZero()) {
+			float ease = body->mass * spin.Dot(bodies.GetInverseInertia(id).Multiply3x3(spin)) / spin.LengthSq();
+			spin *= std::min(ease, 1.0f);
+		}
+		bodies.AddLinearAndAngularVelocity(id, speed, spin);
 		++pushed;
 	}
 	return pushed;

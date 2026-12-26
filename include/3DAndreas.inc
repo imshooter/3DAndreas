@@ -1392,8 +1392,8 @@ native A3D_GetActorsInCone(Float:x, Float:y, Float:z, Float:directionX, Float:di
 /**
  * @brief      Push the moving physics objects around a point away from it.
  *
- * The push is `force` at the centre and fades to nothing at `radius`. Objects behind a wall are
- * pushed too.
+ * The push is `force` at the centre and fades to nothing at `radius`. It also turns them, their top
+ * away from the point, as an explosion of the game does. Objects behind a wall are pushed too.
  *
  * @param      x           Centre on the X axis.
  * @param      y           Centre on the Y axis.
