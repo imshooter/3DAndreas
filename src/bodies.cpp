@@ -55,12 +55,10 @@ constexpr float There = 0.001f;
 
 /**
  * By its places nothing goes faster than `FastestMoved` metres nor turns faster than `FastestTurned`
- * radians a second, so one that does was put there, and by the velocity the server has nothing goes
- * faster than `FastestDriven`, so one said to counts as still.
+ * radians a second, so one that does was put there.
  */
 constexpr float FastestMoved = 50.0f;
 constexpr float FastestTurned = 4.0f * JPH::JPH_PI;
-constexpr float FastestDriven = 300.0f;
 
 /**
  * As deep as what rests on something reaches into it, in metres. Deeper, it is being pressed.
@@ -466,11 +464,6 @@ void dispatchEvents() {
 	}
 }
 
-}
-
-Vector3 metresPerSecond(Vector3 velocity) {
-	Vector3 metres = velocity * GameVelocity;
-	return glm::dot(metres, metres) <= FastestDriven * FastestDriven ? metres : Vector3(0.0f);
 }
 
 JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since) {

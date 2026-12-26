@@ -84,6 +84,12 @@ constexpr float GameVelocity = 50.0f;
 constexpr double SyncLead = 0.1;
 
 /**
+ * @brief      By the velocity the server has nothing goes faster than this, in metres per second, so
+ *             one said to counts as still.
+ */
+constexpr float FastestDriven = 300.0f;
+
+/**
  * @brief      Room for every surface id of the game, and the surfaces the game gives to peds and to
  *             vehicles, which the bodies of players and vehicles take.
  */
@@ -865,7 +871,10 @@ JPH::ShapeRefC pedShape();
  * @brief      A velocity in the units of the game in metres per second, none for one that is not a
  *             number or that nothing in the game reaches, such as a cheat may send.
  */
-Vector3 metresPerSecond(Vector3 velocity);
+inline Vector3 metresPerSecond(Vector3 velocity) {
+	Vector3 metres = velocity * GameVelocity;
+	return glm::dot(metres, metres) <= FastestDriven * FastestDriven ? metres : Vector3(0.0f);
+}
 
 /**
  * @brief      Where a player or a vehicle is now, from the last position its client sent, carried on
