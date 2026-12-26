@@ -1,4 +1,5 @@
 #include "navmesh.hpp"
+#include "navtile.hpp"
 
 #include <DetourCommon.h>
 #include <DetourNavMesh.h>
@@ -213,9 +214,14 @@ bool NavmeshReader::open(const std::string& path, NavmeshHeader& header) {
 	if (!file_ || std::memcmp(magic, Magic, sizeof Magic) != 0 || version != Version) {
 		return false;
 	}
+	auto fits = [&header](float length) {
+		return length > 0.0f && length <= header.tileWidth;
+	};
 	std::error_code error;
 	uintmax_t size = std::filesystem::file_size(path, error);
-	return !error && count_ <= size / sizeof(dtMeshHeader) && placed(header.origin) && header.tileWidth >= NarrowestTile && header.tileHeight >= NarrowestTile;
+	return !error && count_ <= size / sizeof(dtMeshHeader) && placed(header.origin) && header.tileWidth >= NarrowestTile && header.tileHeight >= NarrowestTile
+		&& fits(header.radius) && fits(header.height) && fits(header.climb) && fits(header.cellHeight)
+		&& std::abs(header.cellSize * NavTileCells - header.tileWidth) < header.tileWidth / 1000.0f;
 }
 
 uint32_t NavmeshReader::count() const {
