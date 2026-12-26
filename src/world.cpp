@@ -77,7 +77,7 @@ public:
 const WithoutMap withoutMapFilter;
 
 /**
- * Lets a broadphase query see only the bodies of players, vehicles and actors.
+ * Lets a broadphase query see only what may move, and of that only players, vehicles and actors.
  */
 class OnlyMoving final : public JPH::BroadPhaseLayerFilter {
 public:
@@ -581,7 +581,7 @@ void wakeAround(const JPH::BodyID& id) {
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	JPH::AABox box = bodies.GetTransformedShape(id).GetWorldSpaceBounds();
 	box.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-	bodies.ActivateBodiesInAABox(box, withoutMap(), {});
+	bodies.ActivateBodiesInAABox(box, onlyMoving(), {});
 }
 
 void rememberBody(const JPH::BodyID& id, uint64_t data) {

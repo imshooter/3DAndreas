@@ -786,7 +786,7 @@ bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively) {
 	JPH::AABox box(centre - JPH::Vec3::sReplicate(LivelyReach), centre + JPH::Vec3::sReplicate(LivelyReach));
 	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
 	Context place{ world, interior };
-	s.system->GetBroadPhaseQuery().CollideAABox(box, found, withoutMap(), {});
+	s.system->GetBroadPhaseQuery().CollideAABox(box, found, onlyMoving(), {});
 	lively = std::any_of(found.mHits.begin(), found.mHits.end(), [&](const JPH::BodyID& id) {
 		return kindOf(recalledData(id)) == Kind::Object && s.bodyContexts[id.GetIndex()].matches(place);
 	});

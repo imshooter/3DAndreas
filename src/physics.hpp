@@ -741,7 +741,8 @@ JPH::ObjectLayer movingLayer();
 JPH::ObjectLayer playerLayer();
 
 /**
- * Filters that let a broadphase query see only the bodies of players, vehicles and actors.
+ * Filters that let a broadphase query see only what may move, physics objects, players, vehicles and
+ * actors, and of that all but the physics objects.
  */
 const JPH::BroadPhaseLayerFilter& onlyMoving();
 const JPH::ObjectLayerFilter& onlyPlayerLayer();
