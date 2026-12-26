@@ -11,6 +11,7 @@
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
+#include <Jolt/Physics/PhysicsStepListener.h>
 
 #include <algorithm>
 #include <chrono>
@@ -35,6 +36,13 @@ constexpr float PlayerLag = 1.0f;
  * ball rolls as fast as it moves.
  */
 constexpr float FastestEdge = 50.0f;
+
+/**
+ * Slower than `LazySpin` radians a second a body turns as if it were a ball. A step turns the momentum
+ * of a faster one by `LargestTumble` radians at most, past which it would throw a thin wheel down.
+ */
+constexpr float LazySpin = 0.5f;
+constexpr float LargestTumble = 0.5f;
 
 /**
  * The body of a vehicle or an actor follows it at up to its pace and `CatchUpSpeed` metres and
@@ -202,8 +210,35 @@ public:
 	}
 };
 
+/**
+ * Keeps the momentum of what spins, not its axis: a plank tumbles, and a tyre stays up while it rolls.
+ */
+class Tumbling final : public JPH::PhysicsStepListener {
+public:
+	void OnStep(const JPH::PhysicsStepListenerContext& context) override {
+		const JPH::PhysicsSystem& system = *context.mPhysicsSystem;
+		const JPH::BodyLockInterface& locks = system.GetBodyLockInterfaceNoLock();
+		const JPH::BodyID* active = system.GetActiveBodiesUnsafe(JPH::EBodyType::RigidBody);
+		for (const JPH::BodyID* id = active; id != active + system.GetNumActiveBodies(JPH::EBodyType::RigidBody); ++id) {
+			JPH::Body* body = locks.TryGetBody(*id);
+			float speed = body->GetAngularVelocity().Length();
+			if (!body->IsDynamic() || speed < LazySpin) {
+				continue;
+			}
+			const JPH::MotionProperties& motion = *body->GetMotionProperties();
+			JPH::Quat frame = body->GetRotation() * motion.GetInertiaRotation();
+			JPH::Vec3 inverse = motion.GetInverseInertiaDiagonal();
+			JPH::Vec3 spin = frame.InverseRotate(body->GetAngularVelocity());
+			JPH::Vec3 momentum = spin / inverse;
+			JPH::Vec3 turned = momentum - spin.Cross(momentum) * std::min(context.mDeltaTime, LargestTumble / speed);
+			body->SetAngularVelocityClamped(frame * (inverse * turned * (momentum.Length() / turned.Length())));
+		}
+	}
+};
+
 Contacts contacts;
 Activation activation;
+Tumbling tumbling;
 
 void createPlayerBody(int playerid, Vector3 position, int world, int interior) {
 	State& s = state();
@@ -527,6 +562,7 @@ void listen() {
 	State& s = state();
 	s.system->SetContactListener(&contacts);
 	s.system->SetBodyActivationListener(&activation);
+	s.system->AddStepListener(&tumbling);
 }
 
 Body* findBody(int index) {
