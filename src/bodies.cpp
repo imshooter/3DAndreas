@@ -31,6 +31,12 @@ constexpr float PlayerCatchUp = 1.0f;
 constexpr float PlayerLag = 1.0f;
 
 /**
+ * The spin of an object takes its furthest point to `FastestEdge` metres a second at most, so a small
+ * ball rolls as fast as it moves.
+ */
+constexpr float FastestEdge = 50.0f;
+
+/**
  * The body of a vehicle or an actor follows it at up to its pace and `CatchUpSpeed` metres and
  * `CatchUpTurn` radians a second more, and is there once within `There` of it, in metres and in
  * radians.
@@ -563,6 +569,7 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 		settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
 		settings.mLinearDamping = model != nullptr ? model->linearDamping.value_or(0.1f) : 0.1f;
 		settings.mAngularDamping = model != nullptr ? model->angularDamping.value_or(0.3f) : 0.3f;
+		settings.mMaxAngularVelocity = std::max(settings.mMaxAngularVelocity, FastestEdge / shape->GetLocalBounds().GetExtent().Length());
 	}
 	JPH::BodyID id = addBody(settings, world, interior, dynamic || zone ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
 	if (id.IsInvalid()) {
