@@ -221,7 +221,7 @@ jobs:
           chmod +x "$server/omp-server"
 
           failed=0
-          for name in issues extras finite limits moving wake cargo lively water interiors discs through rest restmodel putdown modelplace visual vehiclesearch vehiclefit actorsearch walknodes walks ground closing; do
+          for name in issues extras finite limits moving wake cargo lively water interiors discs through rest restmodel putdown modelplace visual vehiclesearch vehiclefit actorsearch walknodes walks ground spin shots closing; do
             "$pawncc" "$PWD/tests/$name.pwn" -iinclude "-i$includes" '-;+' '-(+' -d2 "-o$server/gamemodes/$name.amx" > "logs/$name-build.txt" 2>&1
             if [ ! -f "$server/gamemodes/$name.amx" ]; then
               echo "COMPILE FAILED: $name"
