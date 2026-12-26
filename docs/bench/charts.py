@@ -278,8 +278,9 @@ def servers_chart(data):
     than a tenth. The axis is logarithmic, so twice as fast and twice as slow are bars of one length."""
     groups = data['groups']
     names_right, plot_left, plot_right, labels_left = 250, 262, 502, 516
-    half = (plot_right - plot_left) / 2
-    middle = plot_left + half
+    middle = (plot_left + plot_right) / 2
+    furthest = max(abs(math.log2(item['omp'] / item['samp'])) for group in groups for item in group['rows'])
+    doubled = (plot_right - middle) / max(furthest, 1.0)
     row, gap, thickness = 22, 16, 14
     rows = sum(len(group['rows']) for group in groups)
     top = 104
@@ -290,7 +291,7 @@ def servers_chart(data):
     chart.text(middle + 10, 82, 'SA-MP faster →', 'soft')
 
     for factor in (1.0, 1.5, 2.0):
-        for x in sorted({middle - math.log2(factor) * half, middle + math.log2(factor) * half}):
+        for x in sorted({middle - math.log2(factor) * doubled, middle + math.log2(factor) * doubled}):
             chart.line(x, top - 6, x, bottom, 'axis' if factor == 1.0 else 'grid')
             chart.text(x, bottom + 18, f'{number(factor, 1)}×', 'soft', 'middle')
 
@@ -304,7 +305,7 @@ def servers_chart(data):
             speed = item['omp'] / item['samp']
             factor = max(speed, 1 / speed)
             cls = 'accent' if factor > 1.1 else 'context'
-            length = math.log2(factor) * half
+            length = math.log2(factor) * doubled
             digits = 3 if item['omp'] < 0.1 else 2 if item['omp'] < 10 else 1 if item['omp'] < 100 else 0
             chart.text(names_right, y + 11, item['name'], 'soft', 'end')
 

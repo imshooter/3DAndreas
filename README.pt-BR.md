@@ -5,7 +5,7 @@
 [![release](https://img.shields.io/github/v/release/imshooter/3DAndreas)](https://github.com/imshooter/3DAndreas/releases/latest) [![Build](https://img.shields.io/github/actions/workflow/status/imshooter/3DAndreas/main.yml?branch=main&label=Build&logo=github)](https://github.com/imshooter/3DAndreas/actions/workflows/main.yml)
 
 > [!NOTE]
-> O 3DAndreas é experimental e já roda em produção. As natives ainda podem mudar de uma versão para outra. Ele foi feito com o Claude Opus 5.5, um modelo da [Anthropic](https://www.anthropic.com), e o Astra, um modelo da [OpenAI](https://openai.com).
+> O 3DAndreas é experimental e já roda em produção. As natives ainda podem mudar de uma versão para outra. Ele foi feito com o Claude Opus 5.5 e 5.6, modelos da [Anthropic](https://www.anthropic.com), e o Astra, um modelo da [OpenAI](https://openai.com).
 
 Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consultas ao mapa e rotas para San Andreas. Ele simula objetos no mapa real com o [Jolt Physics](https://github.com/jrouwe/JoltPhysics). Diz o que um raio acerta, onde fica o chão, o que uma forma atravessa, onde tem água e o que um jogador tem na tela. Também acha o caminho para qualquer lugar, pela estrada, de barco ou a pé. No open.mp ele é carregado da pasta `components` e lê as configurações do `config.json`, no SA-MP da pasta `plugins` e do `scriptfiles/3dandreas/config.cfg`, e os dois leem o mapa de um banco de dados gerado a partir dos arquivos do jogo.
 
@@ -43,7 +43,7 @@ Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consulta
 <details>
 <summary>Todos os recursos em detalhe</summary>
 
-- **Objetos com física.** Esferas, caixas e objetos com a forma de um modelo caem, rolam, quicam, boiam e empurram uns aos outros. Os jogadores veem esses objetos como objetos que o componente move, no máximo `max_updates` vezes por segundo no total. Assim, nem uma chuva de centenas de objetos sobrecarrega um cliente. Objetos estáticos e zonas viram paredes, mesas e gols. `A3D_MoveObject` move um objeto como o `MoveObject` move e leva junto o que está em cima dele, para portões e elevadores. Cada objeto guarda oito números para os scripts, e mais sob chaves próprias, então vários scripts separam os seus objetos sem dividir posições.
+- **Objetos com física.** Esferas, caixas e objetos com a forma de um modelo caem, rolam, quicam, boiam e empurram uns aos outros. Os jogadores veem esses objetos como objetos que o componente move, no máximo `max_updates` vezes por segundo no total. Assim, nem uma chuva de centenas de objetos sobrecarrega um cliente. Objetos estáticos e zonas viram paredes, mesas e gols. `A3D_MoveObject` move um objeto como o `MoveObject` move e leva junto o que está em cima dele, para portões e elevadores. Um script empurra um objeto pelo centro ou em qualquer ponto, o que faz ele girar como um tiro na quina faria, define e lê o giro dele, e lê a massa. Cada objeto guarda oito números para os scripts, e mais sob chaves próprias, então vários scripts separam os seus objetos sem dividir posições.
 - **Configuração de modelos.** O `models.json` dá forma, massa, atrito, quique e mais a 203 modelos, de bolas a armas. Assim, `A3D_CreateObject(1946, x, y, z)` cria uma bola de basquete que quica como uma de verdade. Qualquer outro modelo ganha uma massa pelo volume, e um atrito e um quique pelo material da sua colisão.
 - **Consultas ao mundo.** Um raio devolve o ponto, a normal, o modelo e a superfície do jogo que ele acertou. Ele também pode devolver todos os acertos. Há ainda linha de visão, altura do chão, varredura de esfera e sobreposição de uma esfera, uma caixa ou um modelo. A altura do chão vem de colunas do mapa em cerca de um microssegundo, tão exata quanto um raio. A `A3D_FitVehicle` diz se um veículo cabe num lugar antes de ser criado, e a altura em que ele não cai nem afunda.
 - **Mundos e interiores.** Corpos e consultas pertencem a um mundo virtual e a um interior, então duas casas montadas no mesmo interior nunca se encostam. Jogadores e veículos seguem os seus. O mapa guarda o interior de cada peça. As peças que o jogo mostra em todos os interiores, a área 13 dele, contam em cada um. `A3D_SetInterior` leva um corpo para outro interior. O `interiorid` de cada native é opcional e `-1` quer dizer todos os interiores, então scripts antigos continuam funcionando como antes.
@@ -233,20 +233,20 @@ Uma caminhada do All Saints ao County General vai da porta de um hospital até a
 
 ## Custo no servidor
 
-Cada cenário do [`tests/stress.pwn`](tests/stress.pwn) rodou por um minuto no 3DAndreas 0.8.5 com as configurações padrão, num mesmo computador. O tempo é o que a [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats-pt-BR) informa na thread do servidor, como fatia de um núcleo, e os bots andam entre os objetos:
+Cada cenário do [`tests/stress.pwn`](tests/stress.pwn) rodou por um minuto no 3DAndreas 0.9.3 com as configurações padrão, num mesmo computador. O tempo é o que a [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats-pt-BR) informa na thread do servidor, como fatia de um núcleo, e os bots andam entre os objetos:
 
 | Cenário | Fatia de um núcleo | Atualizações enviadas |
 | --- | --- | --- |
-| Uma mesa de sinuca, uma tacada a cada seis segundos | 0,56% | 19 por segundo |
-| Oito mesas de sinuca, uma tacada em cada uma a cada seis segundos | 1,15% | 165 por segundo |
-| Ondas de 100 objetos arremessados a cada dez segundos, 50 bots | 0,94% | 161 por segundo |
-| 500 caixas numa arena, 50 chutadas a cada dois segundos | 1,75% | 517 por segundo |
-| O mesmo com 50 bots andando entre elas | 2,66% | 786 por segundo |
-| As 500 caixas paradas | 0,05% | nenhuma |
+| Uma mesa de sinuca, uma tacada a cada seis segundos | 0,55% | 26 por segundo |
+| Oito mesas de sinuca, uma tacada em cada uma a cada seis segundos | 1,47% | 222 por segundo |
+| Ondas de 100 objetos arremessados a cada dez segundos, 50 bots | 0,66% | 171 por segundo |
+| 500 caixas numa arena, 50 chutadas a cada dois segundos | 1,86% | 616 por segundo |
+| O mesmo com 50 bots andando entre elas | 3,24% | 978 por segundo |
+| As 500 caixas paradas | 0,03% | nenhuma |
 
 ![O custo acompanha o que se move](docs/bench/motion.svg)
 
-Caixas paradas custam 0,05% de um núcleo, sejam 100 ou 2.000. O plugin do SA-MP lê o que o servidor guarda pelas natives dele: com 1.000 veículos estacionados e 200 atores, o [`tests/bench.pwn`](tests/bench.pwn) levou 8,5 ms por segundo lá, contra 5,5 ms no open.mp. O que custa é o que se move: 50 bots andando entre 2.000 caixas mantêm mais caixas em movimento do que 50 chutes a cada dois segundos.
+Caixas paradas custam 0,04% de um núcleo ou menos, sejam 100 ou 2.000. O plugin do SA-MP lê o que o servidor guarda pelas natives dele: com 1.000 veículos estacionados e 200 atores, o [`tests/servers.pwn`](tests/servers.pwn) levou 8,8 ms por segundo lá, contra 6,3 ms no open.mp. O que custa é o que se move: 50 bots andando entre 2.000 caixas mantêm mais caixas em movimento do que 50 chutes a cada dois segundos.
 
 ![Os jogadores nunca recebem mais que max_updates](docs/bench/updates.svg)
 
@@ -265,7 +265,7 @@ O README daquela branch conta como foi medido e o que segurou o Rapier.
 ## Instalação
 
 1. Baixe a versão mais recente em [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. No open.mp, extraia o zip `omp-windows-x86` ou `omp-linux-x86` na pasta do servidor. Ele contém `components/3DAndreas.dll` ou `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, e `world.db`, `models.json` e `navmesh.db` em `scriptfiles/3dandreas`. A malha de navegação é opcional e ocupa uns 65 MB de memória, as rotas uns 30 MB e as colunas do chão 57 MB.
+2. No open.mp, extraia o zip `omp-windows-x86` ou `omp-linux-x86` na pasta do servidor, ou `omp-windows-x64` para o servidor de 64 bits do open.mp. Ele contém `components/3DAndreas.dll` ou `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, e `world.db`, `models.json` e `navmesh.db` em `scriptfiles/3dandreas`. A malha de navegação é opcional e ocupa uns 65 MB de memória, as rotas uns 30 MB e as colunas do chão 57 MB.
 3. No SA-MP 0.3.7, extraia no lugar dele o zip `samp-windows-x86` ou `samp-linux-x86`, que contém `plugins/3DAndreas.dll` ou `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` e a mesma `scriptfiles/3dandreas`, e adicione `3DAndreas.dll` ou `3DAndreas.so` à linha `plugins` do `server.cfg`.
 4. Adicione `#include <3DAndreas>` aos scripts que o usam, depois do `streamer.inc` quando um script mostra objetos com física usando objetos do streamer.
 
@@ -279,6 +279,7 @@ O plugin tem todas as natives e callbacks do componente, do mesmo código. O SA-
 - Jogadores, veículos e atores são lidos uma vez por tick, e um objeto do 3DAndreas que um script destruiu é notado em até um quarto de segundo.
 - Um veículo que nenhum cliente sincronizou ainda gira pelo ângulo com que foi criado, já que o servidor não guarda a rotação dele, e um veículo vazio fica no interior do último jogador que sentou nele.
 - A linha de GPS usa gang zones globais, cada quadrado uma das 1.024 do servidor, mostradas só para aquele jogador.
+- Um objeto que uma bala tira do lugar na tela dos jogadores volta para o corpo dele só no open.mp, porque o plugin não fica sabendo dos tiros.
 - O SA-MP 0.3.7 não tem modelos customizados, e a interface em C++ é do open.mp.
 
 ## Uso
@@ -537,6 +538,8 @@ Os scripts em [`tests`](tests) rodam como script principal, imprimem o que confe
 | [`walknodes.pwn`](tests/walknodes.pwn) | Os nós dos caminhos dos pedestres, as ligações deles, as ruas que eles cruzam e uma caminhada de nó em nó. |
 | [`issues.pwn`](tests/issues.pwn) | Os casos relatados contra o ColAndreas: água sobre terra seca, o mar aberto, chão embaixo de um objeto a 1687 metros, remoção de todos os modelos, raios longos sobre as copas das árvores, pontos embaixo de uma rua sobre um piso feito do avesso, a caixa de um modelo girado, ângulos pouco abaixo de zero e ids que não existem. |
 | [`limits.pwn`](tests/limits.pwn) | Números nos extremos do que um script pode passar: cada um é recusado ou limitado, nenhuma chamada demora e os raios continuam encontrando o que está em volta. Precisa do `navmesh.db`. |
+| [`spin.pwn`](tests/spin.pwn) | O giro e a velocidade que um empurrão num ponto e uma explosão dão pela inércia de uma caixa, a rapidez com que uma bola pequena rola, uma tábua que dá cambalhotas, a massa dos objetos e que nenhum movimento gira um objeto ao contrário. |
+| [`shots.pwn`](tests/shots.pwn) | O que um bot acerta a tiros: os objetos que o jogo joga longe por conta própria voltam para os corpos deles uma vez só, e o que o script empurrou ou o jogo não move não recebe nada. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: uma plataforma que sobe com um caixote em cima, chega, gira e para, e uma zona movida sobre um caixote parado. |
 | [`cargo.pwn`](tests/cargo.pwn) | O que um script faz com veículos e atores ao lado de objetos físicos: a carga cai quando some o que a segura, nenhum carro colocado, girado ou dirigido arremessa o que toca, e nada é prensado através do chão nem de uma parede. |
 | [`lively.pwn`](tests/lively.pwn) | Os corpos dos jogadores, dormindo longe dos objetos físicos e acordados perto deles: raios encontram um bot que anda, e ele empurra uma caixa. |

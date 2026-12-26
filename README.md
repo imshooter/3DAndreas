@@ -5,7 +5,7 @@
 [![release](https://img.shields.io/github/v/release/imshooter/3DAndreas)](https://github.com/imshooter/3DAndreas/releases/latest) [![Build](https://img.shields.io/github/actions/workflow/status/imshooter/3DAndreas/main.yml?branch=main&label=Build&logo=github)](https://github.com/imshooter/3DAndreas/actions/workflows/main.yml)
 
 > [!NOTE]
-> 3DAndreas is experimental and already runs in production. Its natives may still change between versions. It was made with Claude Opus 5.5, a model by [Anthropic](https://www.anthropic.com), and Astra, a model by [OpenAI](https://openai.com).
+> 3DAndreas is experimental and already runs in production. Its natives may still change between versions. It was made with Claude Opus 5.5 and 5.6, models by [Anthropic](https://www.anthropic.com), and Astra, a model by [OpenAI](https://openai.com).
 
 An open.mp component, and a plugin of SA-MP 0.3.7, that brings physics, map queries and routes to San Andreas. It simulates objects on the real map with [Jolt Physics](https://github.com/jrouwe/JoltPhysics), tells what a ray hits, where the ground is, what a shape overlaps, where the water lies and what a player has on screen, and finds the way anywhere by road, by boat or on foot. On open.mp it loads from the `components` folder and reads its settings from `config.json`, on SA-MP from `plugins` and `scriptfiles/3dandreas/config.cfg`, and both read the map from a database built from the files of the game.
 
@@ -43,7 +43,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 <details>
 <summary>Every feature in detail</summary>
 
-- **Physics objects.** Spheres, boxes and objects shaped like a model fall, roll, bounce, float and push each other. Players see them as objects the component moves, at most `max_updates` times a second in all, so even a rain of hundreds of objects never floods a client. Static objects and zones make walls, tables and goals. `A3D_MoveObject` moves them the way `MoveObject` moves an object and carries what rests on them, for gates and lifts. Each object keeps eight numbers for scripts, and more under keys of their own, so several scripts tell their objects apart without sharing slots.
+- **Physics objects.** Spheres, boxes and objects shaped like a model fall, roll, bounce, float and push each other. Players see them as objects the component moves, at most `max_updates` times a second in all, so even a rain of hundreds of objects never floods a client. Static objects and zones make walls, tables and goals. `A3D_MoveObject` moves them the way `MoveObject` moves an object and carries what rests on them, for gates and lifts. A script pushes an object through its centre or at any point, which turns it as a shot at its corner would, sets and reads its spin, and reads its mass. Each object keeps eight numbers for scripts, and more under keys of their own, so several scripts tell their objects apart without sharing slots.
 - **Model settings.** `models.json` gives the shape, mass, friction, bounce and more to 203 models, from balls to weapons, so `A3D_CreateObject(1946, x, y, z)` makes a basketball that bounces like one. Every other model gets a mass from its volume, and a friction and a bounce from what its collision is made of.
 - **World queries.** Rays give the point, the normal, the model and the surface of the game they hit. Rays can also return every hit, and there are lines of sight, ground heights, sphere sweeps and the overlaps of a sphere, a box or a model. The ground height comes from columns of the map in about a microsecond, as exact as a ray. `A3D_FitVehicle` tells whether a vehicle fits at a place before it is made, and the height at which it neither drops nor sinks.
 - **Worlds and interiors.** Bodies and queries belong to a virtual world and an interior, so two houses built in the same interior never touch. Players and vehicles follow their own. The map keeps the interior of each of its pieces, and the pieces the game shows in every interior, its area 13, count in each. `A3D_SetInterior` moves a body to another interior. The `interiorid` of every native is optional and `-1` means every interior, so older scripts work as before.
@@ -233,20 +233,20 @@ A walk from All Saints to County General goes from the door of one hospital to t
 
 ## Cost on the server
 
-Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAndreas 0.8.5 with its default settings, on one computer. The time is what [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats) reports on the thread of the server, as a share of one core, and the bots walk among the objects:
+Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAndreas 0.9.3 with its default settings, on one computer. The time is what [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats) reports on the thread of the server, as a share of one core, and the bots walk among the objects:
 
 | Scenario | Share of one core | Updates sent |
 | --- | --- | --- |
-| A pool table, a shot every six seconds | 0.56% | 19 a second |
-| Eight pool tables, a shot on each every six seconds | 1.15% | 165 a second |
-| Waves of 100 objects thrown every ten seconds, 50 bots | 0.94% | 161 a second |
-| 500 boxes in an arena, 50 kicked every two seconds | 1.75% | 517 a second |
-| The same with 50 bots walking among them | 2.66% | 786 a second |
-| The 500 boxes left alone | 0.05% | none |
+| A pool table, a shot every six seconds | 0.55% | 26 a second |
+| Eight pool tables, a shot on each every six seconds | 1.47% | 222 a second |
+| Waves of 100 objects thrown every ten seconds, 50 bots | 0.66% | 171 a second |
+| 500 boxes in an arena, 50 kicked every two seconds | 1.86% | 616 a second |
+| The same with 50 bots walking among them | 3.24% | 978 a second |
+| The 500 boxes left alone | 0.03% | none |
 
 ![The cost follows what moves](docs/bench/motion.svg)
 
-Boxes left alone cost 0.05% of one core, whether there are 100 or 2,000 of them. The plugin of SA-MP reads what the server holds through its natives: with 1,000 parked vehicles and 200 actors [`tests/bench.pwn`](tests/bench.pwn) took 8.5 ms a second there, against 5.5 ms on open.mp. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
+Boxes left alone cost 0.04% of one core or less, whether there are 100 or 2,000 of them. The plugin of SA-MP reads what the server holds through its natives: with 1,000 parked vehicles and 200 actors [`tests/servers.pwn`](tests/servers.pwn) took 8.8 ms a second there, against 6.3 ms on open.mp. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
 
 ![Players never get more than max_updates](docs/bench/updates.svg)
 
@@ -265,7 +265,7 @@ The README of that branch tells how it was measured and what held Rapier back.
 ## Installation
 
 1. Download the latest release from [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. On open.mp, extract the `omp-windows-x86` or the `omp-linux-x86` zip into the folder of the server. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 57 MB.
+2. On open.mp, extract the `omp-windows-x86` or the `omp-linux-x86` zip into the folder of the server, or `omp-windows-x64` for the 64-bit server of open.mp. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 57 MB.
 3. On SA-MP 0.3.7, extract the `samp-windows-x86` or the `samp-linux-x86` zip instead, which holds `plugins/3DAndreas.dll` or `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` and the same `scriptfiles/3dandreas`, and add `3DAndreas.dll` or `3DAndreas.so` to the `plugins` line of `server.cfg`.
 4. Add `#include <3DAndreas>` to the scripts that use it, after `streamer.inc` when a script shows physics objects with streamer objects.
 
@@ -279,6 +279,7 @@ The plugin has every native and callback of the component, from the same code. S
 - Players, vehicles and actors are read once a tick, and an object of 3DAndreas a script destroyed is noticed within a quarter of a second.
 - A vehicle no client synced yet turns by the angle it was made with, since the server keeps no rotation for it, and an empty vehicle stays in the interior of the last player who sat in it.
 - The GPS line uses global gang zones, each square one of the 1,024 of the server, shown to that player alone.
+- An object a bullet knocks away on the screens of the players goes back to its body on open.mp only, since the plugin hears of no shot.
 - SA-MP 0.3.7 has no custom models, and the C++ interface is open.mp's.
 
 ## Usage
@@ -537,6 +538,8 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`walknodes.pwn`](tests/walknodes.pwn) | The nodes of the paths of pedestrians, their links, the roads they cross and a walk from node to node. |
 | [`issues.pwn`](tests/issues.pwn) | The cases reported against ColAndreas: water above dry ground, the open sea, ground under an object at 1687 metres, removals of every model, long rays onto the crowns of trees, points under a road over a floor made inside out, the box of a turned model, angles a hair under zero and ids that do not exist. |
 | [`limits.pwn`](tests/limits.pwn) | Numbers at the ends of what a script may give: each is refused or held to a bound, no call takes long, and rays still find what stands around. Needs `navmesh.db`. |
+| [`spin.pwn`](tests/spin.pwn) | The spin and the speed a push at a point and an explosion give by the inertia of a box, how fast a small ball rolls, a plank that tumbles, the mass of objects, and that no move turns an object the wrong way round. |
+| [`shots.pwn`](tests/shots.pwn) | What a bot shoots: the objects the game throws by itself go back to their bodies once, and what the script pushed or the game leaves alone gets nothing. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: a platform that rises with a crate on it, arrives, turns, stops, and a zone moved over a resting crate. |
 | [`cargo.pwn`](tests/cargo.pwn) | What a script does to vehicles and actors beside physics objects: a load falls when what holds it goes, no car put, turned or driven throws what it touches, and nothing is pressed through the ground or a wall. |
 | [`lively.pwn`](tests/lively.pwn) | The bodies of players, asleep far from physics objects and awake near them: rays meet a bot that walks, and it pushes a box. |
