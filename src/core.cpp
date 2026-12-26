@@ -37,7 +37,7 @@ void start(const Settings& settings) {
 		loaded = true;
 	}
 	double read = since(start);
-	s.walkMesh.load(s.settings.navmesh);
+	s.walkMesh.load(s.settings.navmesh, s.settings.updateWalkMesh);
 	start = std::chrono::steady_clock::now();
 	int described = loadModelSettings(s.settings.models);
 	double settingsRead = since(start);

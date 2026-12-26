@@ -32,8 +32,10 @@ public:
 
 	/**
 	 * @brief      Start reading a navigation mesh file.
+	 *
+	 * @param      changing  Whether to keep room for tiles where the map has none, for `replace`.
 	 */
-	void load(const std::string& path);
+	void load(const std::string& path, bool changing);
 
 	/**
 	 * @brief      Stop reading and forget the mesh.
@@ -121,7 +123,7 @@ public:
 	size_t byteCount() const;
 
 private:
-	bool read(const std::string& path);
+	bool read(const std::string& path, bool changing);
 	struct Corridor;
 	bool corridor(const dtNavMeshQuery& query, const RoutePoint& from, const RoutePoint& to, bool partial, int options, Corridor& found) const;
 	void trimLinks(int x, int y, uint64_t with);

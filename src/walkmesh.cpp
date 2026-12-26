@@ -113,12 +113,12 @@ void WalkMesh::clear() {
 	readyAt_.store(0);
 }
 
-void WalkMesh::load(const std::string& path) {
+void WalkMesh::load(const std::string& path, bool changing) {
 	clear();
 	started_ = true;
-	worker_ = std::thread([this, path]() {
+	worker_ = std::thread([this, path, changing]() {
 		std::error_code error;
-		damaged_ = !read(path) && std::filesystem::exists(path, error);
+		damaged_ = !read(path, changing) && std::filesystem::exists(path, error);
 		readyAt_.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
 		{
 			std::lock_guard<std::mutex> lock(mutex_);
@@ -128,7 +128,7 @@ void WalkMesh::load(const std::string& path) {
 	});
 }
 
-bool WalkMesh::read(const std::string& path) {
+bool WalkMesh::read(const std::string& path, bool changing) {
 	NavmeshHeader header;
 	NavmeshReader reader;
 	if (!reader.open(path, header)) {
@@ -139,7 +139,7 @@ bool WalkMesh::read(const std::string& path) {
 	dtVcopy(params.orig, header.origin);
 	params.tileWidth = header.tileWidth;
 	params.tileHeight = header.tileHeight;
-	params.maxTiles = int(std::max(reader.count(), std::min(header.maxTiles, MostTiles)));
+	params.maxTiles = int(changing ? std::max(reader.count(), std::min(header.maxTiles, MostTiles)) : reader.count());
 	params.maxPolys = int(header.maxPolys);
 	dtNavMesh* mesh = dtAllocNavMesh();
 	dtNavMeshQuery* query = dtAllocNavMeshQuery();
@@ -369,8 +369,8 @@ bool WalkMesh::random(const RoutePoint& at, float radius, float (*unit)(), Route
 }
 
 struct WalkMesh::Corridor {
-	std::vector<float> corners;
-	std::vector<dtPolyRef> refs;
+	float corners[MaxPolys * 3];
+	dtPolyRef refs[MaxPolys];
 	int count = 0;
 };
 
@@ -396,9 +396,7 @@ bool WalkMesh::corridor(const dtNavMeshQuery& query, const RoutePoint& from, con
 			return false;
 		}
 	}
-	found.corners.resize(size_t(MaxPolys) * 3);
-	found.refs.resize(MaxPolys);
-	return !dtStatusFailed(query_->findStraightPath(start, end, polys, count, found.corners.data(), nullptr, found.refs.data(), &found.count, MaxPolys, options)) && found.count != 0;
+	return !dtStatusFailed(query_->findStraightPath(start, end, polys, count, found.corners, nullptr, found.refs, &found.count, MaxPolys, options)) && found.count != 0;
 }
 
 bool WalkMesh::path(const RoutePoint& from, const RoutePoint& to, std::vector<RoutePoint>& points, float& length, bool partial) const {
@@ -409,7 +407,7 @@ bool WalkMesh::path(const RoutePoint& from, const RoutePoint& to, std::vector<Ro
 	points.clear();
 	length = 0.0f;
 	for (int index = 0; index != found.count; ++index) {
-		RoutePoint point = fromMesh(&found.corners[size_t(index) * 3]);
+		RoutePoint point = fromMesh(&found.corners[index * 3]);
 		if (!points.empty()) {
 			const RoutePoint& last = points.back();
 			length += std::sqrt((point.x - last.x) * (point.x - last.x) + (point.y - last.y) * (point.y - last.y) + (point.z - last.z) * (point.z - last.z));
@@ -435,11 +433,11 @@ bool WalkMesh::walk(const RoutePoint& from, const RoutePoint& to, std::vector<Ro
 		points.push_back(fromMesh(point));
 	};
 	float point[3];
-	dtVcopy(point, found.corners.data());
+	dtVcopy(point, found.corners);
 	add(point, found.refs[0]);
 	for (int index = 1; index < found.count; ++index) {
-		const float* a = &found.corners[size_t(index - 1) * 3];
-		const float* b = &found.corners[size_t(index) * 3];
+		const float* a = &found.corners[(index - 1) * 3];
+		const float* b = &found.corners[index * 3];
 		float length = dtVdist2D(a, b);
 		if (length < SamePlace) {
 			continue;
@@ -447,7 +445,7 @@ bool WalkMesh::walk(const RoutePoint& from, const RoutePoint& to, std::vector<Ro
 		int steps = int(std::ceil(length / WalkStep));
 		for (int step = 1; step <= steps; ++step) {
 			dtVlerp(point, a, b, float(step) / float(steps));
-			add(point, found.refs[size_t(index - 1)]);
+			add(point, found.refs[index - 1]);
 		}
 	}
 	return true;

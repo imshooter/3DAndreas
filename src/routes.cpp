@@ -298,40 +298,51 @@ cell AMX_NATIVE_CALL A3D_FindRoute(AMX* amx, const cell* params) {
 }
 
 /**
+ * The last step a straight line from another reaches while it passes close to all between them. Each
+ * step narrows how much such a line may rise and turn aside.
+ */
+size_t farthestStraight(const std::vector<RoutePoint>& steps, size_t from) {
+	const RoutePoint& start = steps[from];
+	float wayX = steps[from + 1].x - start.x;
+	float wayY = steps[from + 1].y - start.y;
+	float turn = TurnTolerance * std::hypot(wayX, wayY);
+	float leastRise = -std::numeric_limits<float>::infinity();
+	float mostRise = std::numeric_limits<float>::infinity();
+	float leastAside = leastRise;
+	float mostAside = mostRise;
+	size_t reached = from + 1;
+	for (size_t at = from + 1; at != steps.size(); ++at) {
+		float x = steps[at].x - start.x;
+		float y = steps[at].y - start.y;
+		float up = steps[at].z - start.z;
+		float ahead = x * wayX + y * wayY;
+		float aside = y * wayX - x * wayY;
+		if (!(ahead > 0.0f) || up < leastRise * ahead || up > mostRise * ahead || aside < leastAside * ahead || aside > mostAside * ahead) {
+			break;
+		}
+		reached = at;
+		leastRise = std::max(leastRise, (up - GroundTolerance) / ahead);
+		mostRise = std::min(mostRise, (up + GroundTolerance) / ahead);
+		leastAside = std::max(leastAside, (aside - turn) / ahead);
+		mostAside = std::min(mostAside, (aside + turn) / ahead);
+	}
+	return reached;
+}
+
+/**
  * Puts the steps of a walk on the ground, as the mesh is up to a few decimetres off it, and leaves out
  * those a straight line passes close to.
  */
 void followGround(std::vector<RoutePoint>& steps, RouteResult& result) {
 	for (RoutePoint& step : steps) {
-		QueryHit hit;
-		if (castRay(Vector3(step.x, step.y, step.z + GroundAbove), Vector3(step.x, step.y, step.z - GroundBelow), 0, CollideMap | CollideStatic, false, hit)) {
-			step.z = float(hit.point.GetZ());
-		}
+		findGround(Vector3(step.x, step.y, step.z + GroundAbove), GroundAbove + GroundBelow, 0, CollideMap | CollideStatic, -1, step.z);
 	}
-	auto passes = [&steps](size_t first, size_t last) {
-		Vector3 start(steps[first].x, steps[first].y, steps[first].z);
-		Vector3 way = Vector3(steps[last].x, steps[last].y, steps[last].z) - start;
-		float across = std::hypot(way.x, way.y);
-		for (size_t index = first + 1; index < last; ++index) {
-			Vector3 offset = Vector3(steps[index].x, steps[index].y, steps[index].z) - start;
-			Vector3 off = offset - way * (across > 0.0f ? std::min(std::hypot(offset.x, offset.y) / across, 1.0f) : 0.0f);
-			if (std::abs(off.z) > GroundTolerance || std::hypot(off.x, off.y) > TurnTolerance) {
-				return false;
-			}
-		}
-		return true;
-	};
 	result.points.assign(1, steps.front());
 	result.length = 0.0f;
 	for (size_t from = 0; from + 1 < steps.size();) {
-		size_t to = from + 1;
-		while (to + 1 < steps.size() && passes(from, to + 1)) {
-			++to;
-		}
-		const RoutePoint& a = steps[from];
-		const RoutePoint& b = steps[to];
-		result.length += glm::distance(Vector3(a.x, a.y, a.z), Vector3(b.x, b.y, b.z));
-		result.points.push_back(b);
+		size_t to = farthestStraight(steps, from);
+		result.length += spacing(steps[from], steps[to]);
+		result.points.push_back(steps[to]);
 		from = to;
 	}
 }
