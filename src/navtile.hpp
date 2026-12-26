@@ -9,7 +9,9 @@
 namespace physics {
 
 /**
- * @brief      The collision of a model as triangles, in the metres of the model.
+ * @brief      The collision of a model as triangles, in the metres of the model. Their corners go
+ *             clockwise seen from outside, as those of the game, and only from there can they be
+ *             walked on.
  */
 struct NavShape {
 	std::vector<float> vertices;
@@ -35,9 +37,11 @@ struct NavPlaced {
  */
 struct NavSettings {
 	float radius = 0.35f;
+	float height = 1.8f;
 	float climb = 0.45f;
 	float slope = 45.0f;
 	float cellSize = 0.2f;
+	float cellHeight = 0.2f;
 	float detailDistance = 4.0f;
 	float detailError = 0.5f;
 	float simplification = 2.0f;
@@ -49,8 +53,6 @@ struct NavSettings {
 };
 
 constexpr int NavTileCells = 192;
-constexpr float NavCellHeight = 0.2f;
-constexpr float NavAgentHeight = 1.8f;
 
 NavShape navShapeOf(const Model& model);
 

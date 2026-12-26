@@ -216,8 +216,9 @@ struct IComponent3DAndreas : public IComponent {
 	 * @brief      The shortest walk on the navigation mesh between two points
 	 *             on the ground, as the corners where it turns, the first one
 	 *             where it starts. It does not wait for the mesh to be read:
-	 *             until then there is no walk. The mesh is the map alone, the
-	 *             same in every virtual world.
+	 *             until then there is no walk. The mesh is the same in every
+	 *             virtual world: the map, and with `update_walk_mesh` on what
+	 *             scripts put there and take away.
 	 *
 	 * @param      partial  When the end cannot be reached, walk to the
 	 *                      reachable point nearest it.

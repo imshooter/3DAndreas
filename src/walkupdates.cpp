@@ -1,5 +1,7 @@
 #include "physics.hpp"
 
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -27,15 +29,15 @@ constexpr std::chrono::milliseconds SettleTime(1000);
 constexpr std::chrono::microseconds TickBudget(1000);
 
 /**
- * How the tiles round the objects of scripts are built. What players build has higher steps, narrower
- * gaps, steeper stairs and smaller floors than the map, and players walk all of them. The second try
- * mends most of the faults that can be mended, and more of them would double the time after a start.
+ * As near as the cells get to what the game lets through: steps of 0.54 m, slopes of 61 degrees, gaps of
+ * 0.7 m and ceilings of 2.1 m. The second try mends most of the faults that can be mended.
  */
-NavSettings builtSettings() {
-	NavSettings settings;
+NavSettings builtSettings(NavSettings settings) {
 	settings.radius = 0.2f;
-	settings.climb = 0.65f;
-	settings.slope = 60.0f;
+	settings.height = 2.0f;
+	settings.climb = 0.5f;
+	settings.slope = 61.0f;
+	settings.cellHeight = 0.1f;
 	settings.region = 6;
 	settings.simplification = 1.3f;
 	settings.tries = 2;
@@ -73,17 +75,25 @@ bool stands(int index) {
 }
 
 /**
- * The triangles of a body without a model, such as a box.
+ * The triangles of a body without a model, such as a box or a cylinder, whose shape is within one that
+ * turns it upright.
  */
 std::shared_ptr<const NavShape> trianglesOf(const JPH::Shape& shape) {
 	auto mesh = std::make_shared<NavShape>();
-	JPH::Shape::GetTrianglesContext context;
+	JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> parts;
+	shape.CollectTransformedShapes(JPH::AABox::sBiggest(), shape.GetCenterOfMass(), JPH::Quat::sIdentity(), JPH::Vec3::sOne(), JPH::SubShapeIDCreator(), parts, {});
 	JPH::Float3 corners[TriangleBatch * 3];
-	shape.GetTrianglesStart(context, JPH::AABox::sBiggest(), shape.GetCenterOfMass(), JPH::Quat::sIdentity(), JPH::Vec3::sOne());
-	while (int count = shape.GetTrianglesNext(context, TriangleBatch, corners)) {
-		for (int corner = 0; corner != count * 3; ++corner) {
-			mesh->triangles.push_back(int(mesh->vertices.size() / 3));
-			mesh->vertices.insert(mesh->vertices.end(), { corners[corner].x, corners[corner].y, corners[corner].z });
+	for (const JPH::TransformedShape& part : parts.mHits) {
+		JPH::Shape::GetTrianglesContext context;
+		part.GetTrianglesStart(context, JPH::AABox::sBiggest(), JPH::RVec3::sZero());
+		while (int count = part.GetTrianglesNext(context, TriangleBatch, corners)) {
+			for (int corner = 0; corner != count * 3; corner += 3) {
+				int base = int(mesh->vertices.size() / 3);
+				mesh->triangles.insert(mesh->triangles.end(), { base, base + 2, base + 1 });
+				for (const JPH::Float3* at = &corners[corner]; at != &corners[corner + 3]; ++at) {
+					mesh->vertices.insert(mesh->vertices.end(), { at->x, at->y, at->z });
+				}
+			}
 		}
 	}
 	return mesh;
@@ -107,7 +117,7 @@ void WalkUpdates::start(int threads) {
 	for (const Water& water : s.waters) {
 		waters_.push_back(&water);
 	}
-	indexed_ = new std::once_flag();
+	indexed_ = std::make_unique<std::once_flag>();
 	started_ = true;
 	for (int worker = 0; worker < std::max(threads, 1); ++worker) {
 		workers_.emplace_back([this]() {
@@ -127,8 +137,7 @@ void WalkUpdates::clear() {
 		worker.join();
 	}
 	workers_.clear();
-	delete indexed_;
-	indexed_ = nullptr;
+	indexed_.reset();
 	stopping_ = false;
 	started_ = false;
 	announced_ = false;
@@ -147,7 +156,6 @@ void WalkUpdates::clear() {
 	building_.clear();
 	jobs_.clear();
 	results_.clear();
-	shapes_.clear();
 }
 
 void WalkUpdates::bodyChanged(int index) {
@@ -168,12 +176,12 @@ size_t WalkUpdates::pending() const {
 
 WalkUpdates::TileRange WalkUpdates::rangeOf(float minX, float minY, float maxX, float maxY) const {
 	// Detour has the Y axis of the game the other way round.
-	float border = navTileBorder(settings_);
+	float border = navTileBorder(mapSettings_);
 	TileRange range;
-	range.left = int(std::floor((minX - border - settings_.originX) / tileSize_));
-	range.right = int(std::floor((maxX + border - settings_.originX) / tileSize_));
-	range.bottom = int(std::floor((-maxY - border - settings_.originZ) / tileSize_));
-	range.top = int(std::floor((-minY + border - settings_.originZ) / tileSize_));
+	range.left = int(std::floor((minX - border - mapSettings_.originX) / tileSize_));
+	range.right = int(std::floor((maxX + border - mapSettings_.originX) / tileSize_));
+	range.bottom = int(std::floor((-maxY - border - mapSettings_.originZ) / tileSize_));
+	range.top = int(std::floor((-minY + border - mapSettings_.originZ) / tileSize_));
 	return range;
 }
 
@@ -275,10 +283,14 @@ void WalkUpdates::tick() {
 	Clock::time_point now = Clock::now();
 	if (tileSize_ == 0.0f) {
 		const NavmeshHeader& header = s.walkMesh.header();
-		settings_ = builtSettings();
-		settings_.cellSize = header.cellSize;
-		settings_.originX = header.origin[0];
-		settings_.originZ = header.origin[2];
+		mapSettings_.radius = header.radius;
+		mapSettings_.height = header.height;
+		mapSettings_.climb = header.climb;
+		mapSettings_.cellSize = header.cellSize;
+		mapSettings_.cellHeight = header.cellHeight;
+		mapSettings_.originX = header.origin[0];
+		mapSettings_.originZ = header.origin[2];
+		builtSettings_ = builtSettings(mapSettings_);
 		tileSize_ = header.tileWidth;
 		firstChange_ = now;
 	}
@@ -334,15 +346,9 @@ void WalkUpdates::tick() {
 		}
 	}
 
-	if (pending() == 0) {
-		{
-			std::lock_guard<std::mutex> lock(shapesMutex_);
-			shapes_.clear();
-		}
-		if (!announced_) {
-			announced_ = true;
-			host::print("3DAndreas " A3D_VERSION ": %u tiles of navigation mesh built again round the objects of the server in %.1f s", unsigned(built_), std::chrono::duration<double>(Clock::now() - firstChange_).count());
-		}
+	if (pending() == 0 && !announced_) {
+		announced_ = true;
+		host::print("3DAndreas " A3D_VERSION ": %u tiles of navigation mesh built again round the objects of the server in %.1f s, %.1f MB in all", unsigned(built_), std::chrono::duration<double>(Clock::now() - firstChange_).count(), double(s.walkMesh.byteCount()) / 1048576.0);
 	}
 }
 
@@ -387,27 +393,22 @@ void WalkUpdates::indexPlacements() {
 	}
 }
 
-const NavShape& WalkUpdates::shapeOf(const Model* model) {
-	{
-		std::lock_guard<std::mutex> lock(shapesMutex_);
-		auto found = shapes_.find(model);
-		if (found != shapes_.end()) {
-			return *found->second;
-		}
-	}
-	auto shape = std::make_unique<NavShape>(navShapeOf(*model));
-	std::lock_guard<std::mutex> lock(shapesMutex_);
-	return *shapes_.emplace(model, std::move(shape)).first->second;
-}
-
 void WalkUpdates::build(const Job& job, Result& result) {
 	const std::vector<Placement>& placements = state().placements;
+	std::unordered_map<const Model*, NavShape> shapes;
+	auto shapeOf = [&shapes](const Model* model) -> const NavShape& {
+		auto known = shapes.find(model);
+		return known != shapes.end() ? known->second : shapes.emplace(model, navShapeOf(*model)).first->second;
+	};
 	std::vector<NavPlaced> placed;
+	bool changed = !job.pieces.empty();
 	auto found = placementTiles_.find(job.tile);
 	if (found != placementTiles_.end()) {
 		for (uint32_t index : found->second) {
 			if (gone_[index] == 0) {
 				placed.push_back(placeNavShape(shapeOf(placementModels_[index]), placements[index]));
+			} else {
+				changed = true;
 			}
 		}
 	}
@@ -423,7 +424,7 @@ void WalkUpdates::build(const Job& job, Result& result) {
 	result.tile = job.tile;
 	int polygons = 0;
 	int faults = 0;
-	if (!buildNavTile(settings_, columnOf(job.tile), rowOf(job.tile), solid, waters_, result.data, polygons, faults)) {
+	if (!buildNavTile(changed ? builtSettings_ : mapSettings_, columnOf(job.tile), rowOf(job.tile), solid, waters_, result.data, polygons, faults)) {
 		result.data.clear();
 	}
 }

@@ -108,6 +108,17 @@ static Physic:CreateWall(Float:x, Float:y, Float:sizeX, Float:sizeY, worldid = -
     return A3D_CreateStaticBox(sizeX, sizeY, 4.0, x, y, gGround + 2.0, .worldid = worldid);
 }
 
+/**
+ * A ramp up from where the wall stands.
+ */
+static Physic:CreateRamp(Float:angle) {
+    return A3D_CreateStaticBox(5.0, WALL_LENGTH, 5.0, WALL_X + 2.45 * floatcos(angle, degrees) + 2.5 * floatsin(angle, degrees), MIDDLE_Y, gGround + 2.45 * floatsin(angle, degrees) - 2.5 * floatcos(angle, degrees), .ry = -angle);
+}
+
+static bool:IsRampClear() {
+    return !A3D_WalkRayCast(FROM_X, MIDDLE_Y, gGround, WALL_X + 1.5, MIDDLE_Y, gGround);
+}
+
 static RunStep() {
     new
         Float:x,
@@ -158,23 +169,49 @@ static RunStep() {
             Check(IsWayClear(), "a step of half a metre stops nobody");
             Check(floatabs(GetWalkTop() - 0.5) < 0.05, "a walk goes over the top of it");
             A3D_DestroyObject(gWall);
+            gWall = A3D_CreateStaticBox(6.0, WALL_LENGTH, 0.65, WALL_X, MIDDLE_Y, gGround + 0.325);
         }
         case 8: {
+            Check(!IsWayClear(), "one of 0.65 m stops a walk");
+            A3D_DestroyObject(gWall);
+            gWall = CreateRamp(60.0);
+        }
+        case 9: {
+            Check(IsRampClear(), "a ramp of 60 degrees stops nobody");
+            A3D_DestroyObject(gWall);
+            gWall = CreateRamp(65.0);
+        }
+        case 10: {
+            Check(!IsRampClear(), "one of 65 degrees stops a walk");
+            A3D_DestroyObject(gWall);
+            gWall = A3D_CreateStaticCylinder(4.0, 3.0, WALL_X, MIDDLE_Y, gGround + 1.5);
+        }
+        case 11: {
+            Check(!IsWayClear(), "a cylinder stops a walk");
+            Check(A3D_GetNearestWalkPoint(WALL_X, MIDDLE_Y, gGround + 3.0, x, y, z) && floatabs(z - gGround - 3.0) < 0.2, "people walk on the top of it");
+            A3D_DestroyObject(gWall);
+            gWall = A3D_CreateStaticBox(10.0, 10.0, 10.0, WALL_X, MIDDLE_Y, -3000.0);
+        }
+        case 12: {
+            Check(IsWayClear(), "a box 3 km under the runway leaves it where it is");
+            A3D_DestroyObject(gWall);
+        }
+        case 13: {
             Check(floatabs(GetWalkTop()) < 0.05, "the runway is as it was");
             gPalmY = GetPalm();
             Check(gPalmY > PALM_TO_Y, "a palm in Idlewood stops a walk");
             Check(A3D_RayCast(PALM_X, gPalmY + 1.0, PALM_Z, PALM_X, gPalmY - 2.0, PALM_Z, x, y, z, .hitid = gModel, .flags = A3D_COLLIDE_MAP), "a ray finds its model");
             Check(A3D_RemoveBuilding(gModel, PALM_X, gPalmY, PALM_Z, PALM_RADIUS, .walkable = false) > 0, "it is removed, but players still see it");
         }
-        case 9: {
+        case 14: {
             Check(floatabs(GetPalm() - gPalmY) < 0.5, "it still stops a walk");
             A3D_RemoveBuilding(gModel, PALM_X, gPalmY, PALM_Z, PALM_RADIUS);
         }
-        case 10: {
+        case 15: {
             Check(GetPalm() < gPalmY - 2.0, "a walk goes on where it stood when it is walkable");
             A3D_RestoreBuilding(gModel, PALM_X, gPalmY, PALM_Z, PALM_RADIUS);
         }
-        case 11: {
+        case 16: {
             Check(floatabs(GetPalm() - gPalmY) < 0.5, "the palm that is back stops a walk again");
             printf("[walkupdates] DONE checks %i failures %i", gChecks, gFailures);
             SetTimer("OnExit", 300, false);

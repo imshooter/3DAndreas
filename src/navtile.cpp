@@ -22,6 +22,17 @@ constexpr float SeaEdge = 3000.0f;
 constexpr float FinestContour = 0.8f;
 constexpr float BehindWall = 0.2f;
 
+/**
+ * Recast counts heights in 13 bits. A tile taller than that takes thicker cells, and then keeps what is
+ * near the map.
+ */
+constexpr float ThickestCell = 0.2f;
+constexpr float DeepestFloor = -200.0f;
+
+float tallestTile(float cellHeight) {
+	return RC_SPAN_MAX_HEIGHT * cellHeight - 4.0f;
+}
+
 void rotationOf(const Placement& placement, float matrix[9]) {
 	float x = placement.qx;
 	float y = placement.qy;
@@ -214,7 +225,7 @@ bool buildPolygons(rcContext& context, const rcConfig& config, const NavSettings
 	params.detailVertsCount = detail->nverts;
 	params.detailTris = detail->tris;
 	params.detailTriCount = detail->ntris;
-	params.walkableHeight = NavAgentHeight;
+	params.walkableHeight = settings.height;
 	params.walkableRadius = settings.radius;
 	params.walkableClimb = settings.climb;
 	params.tileX = x;
@@ -249,8 +260,8 @@ void addNavBox(NavShape& mesh, float minX, float minY, float minZ, float maxX, f
 		mesh.vertices.insert(mesh.vertices.end(), { corner[0], corner[1], corner[2] });
 	}
 	const int faces[12][3] = {
-		{ 0, 2, 1 }, { 0, 3, 2 }, { 4, 5, 6 }, { 4, 6, 7 }, { 0, 1, 5 }, { 0, 5, 4 },
-		{ 1, 2, 6 }, { 1, 6, 5 }, { 2, 3, 7 }, { 2, 7, 6 }, { 3, 0, 4 }, { 3, 4, 7 }
+		{ 0, 1, 2 }, { 0, 2, 3 }, { 4, 6, 5 }, { 4, 7, 6 }, { 0, 5, 1 }, { 0, 4, 5 },
+		{ 1, 6, 2 }, { 1, 5, 6 }, { 2, 7, 3 }, { 2, 6, 7 }, { 3, 4, 0 }, { 3, 7, 4 }
 	};
 	for (const auto& face : faces) {
 		mesh.triangles.insert(mesh.triangles.end(), { base + face[0], base + face[1], base + face[2] });
@@ -308,10 +319,7 @@ bool buildNavTile(const NavSettings& settings, int x, int y, const std::vector<c
 	rcConfig config;
 	std::memset(&config, 0, sizeof config);
 	config.cs = settings.cellSize;
-	config.ch = NavCellHeight;
 	config.walkableSlopeAngle = settings.slope;
-	config.walkableHeight = int(std::ceil(NavAgentHeight / NavCellHeight));
-	config.walkableClimb = int(std::floor(settings.climb / NavCellHeight));
 	config.walkableRadius = int(std::ceil(settings.radius / settings.cellSize));
 	config.maxEdgeLen = int(settings.edge / settings.cellSize);
 	config.maxSimplificationError = settings.simplification;
@@ -352,8 +360,15 @@ bool buildNavTile(const NavSettings& settings, int x, int y, const std::vector<c
 	if (triangles.empty()) {
 		return false;
 	}
+	config.ch = high - low > tallestTile(settings.cellHeight) ? ThickestCell : settings.cellHeight;
+	low = std::max(low, std::min(DeepestFloor, high - tallestTile(config.ch)));
+	high = std::min(high, low + tallestTile(config.ch));
 	config.bmin[1] = low - 1.0f;
-	config.bmax[1] = high + NavAgentHeight + 1.0f;
+	config.bmax[1] = high + settings.height + 1.0f;
+	config.walkableHeight = int(std::ceil(settings.height / config.ch - 0.01f));
+	config.walkableClimb = int(settings.climb / config.ch + 0.01f);
+	// Recast takes a slope for a ledge when two cells of it rise more than this.
+	int ledge = std::max(config.walkableClimb, int(std::ceil(2.0f * cell * std::tan(settings.slope * RC_PI / 180.0f) / config.ch - 0.01f)));
 	int vertexCount = int(vertices.size() / 3);
 	int triangleCount = int(triangles.size() / 3);
 	std::vector<unsigned char> areas(size_t(triangleCount), 0);
@@ -373,7 +388,7 @@ bool buildNavTile(const NavSettings& settings, int x, int y, const std::vector<c
 		return false;
 	}
 	rcFilterLowHangingWalkableObstacles(&context, config.walkableClimb, *solid);
-	rcFilterLedgeSpans(&context, config.walkableHeight, config.walkableClimb, *solid);
+	rcFilterLedgeSpans(&context, config.walkableHeight, ledge, *solid);
 	rcFilterWalkableLowHeightSpans(&context, config.walkableHeight, *solid);
 	drown(*solid, waters);
 	compact = rcAllocCompactHeightfield();

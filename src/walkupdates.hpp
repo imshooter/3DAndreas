@@ -23,7 +23,8 @@ namespace physics {
  * The mesh is one for every virtual world, so it has what stands in world `0` or in every world, and
  * outside the interiors. A change marks the tiles it touches, and threads of low priority build them
  * again a moment later. Only the thread of the server reads the mesh and puts tiles in it, so a walk
- * found meanwhile takes the tiles as they were.
+ * found meanwhile takes the tiles as they were. A tile with nothing left of the scripts is built with
+ * the numbers of the map, so it is the one of the file again.
  */
 class WalkUpdates {
 public:
@@ -88,14 +89,14 @@ private:
 	void work();
 	void build(const Job& job, Result& result);
 	void indexPlacements();
-	const NavShape& shapeOf(const Model* model);
 	TileRange rangeOf(float minX, float minY, float maxX, float maxY) const;
 	void settleBody(int index);
 	void settlePlacement(uint32_t index);
 	void mark(const TileRange& range);
 	Job jobFor(uint64_t tile);
 
-	NavSettings settings_;
+	NavSettings mapSettings_;
+	NavSettings builtSettings_;
 	float tileSize_ = 0.0f;
 	bool started_ = false;
 	bool announced_ = false;
@@ -106,7 +107,7 @@ private:
 	std::unique_ptr<std::atomic<uint8_t>[]> gone_;
 	std::vector<const Water*> waters_;
 	std::unordered_map<uint64_t, std::vector<uint32_t>> placementTiles_;
-	std::once_flag* indexed_ = nullptr;
+	std::unique_ptr<std::once_flag> indexed_;
 
 	std::vector<int> changedBodies_;
 	std::vector<uint32_t> changedPlacements_;
@@ -122,9 +123,6 @@ private:
 	bool stopping_ = false;
 	std::deque<Job> jobs_;
 	std::vector<Result> results_;
-
-	std::mutex shapesMutex_;
-	std::unordered_map<const Model*, std::unique_ptr<NavShape>> shapes_;
 };
 
 }

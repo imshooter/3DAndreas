@@ -52,10 +52,10 @@ public:
 		}
 		header.maxPolys = 1u << 16;
 		header.radius = settings_.radius;
-		header.height = NavAgentHeight;
+		header.height = settings_.height;
 		header.climb = settings_.climb;
 		header.cellSize = settings_.cellSize;
-		header.cellHeight = NavCellHeight;
+		header.cellHeight = settings_.cellHeight;
 		int threads = settings_.threads > 0 ? settings_.threads : int(std::max(1u, std::thread::hardware_concurrency()));
 		std::atomic<int> next(0);
 		std::atomic<int> done(0);
