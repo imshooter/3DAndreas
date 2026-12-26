@@ -471,6 +471,67 @@ native Float:A3D_GetMoveAngle(Physic:physicid);
 native bool:A3D_ApplyImpulse(Physic:physicid, Float:x, Float:y, Float:z);
 
 /**
+ * @brief      Push a moving physics object at a point of it, which also turns it.
+ *
+ * A push that does not point at the centre of mass turns the object, more the further it passes from
+ * there, as a shot at the corner of a box does. `OnPlayerWeaponShot` gives where a shot hits along the
+ * axes of the object, which `A3D_GetOffsetPosition` makes a point of the map.
+ *
+ * @param      physicid  Physics object to push.
+ * @param      x         Impulse on the X axis, in kilograms times metres per second.
+ * @param      y         Impulse on the Y axis.
+ * @param      z         Impulse on the Z axis.
+ * @param      pointX    Where it is pushed, on the X axis of the map.
+ * @param      pointY    Where it is pushed, on the Y axis of the map.
+ * @param      pointZ    Where it is pushed, on the Z axis of the map.
+ *
+ * @return     - `true` the impulse was applied
+ *             - `false` `physicid` is not a moving physics object, or a number is out of range
+ */
+native bool:A3D_ApplyImpulseAt(Physic:physicid, Float:x, Float:y, Float:z, Float:pointX, Float:pointY, Float:pointZ);
+
+/**
+ * @brief      Set how fast a moving physics object turns, and wake it up.
+ *
+ * The three values are around the axes of the map, whatever way the object faces: with a positive `sz`
+ * it turns to the left seen from above. An object turns at most 2700 degrees a second, or as fast as
+ * takes its furthest point to 50 metres per second when that is more, as in a small ball. Players see
+ * it turn at up to some 1200.
+ *
+ * @param      physicid  Physics object to turn.
+ * @param      sx        Spin around the X axis, in degrees per second.
+ * @param      sy        Spin around the Y axis, in degrees per second.
+ * @param      sz        Spin around the Z axis, in degrees per second.
+ *
+ * @return     - `true` the spin was set
+ *             - `false` `physicid` is not a moving physics object
+ */
+native bool:A3D_SetSpin(Physic:physicid, Float:sx, Float:sy, Float:sz);
+
+/**
+ * @brief      How fast a moving physics object turns.
+ *
+ * @param      physicid  Physics object to read.
+ * @param      sx        Spin around the X axis of the map, in degrees per second.
+ * @param      sy        Spin around the Y axis of the map, in degrees per second.
+ * @param      sz        Spin around the Z axis of the map, in degrees per second.
+ *
+ * @return     - `true` the spin was written
+ *             - `false` `physicid` is not a moving physics object
+ */
+native bool:A3D_GetSpin(Physic:physicid, &Float:sx, &Float:sy, &Float:sz);
+
+/**
+ * @brief      The mass of a moving physics object.
+ *
+ * @param      physicid  Physics object to read.
+ *
+ * @return     - the mass in kilograms, as given to it or found for its model
+ *             - `0.0` `physicid` is not a moving physics object
+ */
+native Float:A3D_GetMass(Physic:physicid);
+
+/**
  * @brief      Push a moving physics object with a constant acceleration until it is set to zero.
  *
  * @param      physicid  Physics object to push.

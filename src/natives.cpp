@@ -216,6 +216,57 @@ cell AMX_NATIVE_CALL A3D_ApplyImpulse(AMX* amx, const cell* params) {
 	return true;
 }
 
+cell AMX_NATIVE_CALL A3D_ApplyImpulseAt(AMX* amx, const cell* params) {
+	Body* body = movingBody(params);
+	Vector3 impulse = readVector(params, 2);
+	Vector3 point = readVector(params, 5);
+	if (body == nullptr || !placeable(point) || !finite(impulse / body->mass)) {
+		return false;
+	}
+	{
+		JPH::BodyLockWrite lock(state().system->GetBodyLockInterface(), body->id);
+		if (!lock.Succeeded()) {
+			return false;
+		}
+		JPH::Body& locked = lock.GetBody();
+		JPH::Vec3 push(impulse.x, impulse.y, impulse.z);
+		JPH::Vec3 arm(toJoltPoint(point) - locked.GetCenterOfMassPosition());
+		JPH::Vec3 turn = locked.GetInverseInertia().Multiply3x3(arm.Cross(push));
+		if (!finite(Vector3(turn.GetX(), turn.GetY(), turn.GetZ()))) {
+			return false;
+		}
+		locked.AddImpulse(push, toJoltPoint(point));
+	}
+	bodies().ActivateBody(body->id);
+	return true;
+}
+
+cell AMX_NATIVE_CALL A3D_SetSpin(AMX* amx, const cell* params) {
+	Body* body = movingBody(params);
+	Vector3 spin = glm::radians(readVector(params, 2));
+	if (body == nullptr || !finite(spin)) {
+		return false;
+	}
+	bodies().SetAngularVelocity(body->id, JPH::Vec3(spin.x, spin.y, spin.z));
+	bodies().ActivateBody(body->id);
+	return true;
+}
+
+cell AMX_NATIVE_CALL A3D_GetSpin(AMX* amx, const cell* params) {
+	Body* body = movingBody(params);
+	if (body == nullptr) {
+		return false;
+	}
+	JPH::Vec3 spin = bodies().GetAngularVelocity(body->id);
+	return writeVector(amx, params, 2, glm::degrees(Vector3(spin.GetX(), spin.GetY(), spin.GetZ())));
+}
+
+cell AMX_NATIVE_CALL A3D_GetMass(AMX* amx, const cell* params) {
+	Body* body = movingBody(params);
+	float mass = body == nullptr ? 0.0f : body->mass;
+	return amx_ftoc(mass);
+}
+
 cell AMX_NATIVE_CALL A3D_SetAcceleration(AMX* amx, const cell* params) {
 	Body* body = movingBody(params);
 	Vector3 acceleration = readVector(params, 2);
@@ -617,6 +668,10 @@ const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_GetSpeed", A3D_GetSpeed },
 	{ "A3D_GetMoveAngle", A3D_GetMoveAngle },
 	{ "A3D_ApplyImpulse", A3D_ApplyImpulse },
+	{ "A3D_ApplyImpulseAt", A3D_ApplyImpulseAt },
+	{ "A3D_SetSpin", A3D_SetSpin },
+	{ "A3D_GetSpin", A3D_GetSpin },
+	{ "A3D_GetMass", A3D_GetMass },
 	{ "A3D_SetAcceleration", A3D_SetAcceleration },
 	{ "A3D_SetGravity", A3D_SetGravity },
 	{ "A3D_SetRollingFriction", A3D_SetRollingFriction },
