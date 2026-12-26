@@ -121,7 +121,16 @@ int worldOf(cell world) {
 	return std::max(int(world), -1);
 }
 
-bool removeBuilding(uint32_t index, int world, AMX* owner) {
+/**
+ * Tells the navigation mesh whether people may walk where a map object stood.
+ */
+void openWalk(uint32_t index, const std::vector<Removal>& held) {
+	state().walkUpdates.buildingChanged(index, std::any_of(held.begin(), held.end(), [](const Removal& removal) {
+		return removal.world <= 0 && removal.walkable;
+	}));
+}
+
+bool removeBuilding(uint32_t index, int world, AMX* owner, bool walkable) {
 	State& s = state();
 	if (world >= 0 && s.placementRemoved[index] != 0) {
 		return false;
@@ -129,15 +138,19 @@ bool removeBuilding(uint32_t index, int world, AMX* owner) {
 	std::vector<Removal>& held = s.removals[index];
 	bool known = false;
 	bool mine = false;
-	for (const Removal& removal : held) {
+	for (Removal& removal : held) {
 		if (removal.world == world) {
 			known = true;
-			mine = mine || removal.owner == owner;
+			if (removal.owner == owner) {
+				mine = true;
+				removal.walkable = removal.walkable || walkable;
+			}
 		}
 	}
 	if (!mine) {
-		held.push_back({ owner, world });
+		held.push_back({ owner, world, walkable });
 	}
+	openWalk(index, held);
 	if (known) {
 		return false;
 	}
@@ -154,6 +167,7 @@ bool removeBuilding(uint32_t index, int world, AMX* owner) {
 
 bool settleBuilding(uint32_t index, const std::vector<Removal>& held) {
 	State& s = state();
+	openWalk(index, held);
 	bool removed = false;
 	bool hidden = false;
 	for (const Removal& removal : held) {
@@ -201,7 +215,8 @@ const Surface* surfaceAt(cell material) {
 
 cell AMX_NATIVE_CALL A3D_RemoveBuilding(AMX* amx, const cell* params) {
 	int world = worldOf(params[6]);
-	return countBuildings(params, [&](uint32_t index) { return removeBuilding(index, world, amx); });
+	bool walkable = optional(params, 8, 1) != 0;
+	return countBuildings(params, [&](uint32_t index) { return removeBuilding(index, world, amx, walkable); });
 }
 
 cell AMX_NATIVE_CALL A3D_RestoreBuilding(AMX* amx, const cell* params) {

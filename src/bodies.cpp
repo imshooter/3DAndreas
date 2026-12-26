@@ -369,11 +369,13 @@ void applyTravel(float elapsed) {
 	}
 }
 
-void settleTravel(Body& body) {
+void settleTravel(int index) {
+	const Body& body = state().bodies[index];
 	JPH::BodyInterface& bodies = state().system->GetBodyInterface();
 	bodies.SetLinearAndAngularVelocity(body.id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
 	if (body.kind == Kind::Static) {
 		bodies.SetMotionType(body.id, JPH::EMotionType::Static, JPH::EActivation::DontActivate);
+		state().walkUpdates.bodyChanged(index);
 	}
 }
 
@@ -387,7 +389,7 @@ void finishTravel() {
 			continue;
 		}
 		bodies.SetPositionAndRotation(body.id, body.travelTo, body.travelTurnTo, JPH::EActivation::DontActivate);
-		settleTravel(body);
+		settleTravel(*at);
 		{
 			std::lock_guard<std::mutex> guard(s.eventLock);
 			s.arrivals.push_back({ *at, body.id });
@@ -634,6 +636,7 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	}
 	if (kind == Kind::Static) {
 		wakeAround(id);
+		s.walkUpdates.bodyChanged(index);
 	}
 	showBody(index);
 	if (model != nullptr && model->buoyancy.value_or(0.0f) > 0.0f) {
@@ -656,6 +659,9 @@ bool destroyBody(int index) {
 	bodies.DestroyBody(body->id);
 	rememberBody(body->id, 0);
 	hideBody(*body);
+	if (body->kind == Kind::Static) {
+		s.walkUpdates.bodyChanged(index);
+	}
 	s.dynamics -= body->kind == Kind::Object;
 	*body = Body();
 	s.accelerated.erase(std::remove(s.accelerated.begin(), s.accelerated.end(), index), s.accelerated.end());
@@ -677,6 +683,9 @@ void regroupBody(Body& body) {
 	}
 	s.system->GetBodyInterface().InvalidateContactCache(body.id);
 	wakeAround(body.id);
+	if (body.kind == Kind::Static) {
+		s.walkUpdates.bodyChanged(int(&body - s.bodies.data()));
+	}
 }
 
 void setAcceleration(int index, JPH::Vec3Arg acceleration) {
@@ -705,6 +714,9 @@ cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation)
 	}
 	if (length < MinimumTravel) {
 		bodies.SetPositionAndRotation(body.id, target, rotation, JPH::EActivation::DontActivate);
+		if (body.kind == Kind::Static) {
+			s.walkUpdates.bodyChanged(index);
+		}
 		if (pushes) {
 			wakeAround(body.id);
 		}
@@ -721,6 +733,7 @@ cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation)
 	body.travelSpeed = speed;
 	if (body.kind == Kind::Static) {
 		bodies.SetMotionType(body.id, JPH::EMotionType::Kinematic, JPH::EActivation::Activate);
+		s.walkUpdates.bodyChanged(index);
 	}
 	s.travelling.push_back(index);
 	return cell(std::min(std::round(double(length) / double(speed) * 1000.0), double(std::numeric_limits<cell>::max())));
@@ -733,7 +746,7 @@ bool stopTravel(int index) {
 		return false;
 	}
 	s.travelling.erase(found);
-	settleTravel(s.bodies[index]);
+	settleTravel(index);
 	return true;
 }
 

@@ -47,6 +47,9 @@ void start(const Settings& settings) {
 	if (!loaded) {
 		host::warn("[3DAndreas] %s could not be read, so bodies collide only with each other and with static bodies.", s.settings.database.c_str());
 	}
+	if (loaded && s.settings.updateWalkMesh) {
+		s.walkUpdates.start(s.settings.threads);
+	}
 	host::print("3DAndreas " A3D_VERSION ": %i map objects from %u models, %u water polygons and %u surfaces of %s, read in %.0f ms and built in %.0f ms, %i threads", built, unsigned(s.models.size()), unsigned(s.waters.size()), unsigned(s.surfaces.size()), s.settings.database.c_str(), read, map, s.settings.threads);
 	if (described >= 0) {
 		host::print("3DAndreas " A3D_VERSION ": %i models described by %s, read in %.1f ms", described, s.settings.models.c_str(), settingsRead);
@@ -62,6 +65,7 @@ void tick(double elapsed) {
 		step(elapsed);
 	}
 	updateRoutes();
+	s.walkUpdates.tick();
 	if (!s.columnsStarted && s.mapBodies > 0) {
 		s.columnsStarted = true;
 		indexMap();
@@ -124,6 +128,7 @@ void restarted() {
 
 void stop() {
 	State& s = state();
+	s.walkUpdates.clear();
 	for (int vehicleid = 0; vehicleid != int(s.vehicleBodies.size()); ++vehicleid) {
 		removeVehicle(vehicleid);
 	}

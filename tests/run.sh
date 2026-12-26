@@ -3,8 +3,9 @@
 # copy of the open.mp server in SERVER, with the freshly built 3DAndreas.dll, the
 # server's world.db and its models folder: SERVER=<folder> run.sh [script]
 # [timeout]. DLL=<path> runs another build, such as the installed one, and
-# DB=<path> another world.db. NAVMESH=1 copies the server's navmesh.db too, and
-# RUN=-<word> names the copy, so several run at once. The copy binds 127.0.0.1 on
+# DB=<path> another world.db. NAVMESH=1 copies the server's navmesh.db too,
+# WALKUPDATES=1 turns update_walk_mesh on, and RUN=-<word> names the copy, so
+# several run at once. The copy binds 127.0.0.1 on
 # a free port and ends when the script stops it or at the timeout, and its exit
 # code is told when it is not zero. Git Bash.
 set -u
@@ -16,6 +17,8 @@ limit="${2:-120}"
 dll="${DLL:-$root/build/Release/3DAndreas.dll}"
 db="${DB:-$server/scriptfiles/3dandreas/world.db}"
 run="$TEMP/a3d-test${RUN:-}"
+walkupdates=false
+[ -n "${WALKUPDATES:-}" ] && walkupdates=true
 
 case "$run" in
     */a3d-test | */a3d-test-[a-z0-9]*) ;;
@@ -51,7 +54,7 @@ cat > "$run/config.json" <<EOF
     "rcon": { "enable": false, "password": "a3d-test-local-only" },
     "logging": { "use_prefix": false, "use_timestamp": false },
     "artwork": { "enable": true, "models_path": "models", "port": $port, "web_server_bind": "127.0.0.1", "cdn": "" },
-    "3dandreas": { "threads": 2 }
+    "3dandreas": { "threads": 2, "update_walk_mesh": $walkupdates }
 }
 EOF
 

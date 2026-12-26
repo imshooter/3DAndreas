@@ -88,6 +88,7 @@ add_library(3DAndreasCore STATIC
     src/models.cpp
     src/natives.cpp
     src/navfile.cpp
+    src/navtile.cpp
     src/probes.cpp
     src/queries.cpp
     src/routeline.cpp
@@ -98,6 +99,7 @@ add_library(3DAndreasCore STATIC
     src/vehicles.cpp
     src/walkmesh.cpp
     src/walknodes.cpp
+    src/walkupdates.cpp
     src/walks.cpp
     src/water.cpp
     src/world.cpp
@@ -172,6 +174,7 @@ add_dependencies(3DAndreasCore a3d_core)
 target_link_libraries(3DAndreasCore PUBLIC
     OMP-SDK
     Jolt
+    Recast
     Detour
     "${RUST_OUTPUT}"
     ${RUST_SYSTEM}

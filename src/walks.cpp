@@ -43,11 +43,16 @@ cell AMX_NATIVE_CALL A3D_IsWalkMeshLoaded(AMX* amx, const cell* params) {
 	return state().walkMesh.loaded();
 }
 
+cell AMX_NATIVE_CALL A3D_GetWalkMeshUpdates(AMX* amx, const cell* params) {
+	return cell(state().walkUpdates.pending());
+}
+
 const AMX_NATIVE_INFO natives[] = {
 	{ "A3D_GetNearestWalkPoint", A3D_GetNearestWalkPoint },
 	{ "A3D_GetRandomWalkPoint", A3D_GetRandomWalkPoint },
 	{ "A3D_WalkRayCast", A3D_WalkRayCast },
 	{ "A3D_IsWalkMeshLoaded", A3D_IsWalkMeshLoaded },
+	{ "A3D_GetWalkMeshUpdates", A3D_GetWalkMeshUpdates },
 };
 
 }

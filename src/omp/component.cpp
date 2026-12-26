@@ -70,6 +70,9 @@ public:
 		if (defaults || config.getType("3dandreas.vehicles") == ConfigOptionType_None) {
 			config.setBool("3dandreas.vehicles", true);
 		}
+		if (defaults || config.getType("3dandreas.update_walk_mesh") == ConfigOptionType_None) {
+			config.setBool("3dandreas.update_walk_mesh", false);
+		}
 	}
 
 	void onLoad(ICore* core) override {
@@ -107,6 +110,8 @@ public:
 		settings.maxUpdates = readNumber(config, "3dandreas.max_updates", 1000.0f);
 		bool* vehicles = config.getBool("3dandreas.vehicles");
 		settings.vehicles = vehicles == nullptr || *vehicles;
+		bool* updateWalkMesh = config.getBool("3dandreas.update_walk_mesh");
+		settings.updateWalkMesh = updateWalkMesh != nullptr && *updateWalkMesh;
 		physics::start(settings);
 		core->getEventDispatcher().addEventHandler(this);
 		s.players->getPlayerConnectDispatcher().addEventHandler(this);
