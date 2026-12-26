@@ -264,6 +264,16 @@ O README daquela branch conta como foi medido e o que segurou o Rapier.
 
 ## Instalação
 
+> [!WARNING]
+> `x86` e `x64` dizem respeito ao seu **servidor**, não ao seu Windows ou Linux. O SA-MP e o servidor da página de releases do open.mp são `x86`, mesmo em um sistema de 64 bits. Pegue o zip `x64` só se você usa o servidor de 64 bits do open.mp no Windows.
+>
+> Com o arquivo errado o servidor abre sem o componente e o seu gamemode não roda. O log mostra `Function not registered:` e o nome de uma função `A3D_` no open.mp, ou `Run time error 19` no SA-MP, e mais acima:
+> - open.mp no Windows: `Failed to load component: %1 não é um aplicativo Win32 válido.`
+> - open.mp no Linux: `Failed to load component: components/3DAndreas.so: wrong ELF class`
+> - SA-MP: `Loading plugin: 3DAndreas.dll` e depois `Failed.`
+>
+> Troque esse arquivo pelo do outro zip. Nada mais precisa mudar.
+
 1. Baixe a versão mais recente em [Releases](https://github.com/imshooter/3DAndreas/releases).
 2. No open.mp, extraia o zip `omp-windows-x86` ou `omp-linux-x86` na pasta do servidor, ou `omp-windows-x64` para o servidor de 64 bits do open.mp. Ele contém `components/3DAndreas.dll` ou `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, e `world.db`, `models.json` e `navmesh.db` em `scriptfiles/3dandreas`. A malha de navegação é opcional e ocupa uns 65 MB de memória, as rotas uns 30 MB e as colunas do chão 57 MB.
 3. No SA-MP 0.3.7, extraia no lugar dele o zip `samp-windows-x86` ou `samp-linux-x86`, que contém `plugins/3DAndreas.dll` ou `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` e a mesma `scriptfiles/3dandreas`, e adicione `3DAndreas.dll` ou `3DAndreas.so` à linha `plugins` do `server.cfg`.

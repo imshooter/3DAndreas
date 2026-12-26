@@ -264,6 +264,16 @@ README той ветки рассказывает, как проводились
 
 ## Установка
 
+> [!WARNING]
+> `x86` и `x64` относятся к вашему **серверу**, а не к вашей Windows или Linux. SA-MP и сервер со страницы релизов open.mp — `x86`, даже в 64-битной системе. Берите архив `x64`, только если у вас 64-битный сервер open.mp на Windows.
+>
+> С неподходящим файлом сервер запускается без компонента, и ваш гейммод не работает. В логе будет `Function not registered:` с именем функции `A3D_` в open.mp или `Run time error 19` в SA-MP, а выше:
+> - open.mp в Windows: `Failed to load component: %1 не является приложением Win32.`
+> - open.mp в Linux: `Failed to load component: components/3DAndreas.so: wrong ELF class`
+> - SA-MP: `Loading plugin: 3DAndreas.dll`, а затем `Failed.`
+>
+> Замените этот файл файлом из другого архива. Больше ничего менять не нужно.
+
 1. Скачайте последний релиз из [Releases](https://github.com/imshooter/3DAndreas/releases).
 2. В open.mp распакуйте архив `omp-windows-x86` или `omp-linux-x86` в папку сервера, а для 64-битного сервера open.mp — `omp-windows-x64`. В нём `components/3DAndreas.dll` или `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, а также `world.db`, `models.json` и `navmesh.db` в `scriptfiles/3dandreas`. Навигационная сетка необязательна и занимает около 65 МБ памяти, маршруты — около 30 МБ, столбцы земли — 57 МБ.
 3. В SA-MP 0.3.7 распакуйте вместо него архив `samp-windows-x86` или `samp-linux-x86`: в нём `plugins/3DAndreas.dll` или `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` и та же папка `scriptfiles/3dandreas`. Добавьте `3DAndreas.dll` или `3DAndreas.so` в строку `plugins` файла `server.cfg`.
