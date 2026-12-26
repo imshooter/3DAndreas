@@ -191,8 +191,9 @@ struct Context {
  * @brief      A body created by a script: a moving object, a static object or a zone.
  *
  * `from`, `to`, `speed`, `sentAt` and `duration` describe the last move sent, and `turnedFrom` and
- * `rotation` the rotation it turns through, so what the client shows can be worked out at any time.
- * `heading` is `rotation` as a Jolt quaternion. `lastVelocity` is the velocity the last sync saw, at
+ * `heading` the rotation it turns through, so what the client shows can be worked out at any time.
+ * `rotation` is `heading` in the angles the server was given. `real` and `spin` are how the body itself
+ * was turned and turning when the move went out. `lastVelocity` is the velocity the last sync saw, at
  * `velocityAt`, which gives the acceleration of the body, and `braking` its horizontal part averaged
  * over the last syncs, which tells where a sliding body stops. `offset` is how far the client was from
  * the body when the last move went out, which the move takes away as it runs.
@@ -217,9 +218,11 @@ struct Body {
 	int objectid = -1;
 	Vector3 from = Vector3(0.0f);
 	Vector3 to = Vector3(0.0f);
-	Vector3 turnedFrom = Vector3(0.0f);
 	Vector3 rotation = Vector3(0.0f);
+	JPH::Quat turnedFrom = JPH::Quat::sIdentity();
 	JPH::Quat heading = JPH::Quat::sIdentity();
+	JPH::Quat real = JPH::Quat::sIdentity();
+	JPH::Vec3 spin = JPH::Vec3::sZero();
 	JPH::Vec3 lastVelocity = JPH::Vec3::sZero();
 	JPH::Vec3 braking = JPH::Vec3::sZero();
 	double velocityAt = -1.0;
@@ -920,18 +923,18 @@ void step(double elapsed);
  * something on the way, so the object players see never goes into a wall or the ground nor past where
  * the body stops. A move that starts away from the body is given that distance to close before
  * another goes out, and a body braking short of where the client heads gets a move at once. A
- * move also goes out when the rotation the client turns to stops matching where the spin of the body
- * takes it by the end of the move, by more than the sync error over the reach of the shape, the angle
- * that moves its far end by that distance. A steady spin sends nothing more, and a bounce or a stop
- * sends a move at once. The path between is the linear turn of the game. A body standing still gets
- * its move within a tenth of a second, and a nudge of a few millimetres when it only turns, since a
- * move that covers no distance takes no time on the client.
+ * move also goes out when the body turns, or will by the end of the last move, some angle away from
+ * where its spin was taking it, more than the sync error over the reach of the shape, the angle that
+ * moves its far end by that distance. The game turns an object along the shortest way to where a move
+ * ends, so what spins gets moves of less than half a turn, one after the other, and a bounce or a stop
+ * sends one at once. A body standing still gets its move within a tenth of a second, and a nudge of a
+ * few millimetres when it only turns, since a move that covers no distance takes no time on the client.
  */
 void syncBodies();
 
 /**
  * @brief      Bring the object of a body that fell asleep to where the body rests, with one short move
- *             instead of a jump, or at once when only its rotation is off.
+ *             instead of a jump.
  */
 void syncRest(Body& body);
 

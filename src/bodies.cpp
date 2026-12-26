@@ -584,8 +584,9 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	body.from = position;
 	body.to = position;
 	body.rotation = toEuler(rotation);
-	body.turnedFrom = body.rotation;
+	body.turnedFrom = rotation;
 	body.heading = rotation;
+	body.real = rotation;
 	body.reach = std::max(shape->GetLocalBounds().GetExtent().Length(), MinimumReach);
 	body.syncError = s.settings.syncError;
 	if (model != nullptr) {
