@@ -30,16 +30,17 @@ constexpr float MinimumTravel = 0.001f;
 
 /**
  * The mass of a ped in the game, which counts an object as `PushedMass` times as heavy against a ped that
- * pushes it.
+ * pushes it, all but the doors.
  */
 constexpr float PlayerMass = 70.0f;
 constexpr float PushedMass = 10.0f;
 
 /**
  * The body of a player stands where the player is, to `PlayerSlack` metres, and goes as fast, so it pushes
- * no harder.
+ * no harder. What hangs on it goes along when it is put more than `PlayerLeap` metres away.
  */
 constexpr float PlayerSlack = 0.01f;
+constexpr float PlayerLeap = 1.0f;
 
 /**
  * How fast the peds of the game walk, jog and sprint, in metres a second, and the keys that say which.
@@ -166,11 +167,11 @@ void queueCrossing(const JPH::BodyID& first, uint64_t firstData, const JPH::Body
 }
 
 /**
- * Whether pushing an object `way` would take its middle through the map or a static object. What the
- * simulation does not move, such as a vehicle over it or a gate that closes on it, would press it out
- * of the map.
+ * Whether pushing an object `way` would take its middle through the map or a static object, or its hinge
+ * past where it stops. What the simulation does not move, such as a vehicle over it or a gate that closes
+ * on it, would press it out of the map.
  */
-bool squeezes(const JPH::Body& pusher, const JPH::Body& object, JPH::Vec3Arg way) {
+bool squeezes(const JPH::Body& pusher, const JPH::Body& object, JPH::RVec3Arg point, JPH::Vec3Arg way) {
 	Kind kind = kindOf(pusher.GetUserData());
 	if (kind == Kind::Object || kind == Kind::Map || kindOf(object.GetUserData()) != Kind::Object) {
 		return false;
@@ -178,6 +179,9 @@ bool squeezes(const JPH::Body& pusher, const JPH::Body& object, JPH::Vec3Arg way
 	const Body* body = findBody(indexOf(object.GetUserData()));
 	if (body == nullptr) {
 		return false;
+	}
+	if (againstStop(*body, point, way)) {
+		return true;
 	}
 	QueryFilter filter(body->world, (CollideMap | CollideStatic) & body->collisions, body->interior, pusher.GetID());
 	JPH::RRayCast push(object.GetCenterOfMassPosition(), way);
@@ -227,9 +231,14 @@ private:
 			weigh(first, second, settings.mInvMassScale2, settings.mInvInertiaScale2);
 			weigh(second, first, settings.mInvMassScale1, settings.mInvInertiaScale1);
 		}
+		if (state().hinges != 0) {
+			strike(first, second);
+			strike(second, first);
+		}
 		if (manifold.mPenetrationDepth > PressedDepth) {
+			JPH::RVec3 point = manifold.GetWorldSpaceContactPointOn1(0);
 			JPH::Vec3 way = manifold.mWorldSpaceNormal * (manifold.mPenetrationDepth + PressedDepth);
-			settings.mIsSensor = squeezes(first, second, way) || squeezes(second, first, -way);
+			settings.mIsSensor = squeezes(first, second, point, way) || squeezes(second, first, point, -way);
 		}
 	}
 
@@ -237,8 +246,29 @@ private:
 		if (kindOf(pusher.GetUserData()) != Kind::Player || kindOf(object.GetUserData()) != Kind::Object) {
 			return;
 		}
-		mass = 1.0f / PushedMass;
-		inertia = 1.0f / PushedMass;
+		const Joint* joint = hingeUnder(object.GetID());
+		if (joint == nullptr || !joint->door) {
+			mass = 1.0f / PushedMass;
+			inertia = 1.0f / PushedMass;
+		}
+	}
+
+	/**
+	 * Notes a door that a physics object pushes. The game, which swings it by itself, knows of none.
+	 */
+	static void strike(const JPH::Body& pusher, const JPH::Body& object) {
+		Kind kind = kindOf(pusher.GetUserData());
+		if ((kind != Kind::Object && kind != Kind::Static) || kindOf(object.GetUserData()) != Kind::Object) {
+			return;
+		}
+		int index = indexOf(object.GetUserData());
+		const Body* body = findBody(index);
+		if (body == nullptr || !swingsByItself(*body)) {
+			return;
+		}
+		State& s = state();
+		std::lock_guard<std::mutex> guard(s.eventLock);
+		s.struckDoors.push_back(index);
 	}
 };
 
@@ -265,11 +295,12 @@ public:
 	void OnStep(const JPH::PhysicsStepListenerContext& context) override {
 		const JPH::PhysicsSystem& system = *context.mPhysicsSystem;
 		const JPH::BodyLockInterface& locks = system.GetBodyLockInterfaceNoLock();
+		const bool hinges = state().hinges != 0;
 		const JPH::BodyID* active = system.GetActiveBodiesUnsafe(JPH::EBodyType::RigidBody);
 		for (const JPH::BodyID* id = active; id != active + system.GetNumActiveBodies(JPH::EBodyType::RigidBody); ++id) {
 			JPH::Body* body = locks.TryGetBody(*id);
 			float speed = body->GetAngularVelocity().Length();
-			if (!body->IsDynamic() || speed < LazySpin) {
+			if (!body->IsDynamic() || speed < LazySpin || (hinges && hingeUnder(*id) != nullptr)) {
 				continue;
 			}
 			const JPH::MotionProperties& motion = *body->GetMotionProperties();
@@ -322,8 +353,9 @@ void leanOn(const host::PlayerView& player, const JPH::BodyID& id, JPH::RVec3Arg
 	}
 	JPH::RVec3 place = toJoltPoint(player.position);
 	JPH::RVec3 from = place + way * std::clamp(way.Dot(JPH::Vec3(now - place)), 0.0f, pace * LeanLead);
+	JPH::BodyID met;
 	QueryFilter objects(player.world, CollideObjects, player.interior, id);
-	if (freeWay(pedShape(), JPH::RMat44::sTranslation(from), way * LeanReach, objects, onlyMoving()) >= 1.0f) {
+	if (freeWay(pedShape(), JPH::RMat44::sTranslation(from), way * LeanReach, objects, onlyMoving(), &met) >= 1.0f || swingsByItself(*findBody(indexOf(recalledData(met))))) {
 		return;
 	}
 	if (blocked(player.position, toPoint(from + way * LeanReach), player.world, CollideMap | CollideStatic, player.interior)) {
@@ -377,7 +409,7 @@ void updatePlayers() {
 		JPH::RVec3 target = carriedPosition(position, pace, since);
 		JPH::RVec3 now = bodies.GetPosition(id);
 		bool awake = bodies.IsActive(id);
-		if (!livelyNear(position, world, interior, s.playerNear[playerid])) {
+		if (!livelyNear(position, world, interior, s.playerNear[playerid]) && !holds(id)) {
 			if (awake) {
 				bodies.SetLinearVelocity(id, JPH::Vec3::sZero());
 				bodies.DeactivateBody(id);
@@ -392,8 +424,12 @@ void updatePlayers() {
 		}
 		JPH::Vec3 velocity = since < SyncLead ? JPH::Vec3(pace.x, pace.y, pace.z) : JPH::Vec3::sZero();
 		leanOn(player, id, now, target, velocity);
-		if ((target - now).Length() > PlayerSlack) {
+		float behind = float((target - now).Length());
+		if (behind > PlayerSlack) {
 			bodies.SetPosition(id, target, JPH::EActivation::Activate);
+			if (behind > PlayerLeap) {
+				carryHeld(id, JPH::RMat44::sTranslation(now));
+			}
 		}
 		bodies.SetLinearVelocity(id, velocity);
 	}
@@ -483,6 +519,8 @@ void dispatchEvents() {
 	std::vector<Stop> stops;
 	std::vector<Stop> arrivals;
 	std::vector<Crossing> crossings;
+	std::vector<Break> breaks;
+	breaks.swap(s.breaks);
 	{
 		std::lock_guard<std::mutex> guard(s.eventLock);
 		collisions.swap(s.collisions);
@@ -502,6 +540,12 @@ void dispatchEvents() {
 			callPublic(*script, crossing.entered ? "A3D_OnEntered" : "A3D_OnLeft", { cell(crossing.zone), cell(crossing.phys) });
 		}
 	}
+	for (const Break& broken : breaks) {
+		auto script = s.scripts.find(broken.owner);
+		if (script != s.scripts.end()) {
+			callPublic(script->second, "A3D_OnJointBroken", { cell(broken.joint), cell(broken.phys) });
+		}
+	}
 	for (const Stop& arrival : arrivals) {
 		Body* body = findBody(arrival.phys);
 		if (body == nullptr || body->id != arrival.id) {
@@ -518,6 +562,7 @@ void dispatchEvents() {
 			continue;
 		}
 		syncRest(*body);
+		settleDoor(*body);
 		Script* script = ownerOf(*body);
 		if (script == nullptr) {
 			continue;
@@ -569,6 +614,7 @@ float angleBetween(JPH::QuatArg first, JPH::QuatArg second) {
 
 void placeBody(const JPH::BodyID& id, JPH::RVec3Arg position, JPH::QuatArg rotation, bool wakes) {
 	JPH::BodyInterface& bodies = state().system->GetBodyInterface();
+	JPH::RMat44 before = holds(id) ? bodies.GetWorldTransform(id) : JPH::RMat44::sIdentity();
 	if (wakes) {
 		wakeAround(id);
 	}
@@ -576,6 +622,7 @@ void placeBody(const JPH::BodyID& id, JPH::RVec3Arg position, JPH::QuatArg rotat
 	bodies.SetPositionAndRotation(id, position, rotation, JPH::EActivation::DontActivate);
 	if (wakes) {
 		wakeAround(id);
+		carryHeld(id, before);
 	}
 	bodies.DeactivateBody(id);
 }
@@ -637,6 +684,7 @@ void listen() {
 	s.system->SetContactListener(&contacts);
 	s.system->SetBodyActivationListener(&activation);
 	s.system->AddStepListener(&tumbling);
+	listenJoints();
 }
 
 Body* findBody(int index) {
@@ -731,6 +779,9 @@ bool destroyBody(int index) {
 		return false;
 	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	if (body->hinge != InvalidJoint || body->ropes > 0 || holds(body->id) || !s.tendedJoints.empty()) {
+		destroyJointsOf(Hit::Object, index);
+	}
 	if (body->kind != Kind::Zone) {
 		wakeAround(body->id);
 	}
@@ -785,7 +836,8 @@ cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation)
 	stopTravel(index);
 	Body& body = s.bodies[index];
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	JPH::RVec3 position = bodies.GetPosition(body.id);
+	JPH::RMat44 before = bodies.GetWorldTransform(body.id);
+	JPH::RVec3 position = before.GetTranslation();
 	float length = float((target - position).Length());
 	bool pushes = body.kind != Kind::Zone;
 	if (pushes) {
@@ -799,6 +851,7 @@ cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation)
 		if (pushes) {
 			wakeAround(body.id);
 		}
+		carryHeld(body.id, before);
 		std::lock_guard<std::mutex> guard(s.eventLock);
 		s.arrivals.push_back({ index, body.id });
 		return 0;
@@ -815,7 +868,11 @@ cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation)
 		s.walkUpdates.bodyChanged(index);
 	}
 	s.travelling.push_back(index);
-	return cell(std::min(std::round(double(length) / double(speed) * 1000.0), double(std::numeric_limits<cell>::max())));
+	return milliseconds(length, speed);
+}
+
+cell milliseconds(float way, float speed) {
+	return cell(std::min(std::round(double(way) / double(speed) * 1000.0), double(std::numeric_limits<cell>::max())));
 }
 
 bool stopTravel(int index) {
@@ -831,6 +888,11 @@ bool stopTravel(int index) {
 
 void forgetScript(AMX* amx) {
 	State& s = state();
+	for (int index = 0; index != int(s.joints.size()); ++index) {
+		if (s.joints[size_t(index)].used && s.joints[size_t(index)].owner == amx) {
+			destroyJoint(index);
+		}
+	}
 	for (int index = 0; index != int(s.bodies.size()); ++index) {
 		if (s.bodies[index].used && s.bodies[index].owner == amx) {
 			destroyBody(index);
@@ -844,6 +906,9 @@ void removePlayer(int playerid) {
 		return;
 	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	if (holds(s.playerBodies[playerid])) {
+		loosenJoints(s.playerBodies[playerid]);
+	}
 	bodies.RemoveBody(s.playerBodies[playerid]);
 	bodies.DestroyBody(s.playerBodies[playerid]);
 	rememberBody(s.playerBodies[playerid], 0);
@@ -901,6 +966,7 @@ void step(double elapsed) {
 	applyAccelerations();
 	applyBuoyancy(delta);
 	applyTravel(delta);
+	updateJoints();
 	auto advance = [&s, delta, steps]() {
 		s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
 		s.unsorted = 0;
@@ -911,6 +977,7 @@ void step(double elapsed) {
 		if (s.lookAround) {
 			advance();
 		}
+		breakJoints();
 		returnShot();
 		s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 		dispatchEvents();
@@ -919,6 +986,11 @@ void step(double elapsed) {
 	advance();
 	finishTravel();
 	applyRollingFriction(delta);
+	breakJoints();
+	for (int index : s.struckDoors) {
+		driveDoor(s.bodies[size_t(index)]);
+	}
+	s.struckDoors.clear();
 	syncBodies();
 	returnShot();
 	s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();

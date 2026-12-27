@@ -92,6 +92,7 @@ void scriptUnloaded(tagAMX* amx) {
 }
 
 void playerLeft(int playerid) {
+	destroyJointsOf(Hit::Player, playerid);
 	removePlayer(playerid);
 	removeRoutePlayer(playerid);
 }
@@ -101,6 +102,7 @@ void vehicleMade(int vehicleid) {
 }
 
 void vehicleGone(int vehicleid) {
+	destroyJointsOf(Hit::Vehicle, vehicleid);
 	removeVehicle(vehicleid);
 }
 
@@ -109,6 +111,7 @@ void actorMade(int actorid) {
 }
 
 void actorGone(int actorid) {
+	destroyJointsOf(Hit::Actor, actorid);
 	removeActor(actorid);
 }
 

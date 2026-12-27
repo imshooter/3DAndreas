@@ -71,7 +71,7 @@ void updateActors(float elapsed) {
 			s.actorSeenAt[actorid] = s.now;
 		}
 		JPH::RVec3 target(position.x, position.y, position.z);
-		if (!livelyNear(position, world, -1, s.actorNear[actorid])) {
+		if (!livelyNear(position, world, -1, s.actorNear[actorid]) && !holds(id)) {
 			s.actorMoving[actorid] = 0;
 			placeBody(id, target, JPH::Quat::sIdentity(), true);
 			continue;
@@ -114,6 +114,9 @@ void removeActor(int actorid) {
 		return;
 	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	if (holds(s.actorBodies[actorid])) {
+		loosenJoints(s.actorBodies[actorid]);
+	}
 	wakeAround(s.actorBodies[actorid]);
 	bodies.RemoveBody(s.actorBodies[actorid]);
 	bodies.DestroyBody(s.actorBodies[actorid]);

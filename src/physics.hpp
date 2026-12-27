@@ -4,6 +4,7 @@
 #include <Jolt/Core/JobSystemThreadPool.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Collision/GroupFilter.h>
+#include <Jolt/Physics/Constraints/TwoBodyConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
 #include <array>
@@ -43,6 +44,7 @@ class BodyCreationSettings;
 namespace physics {
 
 constexpr int InvalidPhys = -1;
+constexpr int InvalidJoint = -1;
 constexpr int InvalidObject = 0xFFFF;
 constexpr float StandardGravity = 9.81f;
 
@@ -207,6 +209,7 @@ struct Context {
  * `reach` is how far the shape reaches from its centre, which turns an angle into a distance.
  * A static object or zone that `A3D_MoveObject` moves goes from `travelFrom` to `travelTo` and turns
  * from `travelTurnFrom` to `travelTurnTo`, `travelled` of `travelLength` metres at `travelSpeed`.
+ * `hinge` is the joint a moving object turns about, and `ropes` how many it hangs from.
  */
 struct Body {
 	JPH::BodyID id;
@@ -216,6 +219,8 @@ struct Body {
 	int world = -1;
 	int interior = -1;
 	uint32_t collisions = CollideAll;
+	int hinge = InvalidJoint;
+	int ropes = 0;
 	AMX* owner = nullptr;
 	float mass = 0.0f;
 	JPH::Vec3 acceleration = JPH::Vec3::sZero();
@@ -252,6 +257,85 @@ struct Body {
 	float travelSpeed = 0.0f;
 };
 
+/**
+ * @brief      What a joint is: a hinge an object turns about, or a rope that pulls it and never pushes.
+ */
+enum class JointKind {
+	Hinge,
+	Rope
+};
+
+/**
+ * @brief      What an object was like before the rules of the game for doors took over, to be so again off
+ *             its hinges.
+ */
+struct Unhung {
+	float mass = 0.0f;
+	float bounce = 0.0f;
+	float linearDamping = 0.0f;
+	float angularDamping = 0.0f;
+	float gravity = 1.0f;
+	uint32_t collisions = 0;
+};
+
+/**
+ * @brief      What holds a physics object, `phys`, to a place of the map, or to another physics object,
+ *             a player, a vehicle or an actor, `holder` and `holderid`.
+ *
+ * `hold` is the place on the map or from the origin of the holder, and `offset` the one from the origin
+ * of the object. A joint has no `constraint` while its holder has no body in its world, `holderBody`. It
+ * breaks when it has to hold more than `strength` newtons, `0.0` for never. `load` is what it holds, and
+ * `strain` the most that was in this update. `eased` is what its rules pushed in place of the
+ * constraint, in newton seconds.
+ *
+ * A hinge turns about `axis` between `lowest` and `highest` radians from `closed`, how the object was
+ * turned from its holder when it was hung. It comes back from there with `bounce` of its speed, `rebound`
+ * from the next step on. With a `pull`, radians a second squared for each radian, it closes by itself at
+ * `closing` radians a second. A `locked` hinge is `held` at `target`, or once it closed by itself.
+ *
+ * A `door` follows the rules of the game for doors, which its object did not when it was `unhung`. One that
+ * `swings` does so on the screens of the players by itself too, so nothing is sent of it, unless it is
+ * `driven` by what only the server knows.
+ *
+ * A rope is `length` metres long, and one of no length is a pivot. What is `moving` is on its way to
+ * `target` at `speed`, in radians or metres, and a rope gets longer at `pace` now.
+ */
+struct Joint {
+	bool used = false;
+	JointKind kind = JointKind::Hinge;
+	AMX* owner = nullptr;
+	int phys = InvalidPhys;
+	Hit holder = Hit::Map;
+	int holderid = 0;
+	JPH::BodyID holderBody;
+	JPH::Ref<JPH::TwoBodyConstraint> constraint;
+	JPH::Vec3 hold = JPH::Vec3::sZero();
+	JPH::Vec3 offset = JPH::Vec3::sZero();
+	float strength = 0.0f;
+	float load = 0.0f;
+	float strain = 0.0f;
+	JPH::Vec3 axis = JPH::Vec3::sAxisZ();
+	JPH::Quat closed = JPH::Quat::sIdentity();
+	float lowest = -JPH::JPH_PI;
+	float highest = JPH::JPH_PI;
+	float bounce = 0.0f;
+	float rebound = 0.0f;
+	float pull = 0.0f;
+	float closing = 0.0f;
+	bool locked = false;
+	bool held = false;
+	bool door = false;
+	bool swings = false;
+	bool driven = false;
+	bool moving = false;
+	Unhung unhung;
+	JPH::Vec3 eased = JPH::Vec3::sZero();
+	float length = 0.0f;
+	float pace = 0.0f;
+	float target = 0.0f;
+	float speed = 0.0f;
+};
+
 struct Collision {
 	int phys;
 	JPH::BodyID id;
@@ -264,6 +348,15 @@ struct Collision {
 struct Stop {
 	int phys;
 	JPH::BodyID id;
+};
+
+/**
+ * @brief      A joint that gave way, gone by the time its script hears of it.
+ */
+struct Break {
+	int joint;
+	int phys;
+	AMX* owner;
 };
 
 /**
@@ -432,6 +525,19 @@ struct State {
 	std::vector<int> rolling;
 	std::vector<int> floating;
 	std::vector<int> travelling;
+	/**
+	 * The joints that wait for their holder, wind or turn, the ones that may break, how many hinges hold
+	 * something, the bodies they join, which do not collide, the bodies that hold something, once for each
+	 * joint, and the doors an object hit.
+	 */
+	std::vector<Joint> joints;
+	std::vector<int> freeJoints;
+	std::vector<int> tendedJoints;
+	std::vector<int> brittleJoints;
+	int hinges = 0;
+	std::unordered_multiset<uint64_t> hingedPairs;
+	std::unordered_multiset<uint32_t> holders;
+	std::vector<int> struckDoors;
 	std::vector<int> objectBodies;
 	int dynamics = 0;
 	uint64_t unsorted = 0;
@@ -493,6 +599,7 @@ struct State {
 	std::vector<Collision> collisions;
 	std::vector<Stop> stops;
 	std::vector<Stop> arrivals;
+	std::vector<Break> breaks;
 	std::vector<Crossing> crossings;
 	double accumulator = 0.0;
 	double now = 0.0;
@@ -807,6 +914,11 @@ void setAcceleration(int index, JPH::Vec3Arg acceleration);
 cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation);
 
 /**
+ * @brief      How long something takes to cover a way at a speed, for a script.
+ */
+cell milliseconds(float way, float speed);
+
+/**
  * @brief      End the move of a body where it is, as a static object again.
  *
  * @return     - `true` the body was moving
@@ -815,15 +927,140 @@ cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation)
 bool stopTravel(int index);
 
 /**
- * @brief      Remove every body a script created.
+ * @brief      Remove every body and joint a script created.
  */
 void forgetScript(AMX* amx);
 
 /**
+ * @brief      The joint of an index, or `nullptr` when the index holds none.
+ */
+Joint* findJoint(int index);
+
+/**
+ * @brief      The hinge a body turns about, or `nullptr`.
+ */
+Joint* hingeUnder(const JPH::BodyID& id);
+
+/**
+ * @brief      Let go of what a joint holds.
+ */
+bool destroyJoint(int index);
+
+/**
+ * @brief      Destroy the joints of a physics object, or those of a player, a vehicle or an actor that is
+ *             gone.
+ */
+void destroyJointsOf(Hit holder, int holderid);
+
+/**
+ * @brief      Whether something hangs on a body.
+ */
+bool holds(const JPH::BodyID& id);
+
+/**
+ * @brief      Whether a hinge joins two bodies, by their indices, which lets them through each other.
+ */
+bool hinged(uint32_t first, uint32_t second);
+
+/**
+ * @brief      Take the joints off a body that is about to go or changed worlds. Each goes back once its
+ *             holder has a body in its world again, near enough.
+ */
+void loosenJoints(const JPH::BodyID& id);
+
+/**
+ * @brief      Take what hangs on a body along when it is put elsewhere at once.
+ *
+ * @param      before  Where the body was.
+ */
+void carryHeld(const JPH::BodyID& holder, JPH::RMat44Arg before);
+
+/**
+ * @brief      Hang a physics object a script put elsewhere where it is now, closed.
+ */
+void rehang(const Body& body);
+
+/**
+ * @brief      Turn a physics object on a hinge about it, by how it is to turn, in radians a second, or by
+ *             how fast its middle is to go, in metres a second. The hinge takes the part it allows.
+ *
+ * @return     - `true` it turns
+ *             - `false` it hangs on no hinge
+ */
+bool turnOnHinge(const Body& body, JPH::Vec3Arg spin);
+bool moveOnHinge(const Body& body, JPH::Vec3Arg velocity);
+
+/**
+ * @brief      See to the joints that wait for their holder, wind or turn, before a step.
+ */
+void updateJoints();
+
+/**
+ * @brief      Let go of the joints that had to hold more than they can, after a step.
+ */
+void breakJoints();
+
+/**
+ * @brief      Hand the joints that turn, wind or may break to the physics system.
+ */
+void listenJoints();
+
+/**
+ * @brief      Whether the players see a door turn without a word from the server, as their game swings it.
+ */
+bool swingsByItself(const Body& body);
+
+/**
+ * @brief      Send the moves of a door the game swings from now until it rests closed, as something only
+ *             the server knows turns it.
+ */
+void driveDoor(Body& body);
+
+/**
+ * @brief      A door that came to rest closed is again the game's to swing.
+ */
+void settleDoor(const Body& body);
+
+/**
+ * @brief      Whether a push takes an object on a hinge past where it stops or is locked.
+ *
+ * @param      point  Where it is pushed.
+ * @param      way    Where to.
+ */
+bool againstStop(const Body& body, JPH::RVec3Arg point, JPH::Vec3Arg way);
+
+/**
+ * @brief      Put the place and the rotation of a physics object back on its hinge, if it hangs on one. What
+ *             bumps into it pulls it off by centimetres and tilts it for a step.
+ */
+void placeOnHinge(const Body& body, Vector3& position, JPH::Quat& rotation);
+
+/**
+ * @brief      Where a hinge that nothing touches takes its object.
+ *
+ * @param      sag      Metres the object may be off a straight line, as players see it move.
+ * @param      seconds  How far ahead to look, less when the hinge stops, comes back or bends before.
+ * @param      motion   How far its origin gets.
+ * @param      spin     How it turns to get there, in radians a second.
+ *
+ * @return     - `true` it was foreseen
+ *             - `false` it hangs on no hinge, or on something that moves
+ */
+bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& motion, JPH::Vec3& spin);
+
+/**
+ * @brief      Take what a body does now for what the players see, when no move of the server told them, so
+ *             the next one goes on from there.
+ */
+void resumeSync(Body& body);
+
+/**
  * @brief      How much of a way a shape goes before it meets something head on, `1.0` when nothing is
  *             there. What it only grazes or already leaves does not count.
+ *
+ * @param      met  Where what it meets goes, or `nullptr`.
  */
-float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, const JPH::BodyFilter& filter, const JPH::BroadPhaseLayerFilter& layers = {});
+float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, const JPH::BodyFilter& filter, const JPH::BroadPhaseLayerFilter& layers = {}, JPH::BodyID* met = nullptr);
 
 void removePlayer(int playerid);
 
@@ -924,6 +1161,11 @@ float turnBetween(JPH::QuatArg from, JPH::QuatArg to, double time);
  * @brief      The smallest angle that turns one rotation into another, in radians.
  */
 float angleBetween(JPH::QuatArg first, JPH::QuatArg second);
+
+/**
+ * @brief      How something that spins turns in `seconds`.
+ */
+JPH::Quat turnBy(JPH::Vec3Arg spin, float seconds);
 
 /**
  * @brief      Put the body of a vehicle or an actor somewhere at once, still and asleep.
@@ -1277,6 +1519,11 @@ void registerWalkNatives(AMX* amx);
  * @brief      Register the natives that work out the moves of discs on a table.
  */
 void registerDiscNatives(AMX* amx);
+
+/**
+ * @brief      Register the natives of hinges and ropes.
+ */
+void registerJointNatives(AMX* amx);
 
 /**
  * @brief      Destroy every table of discs a script made.

@@ -57,6 +57,9 @@ constexpr float MostLaps = 720.0f;
 constexpr float SpinMoveTime = 0.1f;
 constexpr float BlurSpin = LargestTurn / (SpinMoveTime + ClientLag);
 
+/**
+ * `hangs` marks what swings from a hinge or a rope, whose speed bends all the way.
+ */
 struct Due {
 	JPH::BodyID id;
 	Body* body;
@@ -64,6 +67,7 @@ struct Due {
 	bool turned;
 	bool moving;
 	bool turning;
+	bool hangs;
 	JPH::Vec3 acceleration;
 };
 
@@ -80,10 +84,12 @@ public:
 			return;
 		}
 		share = result.mFraction;
+		met = result.mBodyID2;
 		UpdateEarlyOutFraction(result.mFraction);
 	}
 
 	float share = 1.0f;
+	JPH::BodyID met;
 
 private:
 	JPH::Vec3 heading_;
@@ -121,11 +127,6 @@ JPH::Quat clientRotation(const Body& body) {
 		return body.heading;
 	}
 	return body.turnedFrom.SLERP(body.heading, float(std::max(elapsed - ClientFrame, 0.0) / body.duration));
-}
-
-JPH::Quat turnBy(JPH::Vec3Arg spin, float seconds) {
-	float speed = spin.Length();
-	return speed > 0.001f ? JPH::Quat::sRotation(spin / speed, speed * seconds) : JPH::Quat::sIdentity();
 }
 
 /**
@@ -190,6 +191,23 @@ void callMover(Body& body, Vector3 position, float speed, Vector3 rotation) {
 	callPublic(*script, "@A3D_MoveDynamicObject", { cell(body.objectid), amx_ftoc(position.x), amx_ftoc(position.y), amx_ftoc(position.z), amx_ftoc(speed), amx_ftoc(rotation.x), amx_ftoc(rotation.y), amx_ftoc(rotation.z) });
 }
 
+/**
+ * Has the client show a body still at a place from now on.
+ */
+void rest(Body& body, Vector3 position, Vector3 rotation) {
+	body.from = position;
+	body.to = position;
+	body.offset = 0.0f;
+	body.rotation = rotation;
+	body.heading = toJolt(rotation);
+	body.turnedFrom = body.heading;
+	body.real = body.heading;
+	body.spin = JPH::Vec3::sZero();
+	body.speed = 0.0f;
+	body.duration = 0.0;
+	body.sentAt = state().now;
+}
+
 void place(Body& body, Vector3 position, Vector3 rotation) {
 	State& s = state();
 	if (body.sync == Sync::Object) {
@@ -206,17 +224,7 @@ void place(Body& body, Vector3 position, Vector3 rotation) {
 		callMover(body, position, 0.0f, rotation);
 		++s.updates;
 	}
-	body.from = position;
-	body.to = position;
-	body.offset = 0.0f;
-	body.rotation = rotation;
-	body.heading = toJolt(rotation);
-	body.turnedFrom = body.heading;
-	body.real = body.heading;
-	body.spin = JPH::Vec3::sZero();
-	body.speed = 0.0f;
-	body.duration = 0.0;
-	body.sentAt = s.now;
+	rest(body, position, rotation);
 }
 
 void move(Body& body, Vector3 client, Vector3 target, float duration, JPH::QuatArg real, JPH::Vec3Arg spin) {
@@ -263,6 +271,11 @@ void rememberShot(int index, const Body& body) {
 
 }
 
+JPH::Quat turnBy(JPH::Vec3Arg spin, float seconds) {
+	float speed = spin.Length();
+	return speed > 0.001f ? JPH::Quat::sRotation(spin / speed, speed * seconds) : JPH::Quat::sIdentity();
+}
+
 void syncBodies() {
 	State& s = state();
 	JPH::BodyIDVector active;
@@ -289,31 +302,36 @@ void syncBodies() {
 			bodies.DeactivateBody(id);
 			continue;
 		}
-		if (body->sync == Sync::None) {
+		if (body->sync == Sync::None || swingsByItself(*body)) {
 			continue;
 		}
 		JPH::Vec3 velocity = bodies.GetLinearVelocity(id);
 		Vector3 current = toPoint(position);
 		JPH::Quat rotation = bodies.GetRotation(id);
+		placeOnHinge(*body, current, rotation);
 		JPH::Vec3 spin = bodies.GetAngularVelocity(id);
 		bool arrives = s.now + interval > body->sentAt + body->duration;
 		bool moving = velocity.Length() > StillSpeed;
 		bool turning = spin.Length() * body->reach > StillSpeed;
+		bool hinged = body->hinge != InvalidJoint;
+		bool hangs = hinged || body->ropes > 0;
 		JPH::Vec3 braking = JPH::Vec3::sZero();
 		float falling = 0.0f;
 		double since = s.now - body->velocityAt;
 		if (body->velocityAt >= 0.0 && since > 0.0 && since < FreshVelocity) {
 			JPH::Vec3 change = (velocity - body->lastVelocity) / float(since);
-			if (change.GetZ() > -FreeFallHigh && change.GetZ() < -FreeFallLow) {
-				falling = change.GetZ();
+			if (!hangs) {
+				if (change.GetZ() > -FreeFallHigh && change.GetZ() < -FreeFallLow) {
+					falling = change.GetZ();
+				}
+				change.SetZ(0.0f);
 			}
-			change.SetZ(0.0f);
 			if (change.Length() <= MaximumAcceleration) {
 				braking = (change + body->braking) * 0.5f;
 			}
 		}
 		body->braking = braking;
-		if (JPH::Vec3(velocity.GetX(), velocity.GetY(), 0.0f).Dot(braking) >= 0.0f) {
+		if (!hangs && JPH::Vec3(velocity.GetX(), velocity.GetY(), 0.0f).Dot(braking) >= 0.0f) {
 			braking = JPH::Vec3::sZero();
 		}
 		body->lastVelocity = velocity;
@@ -325,12 +343,12 @@ void syncBodies() {
 		if (arrives) {
 			turned = angleBetween(rotation, body->heading);
 		} else if (spin.Length() <= BlurSpin) {
-			float later = angleBetween(turnBy(spin, float(remaining)) * rotation, foretold(*body, remaining));
+			float later = hinged ? 0.0f : angleBetween(turnBy(spin, float(remaining)) * rotation, foretold(*body, remaining));
 			turned = std::max(angleBetween(rotation, foretold(*body, 0.0)), later * ForesightShare);
 		}
 		turned /= std::min(body->syncError / body->reach, MaximumTurn);
 		float urgency = std::max(std::max(strayed, turned), arrives && (moving || turning) ? 1.0f : 0.0f);
-		if (!braking.IsNearZero() && remaining > 0.0) {
+		if (!hangs && !braking.IsNearZero() && remaining > 0.0) {
 			JPH::Vec3 arm(position - bodies.GetCenterOfMassPosition(id));
 			JPH::Vec3 stop = travel(velocity, braking, spin, arm, settle(velocity, braking, float(remaining)));
 			Vector3 stopAt = current + Vector3(stop.GetX(), stop.GetY(), 0.0f);
@@ -339,7 +357,7 @@ void syncBodies() {
 		if (urgency < 1.0f) {
 			continue;
 		}
-		due.push_back({ id, body, urgency, turned >= 1.0f, moving, turning, braking + JPH::Vec3(0.0f, 0.0f, falling) });
+		due.push_back({ id, body, urgency, turned >= 1.0f, moving, turning, hangs, braking + JPH::Vec3(0.0f, 0.0f, falling) });
 	}
 	std::sort(due.begin(), due.end(), [](const Due& first, const Due& second) {
 		return first.urgency > second.urgency;
@@ -354,15 +372,21 @@ void syncBodies() {
 		JPH::Quat rotation = bodies.GetRotation(entry.id);
 		JPH::Vec3 spin = bodies.GetAngularVelocity(entry.id);
 		Vector3 current = toPoint(position);
+		placeOnHinge(*body, current, rotation);
 		Vector3 client = clientPosition(*body);
-		float span = std::min(settle(velocity, entry.acceleration, horizon), std::max(LargestTurn / std::max(spin.Length(), 0.001f) - ClientLag, SpinMoveTime));
-		JPH::Vec3 arm(position - bodies.GetCenterOfMassPosition(entry.id));
-		JPH::Vec3 bend = JPH::Vec3(0.0f, 0.0f, entry.acceleration.GetZ()) + spin.Cross(spin.Cross(arm));
-		if (!bend.IsNearZero()) {
-			span = std::max(std::min(span, std::sqrt(8.0f * SagShare * body->syncError / bend.Length())), 1.0f / s.settings.rate);
+		float sag = SagShare * body->syncError;
+		float span = std::min(entry.hangs ? horizon : settle(velocity, entry.acceleration, horizon), std::max(LargestTurn / std::max(spin.Length(), 0.001f) - ClientLag, SpinMoveTime));
+		float share = 1.0f;
+		JPH::Vec3 motion;
+		if (!foreseeHinge(*body, sag, span, motion, spin)) {
+			JPH::Vec3 arm(position - bodies.GetCenterOfMassPosition(entry.id));
+			JPH::Vec3 bend = (entry.hangs ? entry.acceleration : JPH::Vec3(0.0f, 0.0f, entry.acceleration.GetZ())) + spin.Cross(spin.Cross(arm));
+			if (!bend.IsNearZero()) {
+				span = std::max(std::min(span, std::sqrt(8.0f * sag / bend.Length())), 1.0f / s.settings.rate);
+			}
+			motion = travel(velocity, entry.acceleration, spin, arm, span);
+			share = entry.moving ? freeShare(entry.id, *body, motion) : 1.0f;
 		}
-		JPH::Vec3 motion = travel(velocity, entry.acceleration, spin, arm, span);
-		float share = entry.moving ? freeShare(entry.id, *body, motion) : 1.0f;
 		float duration = std::max(span * share, 1.0f / s.settings.rate);
 		if (!entry.moving && !entry.turning) {
 			duration = std::min(duration, StillMoveTime);
@@ -386,12 +410,13 @@ void syncBodies() {
 
 void syncRest(Body& body) {
 	State& s = state();
-	if (body.sync == Sync::None) {
+	if (body.sync == Sync::None || swingsByItself(body)) {
 		return;
 	}
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	Vector3 rest = toPoint(bodies.GetPosition(body.id));
 	JPH::Quat rotation = bodies.GetRotation(body.id);
+	placeOnHinge(body, rest, rotation);
 	Vector3 client = clientPosition(body);
 	float distance = glm::distance(client, rest);
 	if (distance < Nudge) {
@@ -410,7 +435,12 @@ void syncTeleport(Body& body) {
 	place(body, toPoint(bodies.GetPosition(body.id)), nearestEuler(toEuler(bodies.GetRotation(body.id)), body.rotation));
 }
 
-float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, const JPH::BodyFilter& filter, const JPH::BroadPhaseLayerFilter& layers) {
+void resumeSync(Body& body) {
+	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
+	rest(body, clientPosition(body), nearestEuler(toEuler(bodies.GetRotation(body.id)), body.rotation));
+}
+
+float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, const JPH::BodyFilter& filter, const JPH::BroadPhaseLayerFilter& layers, JPH::BodyID* met) {
 	if (way.IsNearZero()) {
 		return 1.0f;
 	}
@@ -418,6 +448,9 @@ float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, co
 	JPH::ShapeCastSettings settings;
 	FirstImpact impact(way);
 	state().system->GetNarrowPhaseQuery().CastShape(cast, settings, from.GetTranslation(), impact, layers, {}, filter);
+	if (met != nullptr) {
+		*met = impact.met;
+	}
 	return impact.share;
 }
 
@@ -454,7 +487,7 @@ void returnShot() {
 	auto due = std::partition(s.shots.begin(), s.shots.end(), [&](const Shot& shot) { return s.now < shot.at + ReturnDelay; });
 	for (auto shot = due; shot != s.shots.end(); ++shot) {
 		Body* body = findBody(shot->phys);
-		if (body == nullptr || body->id != shot->id || body->sync == Sync::None) {
+		if (body == nullptr || body->id != shot->id || body->sync == Sync::None || swingsByItself(*body)) {
 			continue;
 		}
 		if (body->duration > 0.0 && body->sentAt + body->duration > shot->at) {

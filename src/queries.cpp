@@ -1114,7 +1114,7 @@ cell AMX_NATIVE_CALL A3D_CreateExplosion(AMX* amx, const cell* params) {
 		float distance = offset.Length();
 		JPH::Vec3 direction = distance > 0.01f ? offset / distance : JPH::Vec3::sAxisZ();
 		float share = 1.0f - distance / radius;
-		const Body* body = findBody(indexOf(bodies.GetUserData(id)));
+		Body* body = findBody(indexOf(bodies.GetUserData(id)));
 		if (share <= 0.0f || body == nullptr) {
 			continue;
 		}
@@ -1124,6 +1124,7 @@ cell AMX_NATIVE_CALL A3D_CreateExplosion(AMX* amx, const cell* params) {
 			float ease = body->mass * spin.Dot(bodies.GetInverseInertia(id).Multiply3x3(spin)) / spin.LengthSq();
 			spin *= std::min(ease, 1.0f);
 		}
+		driveDoor(*body);
 		bodies.AddLinearAndAngularVelocity(id, speed, spin);
 		++pushed;
 	}

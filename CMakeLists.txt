@@ -83,6 +83,7 @@ add_library(3DAndreasCore STATIC
     src/discs.cpp
     src/geometry.cpp
     src/hull.cpp
+    src/joints.cpp
     src/log.cpp
     src/map.cpp
     src/models.cpp

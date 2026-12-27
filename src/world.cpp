@@ -155,7 +155,7 @@ public:
 		if ((other & MapGroup) != 0) {
 			return mapMatches(other & ~MapGroup, s.bodyContexts[one]) && accepts(first, second) && accepts(second, first);
 		}
-		return s.bodyContexts[one].matches(s.bodyContexts[other]) && accepts(first, second) && accepts(second, first);
+		return s.bodyContexts[one].matches(s.bodyContexts[other]) && accepts(first, second) && accepts(second, first) && !hinged(one, other);
 	}
 };
 

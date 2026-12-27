@@ -94,6 +94,7 @@
  */
 
 #define INVALID_PHYSIC_ID               (Physic:-1)
+#define INVALID_JOINT_ID                (Joint:-1)
 
 enum A3D_HIT {
     A3D_HIT_MAP,
@@ -850,6 +851,234 @@ native A3D_GetObjectID(Physic:physicid);
  *             - `false` `physicid` is not a moving physics object
  */
 native bool:A3D_AttachDynamicObject(Physic:physicid, {DynamicObject, _}:objectid);
+
+/**
+ * @brief      Hang a moving physics object on an axis, as a gate on its hinges or a sign on its rod, so
+ *             it only turns about it.
+ *
+ * What pushes it turns it, and its weight does too when the axis does not stand upright. It counts its
+ * angle from how it is turned now, which is closed, and `A3D_SetPosition` and `A3D_SetRotation` hang it
+ * again where they put it, closed. One that scrapes the map as it turns needs `A3D_SetCollisions`.
+ *
+ * The map holds it, or a physics object, a player, a vehicle or an actor, which it passes through. The
+ * place and the axis are then offsets on the axes of that one, and players and actors do not turn.
+ *
+ * @param      physicid  Physics object to hang.
+ * @param      x         A place on the axis, on the X axis.
+ * @param      y         A place on the axis, on the Y axis.
+ * @param      z         A place on the axis, on the Z axis.
+ * @param      axisX     Direction of the axis, on the X axis.
+ * @param      axisY     Direction of the axis, on the Y axis.
+ * @param      axisZ     Direction of the axis, on the Z axis.
+ * @param      lowest    As far as it turns one way, in degrees from `-180.0` to `0.0`.
+ * @param      highest   As far as it turns the other way, in degrees from `0.0` to `180.0`.
+ * @param      holder    What holds it.
+ * @param      holderid  The physics object, player, vehicle or actor that holds it.
+ *
+ * @return     - the id of the joint
+ *             - `INVALID_JOINT_ID` `physicid` is not a moving physics object or hangs on a hinge already,
+ *               what is to hold it does not exist, or a number is out of range
+ */
+native Joint:A3D_CreateHinge(Physic:physicid, Float:x, Float:y, Float:z, Float:axisX = 0.0, Float:axisY = 0.0, Float:axisZ = 1.0, Float:lowest = -180.0, Float:highest = 180.0, A3D_HIT:holder = A3D_HIT_MAP, holderid = 0);
+
+/**
+ * @brief      Hang a moving physics object as the game hangs its doors, about its own Z axis at its
+ *             origin, where the door models have their hinges.
+ *
+ * It weighs what the doors of the game do, opens to both sides, closes by itself and passes through the
+ * map and static objects, so it never scrapes its frame. Off its hinges it is what it was before.
+ *
+ * The game swings the models `1491`, `1492`, `1494`, `1499`, `1502` and `1523` on the screen of each
+ * player by itself, by the same rules, so those cost no traffic on the map and open to players even when
+ * they are locked. A door to be locked takes a model the game keeps shut, such as `1495`.
+ *
+ * @param      physicid  Physics object to hang, closed.
+ * @param      opening   As far as it opens to each side, in degrees.
+ * @param      holder    What holds it.
+ * @param      holderid  The physics object, player, vehicle or actor that holds it.
+ *
+ * @return     - the id of the joint
+ *             - `INVALID_JOINT_ID` `physicid` is not a moving physics object or hangs on a hinge already,
+ *               what is to hold it does not exist, or `opening` is negative
+ */
+native Joint:A3D_CreateDoor(Physic:physicid, Float:opening = 108.0, A3D_HIT:holder = A3D_HIT_MAP, holderid = 0);
+
+/**
+ * @brief      Hang a moving physics object by a rope, which pulls it and never pushes.
+ *
+ * Tied where it holds the object, with no length, it is a pivot the object turns about every way. The
+ * rope itself is not shown. The objects `19087`, `19088` and `19089` look like one.
+ *
+ * The map holds it, or a physics object, a player, a vehicle or an actor, and then the place is an offset
+ * on the axes of that one. Players and actors do not turn.
+ *
+ * @param      physicid  Physics object to hang.
+ * @param      x         Where the rope is tied, on the X axis.
+ * @param      y         Where the rope is tied, on the Y axis.
+ * @param      z         Where the rope is tied, on the Z axis.
+ * @param      length    Length of the rope in metres, `0.0` for the distance to the object now.
+ * @param      offsetX   Where the rope holds the object, on its own X axis.
+ * @param      offsetY   Where the rope holds the object, on its own Y axis.
+ * @param      offsetZ   Where the rope holds the object, on its own Z axis.
+ * @param      holder    What the rope is tied to.
+ * @param      holderid  The physics object, player, vehicle or actor the rope is tied to.
+ *
+ * @return     - the id of the joint
+ *             - `INVALID_JOINT_ID` `physicid` is not a moving physics object, what is to hold it does not
+ *               exist, or a number is out of range
+ */
+native Joint:A3D_CreateRope(Physic:physicid, Float:x, Float:y, Float:z, Float:length = 0.0, Float:offsetX = 0.0, Float:offsetY = 0.0, Float:offsetZ = 0.0, A3D_HIT:holder = A3D_HIT_MAP, holderid = 0);
+
+/**
+ * @brief      Let go of what a hinge or a rope holds.
+ *
+ * @param      jointid   Joint to destroy.
+ *
+ * @return     - `true` it was destroyed
+ *             - `false` `jointid` is not a joint
+ */
+native bool:A3D_DestroyJoint(Joint:jointid);
+
+/**
+ * @brief      Whether a joint exists. It goes with either end: the object it holds, or the object, player,
+ *             vehicle or actor that holds it.
+ *
+ * @param      jointid   Joint to check.
+ *
+ * @return     - `true` it exists
+ *             - `false` it does not
+ */
+native bool:A3D_IsValidJoint(Joint:jointid);
+
+/**
+ * @brief      The hinge a moving physics object hangs on, such as that of the door a player looks at.
+ *
+ * @param      physicid  Physics object to read.
+ *
+ * @return     - the id of the joint
+ *             - `INVALID_JOINT_ID` it hangs on none, or `physicid` is not a physics object
+ */
+native Joint:A3D_GetHinge(Physic:physicid);
+
+/**
+ * @brief      Set how much a joint holds before it breaks.
+ *
+ * A mass of 100 kilograms at rest takes 981 newtons, half as much again while it is wound up, up to three
+ * times that as it swings and more when it is caught in a fall or hit. `A3D_OnJointBroken` is called when
+ * the joint breaks.
+ *
+ * @param      jointid   Joint to change.
+ * @param      force     Newtons it holds, or `0.0` for any, as it starts.
+ *
+ * @return     - `true` it was set
+ *             - `false` `jointid` is not a joint, or `force` is negative
+ */
+native bool:A3D_SetJointStrength(Joint:jointid, Float:force);
+
+/**
+ * @brief      How far a hinge is turned.
+ *
+ * @param      jointid   Hinge to read.
+ *
+ * @return     - the angle in degrees, `0.0` closed and positive to the left about an axis that points up
+ *             - `0.0` `jointid` is not a hinge
+ */
+native Float:A3D_GetHingeAngle(Joint:jointid);
+
+/**
+ * @brief      Turn a hinge to an angle and hold it there, as a motor does.
+ *
+ * It is as strong as it takes to turn the object. Players and light objects are pushed out of the way, and
+ * a wall or a vehicle stops it until the way is clear. `A3D_OnMoved` is called when it arrives, and
+ * `A3D_LockHinge` lets go of it with `false`.
+ *
+ * @param      jointid   Hinge to turn.
+ * @param      angle     Angle to turn to, in degrees, within the limits of the hinge.
+ * @param      speed     Speed in degrees per second.
+ *
+ * @return     - the milliseconds it takes with nothing in the way
+ *             - `0` it is there already, `jointid` is not a hinge, or `speed` is not above zero
+ */
+native A3D_TurnHinge(Joint:jointid, Float:angle, Float:speed);
+
+/**
+ * @brief      Lock a hinge, or let it turn again.
+ *
+ * One that closes by itself, such as a door, locks once it has closed. Any other stays how it is turned.
+ *
+ * @param      jointid   Hinge to change.
+ * @param      locked    Whether it is locked.
+ *
+ * @return     - `true` it was set
+ *             - `false` `jointid` is not a hinge
+ */
+native bool:A3D_LockHinge(Joint:jointid, bool:locked = true);
+
+/**
+ * @brief      Whether a hinge is locked, by `A3D_LockHinge` or where `A3D_TurnHinge` took it.
+ *
+ * @param      jointid   Hinge to check.
+ *
+ * @return     - `true` it is locked
+ *             - `false` it is not, or `jointid` is not a hinge
+ */
+native bool:A3D_IsHingeLocked(Joint:jointid);
+
+/**
+ * @brief      Set how far a hinge turns.
+ *
+ * @param      jointid   Hinge to change.
+ * @param      lowest    As far as it turns one way, in degrees from `-180.0` to `0.0`.
+ * @param      highest   As far as it turns the other way, in degrees from `0.0` to `180.0`.
+ * @param      bounce    Share of its speed it comes back with, from `0.0` to `1.0`. Starts at `0.0`, and at
+ *                       `0.2` on a door.
+ *
+ * @return     - `true` it was set
+ *             - `false` `jointid` is not a hinge, or a number is out of range
+ */
+native bool:A3D_SetHingeLimits(Joint:jointid, Float:lowest, Float:highest, Float:bounce = 0.2);
+
+/**
+ * @brief      Have a hinge close by itself.
+ *
+ * It swings past closed and back until the air takes its speed, as much as `A3D_SetDamping` says. The
+ * doors of the game have `1.0` there. A locked hinge stays closed the first time it gets there.
+ *
+ * @param      jointid   Hinge to change.
+ * @param      strength  How hard it is pulled closed, in degrees per second squared, or `0.0` for not at
+ *                       all. The last 17 degrees pull less and less. A door of the game has `86.0`.
+ * @param      speed     How fast the pull closes it, in degrees per second. A door of the game has `57.0`.
+ *
+ * @return     - `true` it was set
+ *             - `false` `jointid` is not a hinge, or a number is negative
+ */
+native bool:A3D_SetHingePull(Joint:jointid, Float:strength, Float:speed);
+
+/**
+ * @brief      Change the length of a rope at once, or wind it in or out.
+ *
+ * It is as strong as it takes to lift the object, and gets to its speed and loses it by five metres per
+ * second each second, so a load does not hop when it stops. `A3D_OnMoved` is called when a rope that
+ * winds has the length.
+ *
+ * @param      jointid   Rope to change.
+ * @param      length    Length to go to, in metres.
+ * @param      speed     Speed in metres per second, or `0.0` for at once.
+ *
+ * @return     - the milliseconds it takes
+ *             - `0` it has the length at once, `jointid` is not a rope, or a number is out of range
+ */
+native A3D_SetRopeLength(Joint:jointid, Float:length, Float:speed = 0.0);
+
+/**
+ * @brief      The length of a rope.
+ *
+ * @param      jointid   Rope to read.
+ *
+ * @return     - the length in metres
+ *             - `0.0` `jointid` is not a rope
+ */
+native Float:A3D_GetRopeLength(Joint:jointid);
 
 /**
  * @brief      Keep a number on a physics object, such as the item it stands for.
@@ -2772,11 +3001,20 @@ forward A3D_OnCollided(Physic:physicid, A3D_HIT:type, hitid, Float:x, Float:y, F
 forward A3D_OnStopped(Physic:physicid, Float:x, Float:y, Float:z);
 
 /**
- * @brief      A static object or zone reached the end of the move `A3D_MoveObject` gave it.
+ * @brief      A static object or zone reached the end of the move `A3D_MoveObject` gave it, or a moving
+ *             object is where `A3D_TurnHinge` or `A3D_SetRopeLength` took it.
  *
- * @param      physicid  Static object or zone that arrived.
+ * @param      physicid  Physics object that arrived.
  */
 forward A3D_OnMoved(Physic:physicid);
+
+/**
+ * @brief      A joint had to hold more than `A3D_SetJointStrength` allows and broke.
+ *
+ * @param      jointid   Joint that broke, which no longer exists.
+ * @param      physicid  Physics object it held.
+ */
+forward A3D_OnJointBroken(Joint:jointid, Physic:physicid);
 
 /**
  * @brief      A moving physics object entered a zone.

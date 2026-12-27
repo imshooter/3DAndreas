@@ -175,7 +175,11 @@ cell AMX_NATIVE_CALL A3D_SetVelocity(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(velocity)) {
 		return false;
 	}
-	bodies().SetLinearVelocity(body->id, JPH::Vec3(velocity.x, velocity.y, velocity.z));
+	JPH::Vec3 speed(velocity.x, velocity.y, velocity.z);
+	driveDoor(*body);
+	if (!moveOnHinge(*body, speed)) {
+		bodies().SetLinearVelocity(body->id, speed);
+	}
 	bodies().ActivateBody(body->id);
 	return true;
 }
@@ -212,6 +216,7 @@ cell AMX_NATIVE_CALL A3D_ApplyImpulse(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(impulse / body->mass)) {
 		return false;
 	}
+	driveDoor(*body);
 	bodies().AddImpulse(body->id, JPH::Vec3(impulse.x, impulse.y, impulse.z));
 	return true;
 }
@@ -235,6 +240,7 @@ cell AMX_NATIVE_CALL A3D_ApplyImpulseAt(AMX* amx, const cell* params) {
 		if (!finite(Vector3(turn.GetX(), turn.GetY(), turn.GetZ()))) {
 			return false;
 		}
+		driveDoor(*body);
 		locked.AddImpulse(push, toJoltPoint(point));
 	}
 	bodies().ActivateBody(body->id);
@@ -247,7 +253,11 @@ cell AMX_NATIVE_CALL A3D_SetSpin(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(spin)) {
 		return false;
 	}
-	bodies().SetAngularVelocity(body->id, JPH::Vec3(spin.x, spin.y, spin.z));
+	JPH::Vec3 turn(spin.x, spin.y, spin.z);
+	driveDoor(*body);
+	if (!turnOnHinge(*body, turn)) {
+		bodies().SetAngularVelocity(body->id, turn);
+	}
 	bodies().ActivateBody(body->id);
 	return true;
 }
@@ -273,6 +283,7 @@ cell AMX_NATIVE_CALL A3D_SetAcceleration(AMX* amx, const cell* params) {
 	if (body == nullptr || !finite(acceleration * std::max(body->mass, 1.0f))) {
 		return false;
 	}
+	driveDoor(*body);
 	setAcceleration(params[1], JPH::Vec3(acceleration.x, acceleration.y, acceleration.z));
 	bodies().ActivateBody(body->id);
 	return true;
@@ -356,6 +367,7 @@ cell AMX_NATIVE_CALL A3D_SetWorld(AMX* amx, const cell* params) {
 		return false;
 	}
 	body->world = params[2];
+	loosenJoints(body->id);
 	regroupBody(*body);
 	if (body->kind == Kind::Object) {
 		bodies().ActivateBody(body->id);
@@ -374,6 +386,7 @@ cell AMX_NATIVE_CALL A3D_SetInterior(AMX* amx, const cell* params) {
 		return false;
 	}
 	body->interior = params[2];
+	loosenJoints(body->id);
 	regroupBody(*body);
 	if (body->kind == Kind::Object) {
 		bodies().ActivateBody(body->id);
@@ -402,6 +415,7 @@ cell AMX_NATIVE_CALL A3D_SetPosition(AMX* amx, const cell* params) {
 		return false;
 	}
 	stopTravel(params[1]);
+	JPH::RMat44 before = bodies().GetWorldTransform(body->id);
 	if (body->kind != Kind::Zone) {
 		wakeAround(body->id);
 	}
@@ -410,6 +424,8 @@ cell AMX_NATIVE_CALL A3D_SetPosition(AMX* amx, const cell* params) {
 		wakeAround(body->id);
 		state().walkUpdates.bodyChanged(params[1]);
 	}
+	rehang(*body);
+	carryHeld(body->id, before);
 	syncTeleport(*body);
 	return true;
 }
@@ -429,6 +445,7 @@ cell AMX_NATIVE_CALL A3D_SetRotation(AMX* amx, const cell* params) {
 		return false;
 	}
 	stopTravel(params[1]);
+	JPH::RMat44 before = bodies().GetWorldTransform(body->id);
 	if (body->kind != Kind::Zone) {
 		wakeAround(body->id);
 	}
@@ -437,6 +454,8 @@ cell AMX_NATIVE_CALL A3D_SetRotation(AMX* amx, const cell* params) {
 		wakeAround(body->id);
 		state().walkUpdates.bodyChanged(params[1]);
 	}
+	rehang(*body);
+	carryHeld(body->id, before);
 	syncTeleport(*body);
 	return true;
 }
@@ -719,6 +738,7 @@ void registerNatives(AMX* amx) {
 	registerWalkNatives(amx);
 	registerWalkNodeNatives(amx);
 	registerDiscNatives(amx);
+	registerJointNatives(amx);
 }
 
 }

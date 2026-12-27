@@ -132,7 +132,7 @@ void updateVehicles(float elapsed) {
 			continue;
 		}
 		bool wasNear = s.vehicleNear[vehicleid] != 0;
-		bool pushes = livelyNear(position, world, interior, s.vehicleNear[vehicleid]);
+		bool pushes = livelyNear(position, world, interior, s.vehicleNear[vehicleid]) || holds(id);
 		if (fresh) {
 			if (pushes) {
 				double time = s.now - s.vehicleSeenAt[vehicleid];
@@ -208,6 +208,9 @@ void removeVehicle(int vehicleid) {
 		return;
 	}
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	if (holds(s.vehicleBodies[vehicleid])) {
+		loosenJoints(s.vehicleBodies[vehicleid]);
+	}
 	wakeAround(s.vehicleBodies[vehicleid]);
 	bodies.RemoveBody(s.vehicleBodies[vehicleid]);
 	bodies.DestroyBody(s.vehicleBodies[vehicleid]);
