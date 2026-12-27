@@ -15,17 +15,47 @@
  * - `/spot` moves the player to a free spot on the ground nearby.
  * - `/throw` marks where a grenade thrown where the camera looks would land.
  * - `/blast` pushes every physics object within ten metres away.
+ * - `/door` puts up a wall with a door of the game in it, and `/door 1495` one with that model.
+ * - `/gate` hangs a gate that opens to both sides and closes by itself.
+ * - `/lock` locks the door or the gate the camera looks at, or unlocks it.
+ * - `/barrier` puts up a barrier, and `/raise` raises or lowers it.
+ * - `/crane` hangs a crate from a rope, and `/cut` lets it fall.
  * - `/clear` destroys the objects the player created.
  *
  * The playground keeps the last `PLAYGROUND_OBJECTS` objects and destroys the oldest to make room.
  */
 
-#define PLAYGROUND_OBJECTS 64
-#define PLAYGROUND_OWNER 0
+#define PLAYGROUND_OBJECTS (64)
+#define PLAYGROUND_OWNER (0)
+#define PLAYGROUND_PROP (1)
+
+#define WALL_MODEL (19383)
+#define WALL_MIDDLE (1.75)
+#define DOOR_MODEL (1502)
+#define DOOR_HINGE (0.74)
+
+#define GATE_MODEL (19870)
+#define GATE_MIDDLE (1.85)
+#define GATE_REACH (2.4)
+#define GATE_MASS (40.0)
+
+#define BARRIER_MODEL (968)
+#define BARRIER_POST_MODEL (966)
+#define BARRIER_HEIGHT (0.75)
+#define BARRIER_REACH (3.5)
+
+#define LOAD_MODEL (3798)
+#define LOAD_HEIGHT (2.0)
+#define LOAD_MASS (400.0)
+#define ROPE_MODEL (19088)
+#define ROPE_LENGTH (2.986)
+#define CRANE_HEIGHT (6.0)
 
 static
     Physic:gObjects[PLAYGROUND_OBJECTS] = { INVALID_PHYSIC_ID, ... },
-    gNextObject
+    gNextObject,
+    Joint:gBarrier = INVALID_JOINT_ID,
+    Joint:gCrane = INVALID_JOINT_ID
 ;
 
 static const gHitName[A3D_HIT][] = {
@@ -38,11 +68,36 @@ static const gHitName[A3D_HIT][] = {
     "an actor"
 };
 
-static stock Keep(playerid, Physic:physicid) {
-    A3D_DestroyObject(gObjects[gNextObject]);
+static stock Discard(slot) {
+    if (!A3D_IsValidObject(gObjects[slot])) {
+        return;
+    }
+
+    DestroyObject(A3D_GetExtra(gObjects[slot], PLAYGROUND_PROP));
+    A3D_DestroyObject(gObjects[slot]);
+    gObjects[slot] = INVALID_PHYSIC_ID;
+}
+
+/**
+ * `prop` is an object that goes with the physics object, such as the rope it hangs from.
+ */
+static stock Keep(playerid, Physic:physicid, prop = INVALID_OBJECT_ID) {
+    Discard(gNextObject);
     A3D_SetExtra(physicid, PLAYGROUND_OWNER, playerid);
+    A3D_SetExtra(physicid, PLAYGROUND_PROP, prop);
     gObjects[gNextObject] = physicid;
     gNextObject = (gNextObject + 1) % PLAYGROUND_OBJECTS;
+}
+
+/**
+ * The ground `distance` metres in front of a player, `aside` metres to their right.
+ */
+static stock GetSpotInFront(playerid, Float:distance, Float:aside, &Float:x, &Float:y, &Float:z, &Float:angle) {
+    GetPlayerPos(playerid, x, y, z);
+    GetPlayerFacingAngle(playerid, angle);
+    x += aside * floatcos(angle, degrees) - distance * floatsin(angle, degrees);
+    y += aside * floatsin(angle, degrees) + distance * floatcos(angle, degrees);
+    A3D_FindGround(x, y, z + 1.0, z);
 }
 
 static stock ThrowBall(playerid) {
@@ -275,6 +330,167 @@ static stock Blast(playerid) {
     SendClientMessage(playerid, -1, message);
 }
 
+static stock BuildDoor(playerid, modelid) {
+    new
+        Float:x,
+        Float:y,
+        Float:z,
+        Float:angle
+    ;
+
+    GetSpotInFront(playerid, 3.0, -DOOR_HINGE, x, y, z, angle);
+
+    new const
+        worldid = GetPlayerVirtualWorld(playerid),
+        Physic:door = A3D_CreateObject(modelid, x, y, z, 0.0, 0.0, angle, .worldid = worldid)
+    ;
+
+    if (A3D_CreateDoor(door) == INVALID_JOINT_ID) {
+        SendClientMessage(playerid, -1, "That model cannot be a door.");
+
+        return;
+    }
+
+    Keep(playerid, door);
+    x += DOOR_HINGE * floatcos(angle, degrees);
+    y += DOOR_HINGE * floatsin(angle, degrees);
+    z += WALL_MIDDLE;
+    angle -= 90.0;
+    Keep(
+        playerid,
+        A3D_CreateStaticObject(WALL_MODEL, x, y, z, 0.0, 0.0, angle, .worldid = worldid),
+        CreateObject(WALL_MODEL, x, y, z, 0.0, 0.0, angle)
+    );
+}
+
+static stock BuildGate(playerid) {
+    new
+        Float:x,
+        Float:y,
+        Float:z,
+        Float:angle
+    ;
+
+    GetSpotInFront(playerid, 4.0, -GATE_REACH, x, y, z, angle);
+    z += GATE_MIDDLE;
+
+    new const
+        Physic:gate = A3D_CreateObject(GATE_MODEL, x, y, z, 0.0, 0.0, angle, GATE_MASS, GetPlayerVirtualWorld(playerid)),
+        Joint:hinge = A3D_CreateHinge(gate, x, y, z, .lowest = -90.0, .highest = 90.0)
+    ;
+
+    A3D_SetCollisions(gate, A3D_COLLIDE_ALL & ~A3D_COLLIDE_MAP);
+    A3D_SetDamping(gate, 1.0, 1.0);
+    A3D_SetHingePull(hinge, 40.0, 30.0);
+    Keep(playerid, gate);
+}
+
+static stock BuildBarrier(playerid) {
+    new
+        Float:x,
+        Float:y,
+        Float:z,
+        Float:angle
+    ;
+
+    GetSpotInFront(playerid, 4.0, -BARRIER_REACH, x, y, z, angle);
+
+    new const
+        Physic:arm = A3D_CreateObject(BARRIER_MODEL, x, y, z + BARRIER_HEIGHT, 0.0, 90.0, angle, .worldid = GetPlayerVirtualWorld(playerid))
+    ;
+
+    gBarrier = A3D_CreateHinge(
+        arm,
+
+        x,
+        y,
+        z + BARRIER_HEIGHT,
+
+        floatsin(angle, degrees),
+        -floatcos(angle, degrees),
+        0.0,
+
+        .lowest = 0.0,
+        .highest = 90.0
+    );
+    A3D_LockHinge(gBarrier);
+    Keep(playerid, arm, CreateObject(BARRIER_POST_MODEL, x, y, z, 0.0, 0.0, angle + 180.0));
+}
+
+static stock RaiseBarrier(playerid) {
+    if (!A3D_IsValidJoint(gBarrier)) {
+        SendClientMessage(playerid, -1, "There is no barrier. Put one up with /barrier.");
+
+        return;
+    }
+
+    A3D_TurnHinge(gBarrier, A3D_GetHingeAngle(gBarrier) < 45.0 ? 90.0 : 0.0, 45.0);
+}
+
+static stock BuildCrane(playerid) {
+    new const
+        Float:reach = LOAD_HEIGHT + ROPE_LENGTH
+    ;
+
+    new
+        Float:x,
+        Float:y,
+        Float:z,
+        Float:angle
+    ;
+
+    GetSpotInFront(playerid, 6.0, 0.0, x, y, z, angle);
+    z += CRANE_HEIGHT;
+
+    new const
+        Physic:load = A3D_CreateObject(LOAD_MODEL, x, y, z - reach, 0.0, 0.0, angle, LOAD_MASS, GetPlayerVirtualWorld(playerid)),
+        rope = CreateObject(ROPE_MODEL, x, y, z, 0.0, 0.0, angle)
+    ;
+
+    AttachObjectToObject(rope, A3D_GetObjectID(load), 0.0, 0.0, reach, 0.0, 0.0, 0.0);
+    gCrane = A3D_CreateRope(load, x, y, z, .offsetZ = reach);
+    Keep(playerid, load, rope);
+}
+
+static stock CutLoose(playerid) {
+    if (!A3D_DestroyJoint(gCrane)) {
+        SendClientMessage(playerid, -1, "Nothing hangs. Hang a crate with /crane.");
+
+        return;
+    }
+
+    gCrane = INVALID_JOINT_ID;
+}
+
+static stock Lock(playerid) {
+    new
+        Float:x,
+        Float:y,
+        Float:z,
+        A3D_HIT:type,
+        hitid
+    ;
+
+    if (!A3D_GetPlayerTarget(playerid, x, y, z, type, hitid) || type != A3D_HIT_OBJECT) {
+        SendClientMessage(playerid, -1, "Look at a door or a gate.");
+
+        return;
+    }
+
+    new const
+        Joint:hinge = A3D_GetHinge(Physic:hitid),
+        bool:locked = !A3D_IsHingeLocked(hinge)
+    ;
+
+    if (!A3D_LockHinge(hinge, locked)) {
+        SendClientMessage(playerid, -1, "It hangs on no hinge.");
+
+        return;
+    }
+
+    SendClientMessage(playerid, -1, locked ? "Locked. The six models the game swings by itself, such as 1502, open anyway." : "Unlocked.");
+}
+
 static stock Clear(playerid) {
     new
         count,
@@ -290,8 +506,7 @@ static stock Clear(playerid) {
             continue;
         }
 
-        A3D_DestroyObject(gObjects[i]);
-        gObjects[i] = INVALID_PHYSIC_ID;
+        Discard(i);
         ++count;
     }
 
@@ -300,7 +515,8 @@ static stock Clear(playerid) {
 }
 
 public OnFilterScriptInit() {
-    print("3DAndreas playground: /ball /crate /look /ground /inside /water /spot /throw /blast /clear");
+    print("3DAndreas playground: /ball /crate /look /ground /inside /water /spot /throw /blast");
+    print("  /door /gate /lock /barrier /raise /crane /cut /clear");
 
     return 1;
 }
@@ -356,6 +572,52 @@ public OnPlayerCommandText(playerid, cmdtext[]) {
 
     if (strcmp(cmdtext, "/blast", true) == 0) {
         Blast(playerid);
+
+        return 1;
+    }
+
+    if (strcmp(cmdtext, "/door", true, 5) == 0) {
+        new const
+            modelid = strval(cmdtext[5])
+        ;
+
+        BuildDoor(playerid, modelid == 0 ? DOOR_MODEL : modelid);
+
+        return 1;
+    }
+
+    if (strcmp(cmdtext, "/gate", true) == 0) {
+        BuildGate(playerid);
+
+        return 1;
+    }
+
+    if (strcmp(cmdtext, "/lock", true) == 0) {
+        Lock(playerid);
+
+        return 1;
+    }
+
+    if (strcmp(cmdtext, "/barrier", true) == 0) {
+        BuildBarrier(playerid);
+
+        return 1;
+    }
+
+    if (strcmp(cmdtext, "/raise", true) == 0) {
+        RaiseBarrier(playerid);
+
+        return 1;
+    }
+
+    if (strcmp(cmdtext, "/crane", true) == 0) {
+        BuildCrane(playerid);
+
+        return 1;
+    }
+
+    if (strcmp(cmdtext, "/cut", true) == 0) {
+        CutLoose(playerid);
 
         return 1;
     }
