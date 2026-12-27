@@ -449,7 +449,8 @@ struct State {
 	std::vector<int> playerInteriors;
 	std::vector<Vector3> playerSeen;
 	std::vector<double> playerSeenAt;
-	std::vector<float> playerPace;
+	std::vector<Vector3> playerPace;
+	std::vector<double> playerPaceEnds;
 	std::unordered_map<int, JPH::ShapeRefC> vehicleShapes;
 	std::vector<JPH::BodyID> vehicleBodies;
 	std::vector<int> vehicleModels;
@@ -817,6 +818,12 @@ bool stopTravel(int index);
  * @brief      Remove every body a script created.
  */
 void forgetScript(AMX* amx);
+
+/**
+ * @brief      How much of a way a shape goes before it meets something head on, `1.0` when nothing is
+ *             there. What it only grazes or already leaves does not count.
+ */
+float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, const JPH::BodyFilter& filter, const JPH::BroadPhaseLayerFilter& layers = {});
 
 void removePlayer(int playerid);
 

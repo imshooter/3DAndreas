@@ -26,6 +26,8 @@ enum class Native {
 	GetPlayerVirtualWorld,
 	GetPlayerInterior,
 	GetPlayerVehicleID,
+	GetPlayerKeys,
+	GetPlayerFacingAngle,
 	GetPlayerCameraPos,
 	GetPlayerCameraFrontVector,
 	GetPlayerCameraZoom,

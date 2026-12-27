@@ -2846,7 +2846,8 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
     forward @A3D_ServerNatives();
     public @A3D_ServerNatives() {
         new
-            Float:value
+            Float:value,
+            keys
         ;
 
         GetPlayerPoolSize();
@@ -2858,6 +2859,8 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
         GetPlayerVirtualWorld(0);
         GetPlayerInterior(0);
         GetPlayerVehicleID(0);
+        GetPlayerKeys(0, keys, keys, keys);
+        GetPlayerFacingAngle(0, value);
         GetPlayerCameraPos(0, value, value, value);
         GetPlayerCameraFrontVector(0, value, value, value);
         GetPlayerCameraZoom(0);

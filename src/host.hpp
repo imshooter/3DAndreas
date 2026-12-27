@@ -89,6 +89,18 @@ bool player(int playerid, PlayerView& view);
 bool aim(int playerid, AimView& view);
 
 /**
+ * What a player presses, as `GetPlayerKeys` gives it, and the way they face, in degrees.
+ */
+struct KeysView {
+	int keys = 0;
+	int upDown = 0;
+	int leftRight = 0;
+	float facing = 0.0f;
+};
+
+bool keys(int playerid, KeysView& view);
+
+/**
  * The vehicle a player sits in, `-1` on foot.
  */
 int playerVehicle(int playerid);

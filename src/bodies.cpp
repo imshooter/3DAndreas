@@ -27,9 +27,37 @@ constexpr float PlayerRadius = 0.35f;
 constexpr int MaxStepsPerTick = 4;
 constexpr float MinimumReach = 0.1f;
 constexpr float MinimumTravel = 0.001f;
-constexpr float PlayerMass = 80.0f;
-constexpr float PlayerCatchUp = 1.0f;
-constexpr float PlayerLag = 1.0f;
+
+/**
+ * The mass of a ped in the game, which counts an object as `PushedMass` times as heavy against a ped that
+ * pushes it.
+ */
+constexpr float PlayerMass = 70.0f;
+constexpr float PushedMass = 10.0f;
+
+/**
+ * The body of a player stands where the player is, to `PlayerSlack` metres, and goes as fast, so it pushes
+ * no harder.
+ */
+constexpr float PlayerSlack = 0.01f;
+
+/**
+ * How fast the peds of the game walk, jog and sprint, in metres a second, and the keys that say which.
+ */
+constexpr float WalkPace = 1.5f;
+constexpr float JogPace = 5.4f;
+constexpr float SprintPace = 9.0f;
+constexpr int KeySprint = 8;
+constexpr int KeyAim = 128;
+constexpr int KeyWalk = 1024;
+
+/**
+ * A player who gets on at less than `HeldUp` of their pace is held up by an object within `LeanReach`
+ * metres. Their body follows it for as far as they would go in `LeanLead` seconds.
+ */
+constexpr float HeldUp = 0.6f;
+constexpr float LeanReach = 0.1f;
+constexpr float LeanLead = 0.25f;
 
 /**
  * The spin of an object takes its furthest point to `FastestEdge` metres a second at most, so a small
@@ -168,11 +196,14 @@ public:
 		float speed = (first.GetPointVelocity(point) - second.GetPointVelocity(point)).Dot(manifold.mWorldSpaceNormal);
 		queueCollision(first, second, point, speed);
 		queueCollision(second, first, point, speed);
-		letThrough(first, second, manifold, settings);
+		press(first, second, manifold, settings);
 	}
 
 	void OnContactPersisted(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override {
-		letThrough(first, second, manifold, settings);
+		if (hasPlayer(first, second)) {
+			settings.mCombinedRestitution = 0.0f;
+		}
+		press(first, second, manifold, settings);
 	}
 
 	void OnContactRemoved(const JPH::SubShapeIDPair& pair) override {
@@ -184,12 +215,30 @@ public:
 	}
 
 private:
-	static void letThrough(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) {
-		if (manifold.mPenetrationDepth <= PressedDepth || settings.mIsSensor) {
+	static bool hasPlayer(const JPH::Body& first, const JPH::Body& second) {
+		return kindOf(first.GetUserData()) == Kind::Player || kindOf(second.GetUserData()) == Kind::Player;
+	}
+
+	static void press(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) {
+		if (settings.mIsSensor) {
 			return;
 		}
-		JPH::Vec3 way = manifold.mWorldSpaceNormal * (manifold.mPenetrationDepth + PressedDepth);
-		settings.mIsSensor = squeezes(first, second, way) || squeezes(second, first, -way);
+		if (hasPlayer(first, second)) {
+			weigh(first, second, settings.mInvMassScale2, settings.mInvInertiaScale2);
+			weigh(second, first, settings.mInvMassScale1, settings.mInvInertiaScale1);
+		}
+		if (manifold.mPenetrationDepth > PressedDepth) {
+			JPH::Vec3 way = manifold.mWorldSpaceNormal * (manifold.mPenetrationDepth + PressedDepth);
+			settings.mIsSensor = squeezes(first, second, way) || squeezes(second, first, -way);
+		}
+	}
+
+	static void weigh(const JPH::Body& pusher, const JPH::Body& object, float& mass, float& inertia) {
+		if (kindOf(pusher.GetUserData()) != Kind::Player || kindOf(object.GetUserData()) != Kind::Object) {
+			return;
+		}
+		mass = 1.0f / PushedMass;
+		inertia = 1.0f / PushedMass;
 	}
 };
 
@@ -255,7 +304,36 @@ void createPlayerBody(int playerid, Vector3 position, int world, int interior) {
 	s.playerInteriors[playerid] = interior;
 }
 
-void updatePlayers(float elapsed) {
+/**
+ * The game stops a player at what only the server moves, and then they send no speed. Their body walks on
+ * against it at the pace their keys ask for, as their ped does once it gives way.
+ */
+void leanOn(const host::PlayerView& player, const JPH::BodyID& id, JPH::RVec3Arg now, JPH::RVec3& target, JPH::Vec3& velocity) {
+	host::KeysView view;
+	if (player.bot || !host::keys(player.id, view) || (view.upDown == 0 && view.leftRight == 0) || !finite(view.facing)) {
+		return;
+	}
+	bool aims = (view.keys & KeyAim) != 0;
+	float pace = aims || (view.keys & KeyWalk) != 0 ? WalkPace : (view.keys & KeySprint) != 0 ? SprintPace : JogPace;
+	float facing = JPH::DegreesToRadians(view.facing) + (aims ? std::atan2(-float(view.leftRight), -float(view.upDown)) : 0.0f);
+	JPH::Vec3 way(-std::sin(facing), std::cos(facing), 0.0f);
+	if (velocity.Dot(way) >= HeldUp * pace) {
+		return;
+	}
+	JPH::RVec3 place = toJoltPoint(player.position);
+	JPH::RVec3 from = place + way * std::clamp(way.Dot(JPH::Vec3(now - place)), 0.0f, pace * LeanLead);
+	QueryFilter objects(player.world, CollideObjects, player.interior, id);
+	if (freeWay(pedShape(), JPH::RMat44::sTranslation(from), way * LeanReach, objects, onlyMoving()) >= 1.0f) {
+		return;
+	}
+	if (blocked(player.position, toPoint(from + way * LeanReach), player.world, CollideMap | CollideStatic, player.interior)) {
+		return;
+	}
+	target = from;
+	velocity = way * pace;
+}
+
+void updatePlayers() {
 	State& s = state();
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	for (const host::PlayerView& player : host::players()) {
@@ -266,7 +344,8 @@ void updatePlayers(float elapsed) {
 			s.playerInteriors.resize(playerid + 1, -1);
 			s.playerSeen.resize(playerid + 1);
 			s.playerSeenAt.resize(playerid + 1, 0.0);
-			s.playerPace.resize(playerid + 1, 0.0f);
+			s.playerPace.resize(playerid + 1);
+			s.playerPaceEnds.resize(playerid + 1, 0.0);
 			s.playerNear.resize(playerid + 1, 1);
 		}
 		JPH::BodyID& id = s.playerBodies[playerid];
@@ -281,7 +360,10 @@ void updatePlayers(float elapsed) {
 			removePlayer(playerid);
 		}
 		if (position != s.playerSeen[playerid]) {
-			s.playerPace[playerid] = glm::distance(position, s.playerSeen[playerid]) / float(std::max(s.now - s.playerSeenAt[playerid], 0.001));
+			double time = std::max(s.now - s.playerSeenAt[playerid], 0.001);
+			bool walked = paceBetween(s.playerSeen[playerid], position, time) > 0.0f;
+			s.playerPace[playerid] = walked ? (position - s.playerSeen[playerid]) / float(time) : Vector3(0.0f);
+			s.playerPaceEnds[playerid] = s.now + std::min(time, SyncLead);
 			s.playerSeen[playerid] = position;
 			s.playerSeenAt[playerid] = s.now;
 		}
@@ -289,8 +371,10 @@ void updatePlayers(float elapsed) {
 			createPlayerBody(playerid, position, world, interior);
 			continue;
 		}
-		Vector3 velocity = metresPerSecond(player.velocity);
-		JPH::RVec3 target = carriedPosition(position, velocity, s.now - s.playerSeenAt[playerid]);
+		// open.mp gives the velocity of its NPCs in metres a millisecond, so theirs is by their places.
+		Vector3 pace = !player.bot ? metresPerSecond(player.velocity) : s.now <= s.playerPaceEnds[playerid] ? s.playerPace[playerid] : Vector3(0.0f);
+		double since = s.now - s.playerSeenAt[playerid];
+		JPH::RVec3 target = carriedPosition(position, pace, since);
 		JPH::RVec3 now = bodies.GetPosition(id);
 		bool awake = bodies.IsActive(id);
 		if (!livelyNear(position, world, interior, s.playerNear[playerid])) {
@@ -306,17 +390,12 @@ void updatePlayers(float elapsed) {
 		if (!awake) {
 			bodies.ActivateBody(id);
 		}
-		if ((now - target).Length() > PlayerLag) {
+		JPH::Vec3 velocity = since < SyncLead ? JPH::Vec3(pace.x, pace.y, pace.z) : JPH::Vec3::sZero();
+		leanOn(player, id, now, target, velocity);
+		if ((target - now).Length() > PlayerSlack) {
 			bodies.SetPosition(id, target, JPH::EActivation::Activate);
-			bodies.SetLinearVelocity(id, JPH::Vec3::sZero());
-			continue;
 		}
-		JPH::Vec3 want = JPH::Vec3(target - now) / elapsed;
-		float limit = std::max(glm::length(velocity), s.playerPace[playerid]) + PlayerCatchUp;
-		if (want.Length() > limit) {
-			want = want.Normalized() * limit;
-		}
-		bodies.SetLinearVelocity(id, want);
+		bodies.SetLinearVelocity(id, velocity);
 	}
 }
 
@@ -816,7 +895,7 @@ void step(double elapsed) {
 	if (s.lookAround) {
 		s.lookDue = s.now + LookEvery;
 	}
-	updatePlayers(delta);
+	updatePlayers();
 	updateVehicles(delta);
 	updateActors(delta);
 	applyAccelerations();

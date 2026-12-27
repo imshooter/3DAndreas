@@ -378,6 +378,21 @@ bool aim(int playerid, AimView& view) {
 	return true;
 }
 
+bool keys(int playerid, KeysView& view) {
+	PlayerView player;
+	if (!host::player(playerid, player)) {
+		return false;
+	}
+	cell values[3] = {};
+	call(Native::GetPlayerKeys, { playerid }, values, 3);
+	view.keys = int(values[0]);
+	view.upDown = int(values[1]);
+	view.leftRight = int(values[2]);
+	call(Native::GetPlayerFacingAngle, { playerid }, values, 1);
+	view.facing = toFloat(values[0]);
+	return true;
+}
+
 bool hasVehicles() {
 	return true;
 }

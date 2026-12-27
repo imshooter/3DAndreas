@@ -138,6 +138,20 @@ bool aim(int playerid, AimView& view) {
 	return true;
 }
 
+bool keys(int playerid, KeysView& view) {
+	omp::Server& s = omp::server();
+	IPlayer* player = s.players == nullptr ? nullptr : s.players->get(playerid);
+	if (player == nullptr) {
+		return false;
+	}
+	const PlayerKeyData& data = player->getKeyData();
+	view.keys = int(data.keys);
+	view.upDown = data.upDown;
+	view.leftRight = data.leftRight;
+	view.facing = player->getRotation().ToEuler().z;
+	return true;
+}
+
 int playerVehicle(int playerid) {
 	omp::Server& s = omp::server();
 	IPlayer* player = s.players == nullptr ? nullptr : s.players->get(playerid);

@@ -22,6 +22,8 @@ const char* const Names[] = {
 	"GetPlayerVirtualWorld",
 	"GetPlayerInterior",
 	"GetPlayerVehicleID",
+	"GetPlayerKeys",
+	"GetPlayerFacingAngle",
 	"GetPlayerCameraPos",
 	"GetPlayerCameraFrontVector",
 	"GetPlayerCameraZoom",

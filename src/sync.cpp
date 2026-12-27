@@ -90,19 +90,9 @@ private:
 };
 
 float freeShare(const JPH::BodyID& id, const Body& body, JPH::Vec3Arg motion) {
-	State& s = state();
-	if (motion.IsNearZero()) {
-		return 1.0f;
-	}
-	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
+	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
 	JPH::RefConst<JPH::Shape> shape = bodies.GetShape(id);
-	JPH::RMat44 transform = bodies.GetWorldTransform(id);
-	JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(shape, JPH::Vec3::sReplicate(1.0f), transform, motion);
-	JPH::ShapeCastSettings settings;
-	FirstImpact impact(motion);
-	QueryFilter filter(body.world, body.collisions, body.interior, id);
-	s.system->GetNarrowPhaseQuery().CastShape(cast, settings, transform.GetTranslation(), impact, {}, {}, filter);
-	return impact.share;
+	return freeWay(shape, bodies.GetWorldTransform(id), motion, QueryFilter(body.world, body.collisions, body.interior, id));
 }
 
 Vector3 clientPosition(const Body& body) {
@@ -418,6 +408,17 @@ void syncRest(Body& body) {
 void syncTeleport(Body& body) {
 	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
 	place(body, toPoint(bodies.GetPosition(body.id)), nearestEuler(toEuler(bodies.GetRotation(body.id)), body.rotation));
+}
+
+float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, const JPH::BodyFilter& filter, const JPH::BroadPhaseLayerFilter& layers) {
+	if (way.IsNearZero()) {
+		return 1.0f;
+	}
+	JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(shape, JPH::Vec3::sReplicate(1.0f), from, way);
+	JPH::ShapeCastSettings settings;
+	FirstImpact impact(way);
+	state().system->GetNarrowPhaseQuery().CastShape(cast, settings, from.GetTranslation(), impact, layers, {}, filter);
+	return impact.share;
 }
 
 void shootObject(int objectid) {
