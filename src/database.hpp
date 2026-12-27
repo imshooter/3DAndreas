@@ -21,6 +21,12 @@ constexpr float VertexScale = 128.0f;
 constexpr uint8_t ModelDynamic = 1;
 
 /**
+ * @brief      The special responses of object.dat that make a door people push open and a locked one.
+ */
+constexpr uint8_t ResponseSwingDoor = 6;
+constexpr uint8_t ResponseLockedDoor = 7;
+
+/**
  * @brief      A surface material of the game, one line of surfinfo.dat, numbered by its line.
  *
  * `flags` holds a bit for each of the 29 columns from SOFTLAND to CLIMBABLE that is not zero, in

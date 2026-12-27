@@ -504,6 +504,10 @@ bool readOwn(Reader& reader, Database& database) {
 				return false;
 			}
 		}
+		// The game takes the spheres off its doors when it makes them.
+		if (model.dynamics.specialResponse == ResponseSwingDoor || model.dynamics.specialResponse == ResponseLockedDoor) {
+			model.spheres.clear();
+		}
 		database.models[modelid] = std::move(model);
 	}
 	if (!reader.holds(placements, PlacementRecord)) {
