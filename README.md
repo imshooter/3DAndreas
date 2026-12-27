@@ -265,7 +265,7 @@ The README of that branch tells how it was measured and what held Rapier back.
 ## Installation
 
 > [!WARNING]
-> `x86` and `x64` are about your **server**, not your Windows or Linux. SA-MP and the server on the releases page of open.mp are `x86`, even on a 64 bit system. Take the `x64` zip only if you run the 64 bit server of open.mp on Windows.
+> `x86` and `x64` are about your **server**, not your Windows or Linux. SA-MP and the server on the releases page of open.mp are `x86`, even on a 64 bit system. Take an `x64` zip only if you run the 64 bit server of open.mp.
 >
 > With the wrong file the server opens without the component and your gamemode does not run. The log says `Function not registered:` and the name of an `A3D_` function on open.mp or `Run time error 19` on SA-MP, and above it:
 > - open.mp on Windows: `Failed to load component: %1 is not a valid Win32 application.`
@@ -275,7 +275,7 @@ The README of that branch tells how it was measured and what held Rapier back.
 > Replace that file with the one of the other zip. Nothing else has to change.
 
 1. Download the latest release from [Releases](https://github.com/imshooter/3DAndreas/releases).
-2. On open.mp, extract the `omp-windows-x86` or the `omp-linux-x86` zip into the folder of the server, or `omp-windows-x64` for the 64-bit server of open.mp. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 57 MB.
+2. On open.mp, extract the `omp-windows-x86` or the `omp-linux-x86` zip into the folder of the server, or `omp-windows-x64` or `omp-linux-x64` for the 64-bit server of open.mp. It holds `components/3DAndreas.dll` or `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, and `world.db`, `models.json` and `navmesh.db` in `scriptfiles/3dandreas`. The navigation mesh is optional and takes about 65 MB of memory, the routes about 30 MB and the ground columns 57 MB.
 3. On SA-MP 0.3.7, extract the `samp-windows-x86` or the `samp-linux-x86` zip instead, which holds `plugins/3DAndreas.dll` or `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` and the same `scriptfiles/3dandreas`, and add `3DAndreas.dll` or `3DAndreas.so` to the `plugins` line of `server.cfg`.
 4. Add `#include <3DAndreas>` to the scripts that use it, after `streamer.inc` when a script shows physics objects with streamer objects.
 
@@ -497,6 +497,8 @@ rustup target add i686-unknown-linux-gnu
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32 -DCMAKE_SHARED_LINKER_FLAGS=-m32 -DCMAKE_EXE_LINKER_FLAGS=-m32
 cmake --build build
 ```
+
+For the 64 bit server of open.mp, use the target `x86_64-unknown-linux-gnu` and leave out the four `-m32` options.
 
 The component is written to `build/Release/3DAndreas.dll` or `build/3DAndreas.so`, and the plugin of SA-MP, the target `3DAndreasPlugin`, to `build/samp/Release/3DAndreas.dll` or `build/samp/3DAndreas.so`, with the database builder `phydb` and the navigation mesh builder `navbuild` beside it. `routebench` checks the hierarchies against A* and times them without a server, and `linetest` checks how the line of a route is drawn. The Linux release is built on Ubuntu 20.04, as [`.github/workflows/main.yml`](.github/workflows/main.yml) does.
 
