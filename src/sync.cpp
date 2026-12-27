@@ -32,6 +32,13 @@ constexpr float SagShare = 0.8f;
 constexpr double ReturnDelay = 0.25;
 
 /**
+ * The game turns an object by the share of its way it has gone, and far from the middle of the map no
+ * frame takes it less than a quarter of a millimetre along X or Y. What turns and would go slower than
+ * `CrawlSpeed` metres a second keeps its X and Y for that move, so all of its way is height.
+ */
+constexpr float CrawlSpeed = 0.03f;
+
+/**
  * What the game asks of an object before a bullet throws it, in the columns of object.dat.
  */
 constexpr float ImmovableMass = 99998.0f;
@@ -158,8 +165,12 @@ float settle(JPH::Vec3Arg velocity, JPH::Vec3Arg acceleration, float span) {
 	return slowing < 0.0f ? std::min(span, velocity.LengthSq() / -slowing) : span;
 }
 
-JPH::Vec3 travel(JPH::Vec3Arg velocity, JPH::Vec3Arg acceleration, float span) {
-	return velocity * span + acceleration * (0.5f * span * span);
+/**
+ * How far the origin of an object gets, `arm` metres from the centre of mass it turns about.
+ */
+JPH::Vec3 travel(JPH::Vec3Arg velocity, JPH::Vec3Arg acceleration, JPH::Vec3Arg spin, JPH::Vec3Arg arm, float span) {
+	JPH::Vec3 way = velocity * span + acceleration * (0.5f * span * span);
+	return arm.IsNearZero() ? way : way + turnBy(spin, span) * arm - arm;
 }
 
 /**
@@ -292,7 +303,8 @@ void syncBodies() {
 			continue;
 		}
 		JPH::Vec3 velocity = bodies.GetLinearVelocity(id);
-		Vector3 current(float(position.GetX()), float(position.GetY()), float(position.GetZ()));
+		Vector3 current = toPoint(position);
+		JPH::Quat rotation = bodies.GetRotation(id);
 		JPH::Vec3 spin = bodies.GetAngularVelocity(id);
 		bool arrives = s.now + interval > body->sentAt + body->duration;
 		bool moving = velocity.Length() > StillSpeed;
@@ -317,7 +329,6 @@ void syncBodies() {
 		body->lastVelocity = velocity;
 		body->velocityAt = s.now;
 		double remaining = std::max(body->sentAt + body->duration - s.now, 0.0);
-		JPH::Quat rotation = bodies.GetRotation(id);
 		float allowed = body->syncError + body->offset * (1.0f - clientProgress(*body));
 		float strayed = glm::distance(current, clientPosition(*body)) / allowed;
 		float turned = 0.0f;
@@ -330,7 +341,8 @@ void syncBodies() {
 		turned /= std::min(body->syncError / body->reach, MaximumTurn);
 		float urgency = std::max(std::max(strayed, turned), arrives && (moving || turning) ? 1.0f : 0.0f);
 		if (!braking.IsNearZero() && remaining > 0.0) {
-			JPH::Vec3 stop = travel(velocity, braking, settle(velocity, braking, float(remaining)));
+			JPH::Vec3 arm(position - bodies.GetCenterOfMassPosition(id));
+			JPH::Vec3 stop = travel(velocity, braking, spin, arm, settle(velocity, braking, float(remaining)));
 			Vector3 stopAt = current + Vector3(stop.GetX(), stop.GetY(), 0.0f);
 			urgency = std::max(urgency, glm::distance(Vector3(stopAt.x, stopAt.y, 0.0f), Vector3(body->to.x, body->to.y, 0.0f)) / body->syncError);
 		}
@@ -351,19 +363,25 @@ void syncBodies() {
 		JPH::Vec3 velocity = bodies.GetLinearVelocity(entry.id);
 		JPH::Quat rotation = bodies.GetRotation(entry.id);
 		JPH::Vec3 spin = bodies.GetAngularVelocity(entry.id);
-		Vector3 current(float(position.GetX()), float(position.GetY()), float(position.GetZ()));
+		Vector3 current = toPoint(position);
 		Vector3 client = clientPosition(*body);
 		float span = std::min(settle(velocity, entry.acceleration, horizon), std::max(LargestTurn / std::max(spin.Length(), 0.001f) - ClientLag, SpinMoveTime));
-		if (entry.acceleration.GetZ() < 0.0f) {
-			span = std::min(span, std::sqrt(8.0f * SagShare * body->syncError / -entry.acceleration.GetZ()));
+		JPH::Vec3 arm(position - bodies.GetCenterOfMassPosition(entry.id));
+		JPH::Vec3 bend = JPH::Vec3(0.0f, 0.0f, entry.acceleration.GetZ()) + spin.Cross(spin.Cross(arm));
+		if (!bend.IsNearZero()) {
+			span = std::max(std::min(span, std::sqrt(8.0f * SagShare * body->syncError / bend.Length())), 1.0f / s.settings.rate);
 		}
-		JPH::Vec3 motion = travel(velocity, entry.acceleration, span);
+		JPH::Vec3 motion = travel(velocity, entry.acceleration, spin, arm, span);
 		float share = entry.moving ? freeShare(entry.id, *body, motion) : 1.0f;
 		float duration = std::max(span * share, 1.0f / s.settings.rate);
 		if (!entry.moving && !entry.turning) {
 			duration = std::min(duration, StillMoveTime);
 		}
 		Vector3 target = current + Vector3(motion.GetX(), motion.GetY(), motion.GetZ()) * share;
+		if (entry.turning && glm::distance(Vector2(client), Vector2(target)) < CrawlSpeed * duration) {
+			target.x = client.x;
+			target.y = client.y;
+		}
 		if (glm::distance(client, target) < Nudge) {
 			if (!entry.turned && !entry.turning) {
 				continue;
@@ -382,9 +400,8 @@ void syncRest(Body& body) {
 		return;
 	}
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
-	JPH::RVec3 position = bodies.GetPosition(body.id);
+	Vector3 rest = toPoint(bodies.GetPosition(body.id));
 	JPH::Quat rotation = bodies.GetRotation(body.id);
-	Vector3 rest(float(position.GetX()), float(position.GetY()), float(position.GetZ()));
 	Vector3 client = clientPosition(body);
 	float distance = glm::distance(client, rest);
 	if (distance < Nudge) {
@@ -399,11 +416,8 @@ void syncRest(Body& body) {
 }
 
 void syncTeleport(Body& body) {
-	State& s = state();
-	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
-	JPH::RVec3 position = bodies.GetPosition(body.id);
-	Vector3 euler = nearestEuler(toEuler(bodies.GetRotation(body.id)), body.rotation);
-	place(body, Vector3(float(position.GetX()), float(position.GetY()), float(position.GetZ())), euler);
+	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
+	place(body, toPoint(bodies.GetPosition(body.id)), nearestEuler(toEuler(bodies.GetRotation(body.id)), body.rotation));
 }
 
 void shootObject(int objectid) {
