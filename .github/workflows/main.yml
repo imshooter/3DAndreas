@@ -15,9 +15,21 @@ permissions:
 
 jobs:
   build-linux:
-    name: Linux x86 32-bit
+    name: Linux ${{ matrix.size }}
     runs-on: ubuntu-24.04
     container: ubuntu:20.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - size: x86
+            flag: -m32
+            rust: i686-unknown-linux-gnu
+            plugin: 3DAndreasPlugin
+          - size: x64
+            flag: -m64
+            rust: x86_64-unknown-linux-gnu
 
     steps:
       - name: Install build dependencies
@@ -34,7 +46,7 @@ jobs:
 
       - name: Install Rust
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1 --target i686-unknown-linux-gnu
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1 --target ${{ matrix.rust }}
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Checkout repository
@@ -43,8 +55,9 @@ jobs:
       - name: Run the tests of the Rust core
         env:
           CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_LINKER: gcc-14
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: gcc-14
         run: |
-          cd rust && cargo test --target i686-unknown-linux-gnu -j 4
+          cd rust && cargo test --target ${{ matrix.rust }} -j 4
 
       - name: Configure CMake
         run: |
@@ -54,17 +67,17 @@ jobs:
             -DCMAKE_C_COMPILER=gcc-14 \
             -DCMAKE_CXX_COMPILER=g++-14 \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DCMAKE_C_FLAGS=-m32 \
-            -DCMAKE_CXX_FLAGS=-m32 \
-            -DCMAKE_SHARED_LINKER_FLAGS=-m32 \
-            -DCMAKE_EXE_LINKER_FLAGS=-m32
+            -DCMAKE_C_FLAGS=${{ matrix.flag }} \
+            -DCMAKE_CXX_FLAGS=${{ matrix.flag }} \
+            -DCMAKE_SHARED_LINKER_FLAGS=${{ matrix.flag }} \
+            -DCMAKE_EXE_LINKER_FLAGS=${{ matrix.flag }}
 
       - name: Build 3DAndreas, its SA-MP plugin and its tools
         shell: bash
         run: |
           set -o pipefail
           cmake --build build \
-            --target 3DAndreas 3DAndreasPlugin phydb navbuild routebench linetest \
+            --target 3DAndreas ${{ matrix.plugin }} phydb navbuild routebench linetest \
             --parallel 2 2>&1 | tee build.log || {
             grep -E -m 10 "error|undefined reference" build.log | cut -c 1-400 | sed 's/^/::error::/'
             exit 1
@@ -72,7 +85,7 @@ jobs:
 
       - name: Check the libraries
         run: |
-          for library in build/3DAndreas.so build/samp/3DAndreas.so; do
+          for library in $(find build -name 3DAndreas.so); do
             file "$library"
             echo "Newest glibc $library needs: $(objdump -T "$library" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
             if objdump -T "$library" | grep -q 'GLIBCXX\|CXXABI'; then
@@ -80,6 +93,10 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Check what the SA-MP plugin exports
+        if: matrix.plugin
+        run: |
           for export in Supports Load Unload AmxLoad AmxUnload ProcessTick; do
             objdump -T build/samp/3DAndreas.so | grep -qw "$export" || { echo "ERROR: the plugin does not export $export."; exit 1; }
           done
@@ -95,6 +112,7 @@ jobs:
           cp build/_deps/recast-src/License.txt dist/LICENSE-Recast.txt
 
       - name: Prepare the SA-MP plugin
+        if: matrix.plugin
         run: |
           mkdir -p dist-samp/plugins dist-samp/pawno/include
           cp build/samp/3DAndreas.so dist-samp/plugins/
@@ -106,12 +124,13 @@ jobs:
       - name: Upload the Linux build
         uses: actions/upload-artifact@v4
         with:
-          name: 3DAndreas-linux-x86
+          name: 3DAndreas-linux-${{ matrix.size }}
           path: dist/
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload the SA-MP plugin
+        if: matrix.plugin
         uses: actions/upload-artifact@v4
         with:
           name: 3DAndreas-samp-linux-x86
