@@ -24,6 +24,11 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 <td width="33%" valign="top"><img src="docs/art/icons/queries.svg" width="40" alt=""><br><b>World queries</b><br>Rays, line of sight, ground height, sweeps and overlaps.</td>
 </tr>
 <tr>
+<td valign="top"><img src="docs/art/icons/doors.svg" width="40" alt=""><br><b>Doors and hinges</b><br>Doors, gates and barriers that swing, close, lock and break.</td>
+<td valign="top"><img src="docs/art/icons/ropes.svg" width="40" alt=""><br><b>Ropes</b><br>Loads that hang, swing and are wound up, also under a helicopter.</td>
+<td valign="top"><img src="docs/art/icons/items.svg" width="40" alt=""><br><b>Items on the ground</b><br>Items that lie on what the game draws of them, on any slope.</td>
+</tr>
+<tr>
 <td valign="top"><img src="docs/art/icons/worlds.svg" width="40" alt=""><br><b>Worlds and interiors</b><br>Bodies and queries keep to their own world and interior.</td>
 <td valign="top"><img src="docs/art/icons/players.svg" width="40" alt=""><br><b>Players, vehicles and actors</b><br>Capsules and vehicle shapes that push objects and stop rays.</td>
 <td valign="top"><img src="docs/art/icons/map.svg" width="40" alt=""><br><b>The map</b><br>Water, free spots, throws, drawn models and building removal.</td>
@@ -46,6 +51,9 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 - **Physics objects.** Spheres, boxes and objects shaped like a model fall, roll, bounce, float and push each other. Players see them as objects the component moves, at most `max_updates` times a second in all, so even a rain of hundreds of objects never floods a client. Static objects and zones make walls, tables and goals. `A3D_MoveObject` moves them the way `MoveObject` moves an object and carries what rests on them, for gates and lifts. A script pushes an object through its centre or at any point, which turns it as a shot at its corner would, sets and reads its spin, and reads its mass. Each object keeps eight numbers for scripts, and more under keys of their own, so several scripts tell their objects apart without sharing slots.
 - **Model settings.** `models.json` gives the shape, mass, friction, bounce and more to 203 models, from balls to weapons, so `A3D_CreateObject(1946, x, y, z)` makes a basketball that bounces like one. Every other model gets a mass from its volume, and a friction and a bounce from what its collision is made of.
 - **World queries.** Rays give the point, the normal, the model and the surface of the game they hit. Rays can also return every hit, and there are lines of sight, ground heights, sphere sweeps and the overlaps of a sphere, a box or a model. The ground height comes from columns of the map in about a microsecond, as exact as a ray. `A3D_FitVehicle` tells whether a vehicle fits at a place before it is made, and the height at which it neither drops nor sinks.
+- **Doors and hinges.** `A3D_CreateDoor` hangs a door as the game hangs its own: it opens to both sides when a player, a vehicle or a shot pushes it, and closes by itself. `A3D_CreateHinge` hangs an object about any axis within limits, for gates, barriers, lids and drawbridges. A hinge locks, pulls itself shut, and turns to an angle by a motor, which pushes players aside and stops at a car in its way. `A3D_SetJointStrength` gives the force that tears it off.
+- **Ropes.** `A3D_CreateRope` hangs an object from a point of the map, another object, a vehicle, a player or an actor, for cranes, lamps, winches and what a helicopter carries. A rope is wound up or let out at the speed a script gives, and breaks when the load asks for more than it holds.
+- **Items on the ground.** An item rests on what the game draws of it, on a floor, a table or a slope, as [the pictures below](#items-on-the-ground) show.
 - **Worlds and interiors.** Bodies and queries belong to a virtual world and an interior, so two houses built in the same interior never touch. Players and vehicles follow their own. The map keeps the interior of each of its pieces, and the pieces the game shows in every interior, its area 13, count in each. `A3D_SetInterior` moves a body to another interior. The `interiorid` of every native is optional and `-1` means every interior, so older scripts work as before.
 - **Players, vehicles and actors.** Players on foot and actors are capsules, and vehicles take the shape of their collision in the game, the bonnet lower than the roof, and move with them, so objects bounce off them and queries find them. A player pushes a pile of crates the way a person would, without throwing them. Searches in a sphere or a cone can require a line of sight, and the camera of a player tells what they look at.
 - **The map.** Water levels, points under water or inside the collision of the map, free spots on the ground, predicted throws, the size of a model turned any way by its collision or as the game draws it, how it comes to rest on the ground and where it stops when swept, its `object.dat` data, building removal for every virtual world or for one, and the collision and the drawing of custom models, read from their .dff files.
@@ -289,7 +297,7 @@ The plugin has every native and callback of the component, from the same code. S
 - Players, vehicles and actors are read once a tick, and an object of 3DAndreas a script destroyed is noticed within a quarter of a second.
 - A vehicle no client synced yet turns by the angle it was made with, since the server keeps no rotation for it, and an empty vehicle stays in the interior of the last player who sat in it.
 - The GPS line uses global gang zones, each square one of the 1,024 of the server, shown to that player alone.
-- An object a bullet knocks away on the screens of the players goes back to its body on open.mp only, since the plugin hears of no shot.
+- On open.mp only, an object a bullet knocks away on the screens of the players goes back to its body, and a door of the game a bullet opens also opens in the server. The plugin hears of no shot.
 - SA-MP 0.3.7 has no custom models, and the C++ interface is open.mp's.
 
 ## Usage
@@ -557,7 +565,8 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`limits.pwn`](tests/limits.pwn) | Numbers at the ends of what a script may give: each is refused or held to a bound, no call takes long, and rays still find what stands around. Needs `navmesh.db`. |
 | [`full.pwn`](tests/full.pwn) | The world filled with static boxes until there is no room: the next one is refused, one that is destroyed makes room for another, and searches still find a car and an actor that got no body. |
 | [`spin.pwn`](tests/spin.pwn) | The spin and the speed a push at a point and an explosion give by the inertia of a box, how fast a small ball rolls, a plank that tumbles, the mass of objects, and that no move turns an object the wrong way round. |
-| [`shots.pwn`](tests/shots.pwn) | What a bot shoots: the objects the game throws by itself go back to their bodies once, and what the script pushed or the game leaves alone gets nothing. |
+| [`shots.pwn`](tests/shots.pwn) | What a bot shoots: the objects the game throws by itself go back to their bodies once, and what the script pushed or the game leaves alone gets nothing. A door swings in the server as on the screens. |
+| [`joints.pwn`](tests/joints.pwn) | Doors, hinges and ropes: a door against the rule of the game, a bar and a load against the swing worked out on paper, limits, locks, motors, winches, what breaks and what holds, and what hangs on objects, vehicles and players. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: a platform that rises with a crate on it, arrives, turns, stops, and a zone moved over a resting crate. |
 | [`cargo.pwn`](tests/cargo.pwn) | What a script does to vehicles and actors beside physics objects: a load falls when what holds it goes, no car put, turned or driven throws what it touches, and nothing is pressed through the ground or a wall. |
 | [`lively.pwn`](tests/lively.pwn) | The bodies of players, asleep far from physics objects and awake near them: rays meet a bot that walks, and it pushes a box. |

@@ -35,6 +35,26 @@ ICONS = {
         ('line', 8, 10, 32.2, 34.2, 'pen pen-accent'),
         ('circle', 32.2, 34.2, 3.5, 'accent'),
     ]),
+    'doors': ('Doors and hinges', [
+        ('path', [(11, 40), (11, 7), (35, 7), (35, 40)], 'pen pen-soft'),
+        ('line', 4, 40, 44, 40, 'pen pen-soft'),
+        ('polygon', [(11, 7), (24, 13), (24, 45), (11, 40)], 'pen pen-accent'),
+        ('circle', 20, 29, 1.8, 'accent'),
+    ]),
+    'ropes': ('Ropes', [
+        ('line', 10, 7, 42, 7, 'pen pen-soft'),
+        ('line', 30, 7, 17.8, 27.4, 'pen pen-accent'),
+        ('circle', 14.7, 32.5, 6, 'accent'),
+        ('circle', 24, 40, 1.6, 'faint'),
+        ('circle', 31, 41, 1.6, 'faint'),
+        ('circle', 38, 39.5, 1.6, 'faint'),
+        ('circle', 43.5, 35.5, 1.6, 'faint'),
+    ]),
+    'items': ('Items on the ground', [
+        ('line', 5, 41, 43, 27, 'pen pen-soft'),
+        ('polygon', [(14.2, 34.8), (31.1, 28.6), (26.3, 15.5), (9.4, 21.7)], 'pen pen-accent'),
+        ('line', 17.9, 18.6, 20.5, 25.8, 'pen pen-accent'),
+    ]),
     'worlds': ('Worlds and interiors', [
         ('polygon', [(6, 25), (17, 15), (28, 25), (28, 41), (6, 41)], 'pen pen-soft'),
         ('polygon', [(20, 19), (31, 9), (42, 19), (42, 35), (20, 35)], 'pen pen-accent'),
