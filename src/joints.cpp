@@ -1,5 +1,8 @@
+#include "core.hpp"
 #include "physics.hpp"
 
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
@@ -33,6 +36,13 @@ constexpr float GameFrames = 50.0f;
 constexpr float DoorInertia = 5.0f;
 constexpr float DoorElasticity = 0.075f;
 constexpr float Upright = 0.999f;
+
+/**
+ * A bullet pushes a door straight into the face it hits, by `DoorShot` newton seconds, and each pellet of a
+ * shotgun after the first by `PelletShare` of that.
+ */
+constexpr float DoorShot = 10.0f;
+constexpr float PelletShare = 0.2f;
 
 /**
  * Slower than `LatchSpeed` radians a second and within `LatchAngle` radians of closed, a hinge that closes
@@ -1165,6 +1175,25 @@ void driveDoor(Body& body) {
 		findJoint(body.hinge)->driven = true;
 		resumeSync(body);
 	}
+}
+
+void shootDoor(const Body& body, const Bullet& bullet) {
+	const Joint* joint = findJoint(body.hinge);
+	if (joint == nullptr || !joint->swings || !placeable(bullet.origin) || !placeable(bullet.offset)) {
+		return;
+	}
+	JPH::Body& door = bodyOf(body.id);
+	JPH::RVec3 from = toJoltPoint(bullet.origin);
+	JPH::RRayCast flight(from, 2.0f * JPH::Vec3(heldAt(door, toVec(bullet.offset)) - from));
+	JPH::TransformedShape shape = door.GetTransformedShape();
+	JPH::RayCastResult hit;
+	if (!shape.CastRay(flight, hit)) {
+		return;
+	}
+	JPH::RVec3 point = flight.GetPointOnRay(hit.mFraction);
+	JPH::Vec3 face = shape.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point);
+	door.AddImpulse(face * -(DoorShot * (1.0f + PelletShare * float(bullet.pellets - 1))), point);
+	state().system->GetBodyInterface().ActivateBody(body.id);
 }
 
 void settleDoor(const Body& body) {

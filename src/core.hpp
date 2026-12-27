@@ -43,10 +43,20 @@ void actorGone(int actorid);
 void objectGone(int objectid);
 
 /**
+ * A bullet that hit an object: where it came from, where it hit, from the place of the object on its axes,
+ * and how many pellets the shot had.
+ */
+struct Bullet {
+	Vector3 origin;
+	Vector3 offset;
+	int pellets;
+};
+
+/**
  * A bullet of a player hit a global object, or an object of `modelid` that one player has at `position`.
  */
-void objectShot(int objectid);
-void playerObjectShot(int modelid, Vector3 position);
+void objectShot(int objectid, const Bullet& bullet);
+void playerObjectShot(int modelid, Vector3 position, const Bullet& bullet);
 
 /**
  * The gamemode restarted, which destroyed every global object.

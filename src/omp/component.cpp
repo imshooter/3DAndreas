@@ -28,6 +28,18 @@ void defaultNumber(IEarlyConfig& config, bool defaults, const char* key, float v
 	}
 }
 
+int pelletsOf(uint8_t weapon) {
+	switch (weapon) {
+	case PlayerWeapon_Shotgun:
+	case PlayerWeapon_Sawedoff:
+		return 15;
+	case PlayerWeapon_Shotgspa:
+		return 4;
+	default:
+		return 1;
+	}
+}
+
 }
 
 class PhysicsComponent final : public A3D::IComponent3DAndreas, public PawnEventHandler, public CoreEventHandler, public PlayerConnectEventHandler, public PlayerShotEventHandler, public PoolEventHandler<IVehicle>, public PoolEventHandler<IActor>, public PoolEventHandler<IObject> {
@@ -170,12 +182,12 @@ public:
 	 * Heard before any script, since the client that shot threw the object even when a script refuses.
 	 */
 	bool onPlayerShotObject(IPlayer& player, IObject& target, const PlayerBulletData& bullet) override {
-		objectShot(target.getID());
+		objectShot(target.getID(), { bullet.origin, bullet.offset, pelletsOf(bullet.weapon) });
 		return true;
 	}
 
 	bool onPlayerShotPlayerObject(IPlayer& player, IPlayerObject& target, const PlayerBulletData& bullet) override {
-		playerObjectShot(target.getModel(), target.getPosition());
+		playerObjectShot(target.getModel(), target.getPosition(), { bullet.origin, bullet.offset, pelletsOf(bullet.weapon) });
 		return true;
 	}
 

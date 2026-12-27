@@ -257,6 +257,8 @@ struct Body {
 	float travelSpeed = 0.0f;
 };
 
+struct Bullet;
+
 /**
  * @brief      What a joint is: a hinge an object turns about, or a rope that pulls it and never pushes.
  */
@@ -1017,6 +1019,11 @@ bool swingsByItself(const Body& body);
 void driveDoor(Body& body);
 
 /**
+ * @brief      Swing a door of the game as a bullet does on the screens of the players.
+ */
+void shootDoor(const Body& body, const Bullet& bullet);
+
+/**
  * @brief      A door that came to rest closed is again the game's to swing.
  */
 void settleDoor(const Body& body);
@@ -1229,10 +1236,10 @@ void syncTeleport(Body& body);
 
 /**
  * @brief      Remember a bullet that hit a global object, or an object of `modelid` that one player has
- *             at `position`, when the game throws that model by itself.
+ *             at `position`, when the game throws that model by itself, and swing a door it swings.
  */
-void shootObject(int objectid);
-void shootObject(int modelid, Vector3 position);
+void shootObject(int objectid, const Bullet& bullet);
+void shootObject(int modelid, Vector3 position, const Bullet& bullet);
 
 /**
  * @brief      Bring the objects shot a moment ago back to their bodies, unless a move that ended after

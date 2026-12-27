@@ -454,7 +454,7 @@ float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, co
 	return impact.share;
 }
 
-void shootObject(int objectid) {
+void shootObject(int objectid, const Bullet& bullet) {
 	State& s = state();
 	if (objectid < 0 || objectid >= int(s.objectBodies.size())) {
 		return;
@@ -463,10 +463,11 @@ void shootObject(int objectid) {
 	const Body* body = findBody(index);
 	if (body != nullptr && gameThrows(body->modelid)) {
 		rememberShot(index, *body);
+		shootDoor(*body, bullet);
 	}
 }
 
-void shootObject(int modelid, Vector3 position) {
+void shootObject(int modelid, Vector3 position, const Bullet& bullet) {
 	if (!gameThrows(modelid)) {
 		return;
 	}
@@ -474,6 +475,7 @@ void shootObject(int modelid, Vector3 position) {
 		const Body* body = findBody(index);
 		if (body != nullptr && body->sync == Sync::Script && glm::distance(body->to, position) < Nudge) {
 			rememberShot(index, *body);
+			shootDoor(*body, bullet);
 		}
 	}
 }

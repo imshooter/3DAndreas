@@ -4,7 +4,8 @@
 /**
  * A bot shoots what lies on a platform. The game throws some models by itself on the screens of the
  * players, so the object of one that nothing pushed goes back to its body, once for all the bullets of
- * a moment, and what the script pushed or the game leaves alone gets nothing.
+ * a moment, and what the script pushed or the game leaves alone gets nothing. A bullet swings a door on
+ * the screens and in the server alike, as far as it was seen to in the game.
  */
 
 // within 1000 metres of the middle of the map: a bot's bullet at a player object goes out with the place
@@ -13,16 +14,21 @@
 #define SKY_Y (0.0)
 #define SKY_Z (400.0)
 #define STREAMED (77)
+#define DOOR_X (SKY_X - 1.07)
+#define DOOR_Y (SKY_Y + 5.0)
 
 enum E_LYING {
     LYING_TROLLEY,
     LYING_BOX,
     LYING_CONE,
-    LYING_STREAMED
+    LYING_STREAMED,
+    LYING_DOOR
 };
 
 static
     Physic:gLying[E_LYING],
+    Joint:gDoor,
+    Float:gWidest,
     gBot,
     gPlayerObject = INVALID_OBJECT_ID,
     gBefore,
@@ -60,7 +66,7 @@ static stock Updates() {
     return updates;
 }
 
-static stock Shoot(E_LYING:what) {
+static stock Shoot(E_LYING:what, WEAPON:weaponid = WEAPON_M4) {
     new
         Float:x,
         Float:y,
@@ -70,9 +76,11 @@ static stock Shoot(E_LYING:what) {
     A3D_GetPosition(gLying[what], x, y, z);
 
     if (what == LYING_STREAMED) {
-        NPC_Shoot(gBot, WEAPON_M4, gPlayerObject, _:BULLET_HIT_TYPE_PLAYER_OBJECT, x, y, z, 0.0, 0.0, 0.0, true, NPC_ENTITY_CHECK_NONE);
+        NPC_Shoot(gBot, weaponid, gPlayerObject, _:BULLET_HIT_TYPE_PLAYER_OBJECT, x, y, z, 0.0, 0.0, 0.0, true, NPC_ENTITY_CHECK_NONE);
+    } else if (what == LYING_DOOR) {
+        NPC_Shoot(gBot, weaponid, A3D_GetObjectID(gLying[what]), _:BULLET_HIT_TYPE_OBJECT, SKY_X, DOOR_Y, SKY_Z + 1.0, 0.0, 0.0, 0.0, true, NPC_ENTITY_CHECK_NONE);
     } else {
-        NPC_Shoot(gBot, WEAPON_M4, A3D_GetObjectID(gLying[what]), _:BULLET_HIT_TYPE_OBJECT, x, y, z, 0.0, 0.0, 0.0, true, NPC_ENTITY_CHECK_NONE);
+        NPC_Shoot(gBot, weaponid, A3D_GetObjectID(gLying[what]), _:BULLET_HIT_TYPE_OBJECT, x, y, z, 0.0, 0.0, 0.0, true, NPC_ENTITY_CHECK_NONE);
     }
 }
 
@@ -192,6 +200,55 @@ public @Shots_Streamed() {
 forward @Shots_Pushed();
 public @Shots_Pushed() {
     Check(gMoved != 0 && gPlaced == 0, "one the script pushed only gets the moves of its body");
+    A3D_DestroyObject(gLying[LYING_STREAMED]);
+    gPushed = false;
+    SetTimer("@Shots_Watch", 5, true);
+    gBefore = Updates();
+    Shoot(LYING_DOOR);
+    SetTimer("@Shots_Door", 4000, false);
+}
+
+forward @Shots_Watch();
+public @Shots_Watch() {
+    new const
+        Float:angle = A3D_GetHingeAngle(gDoor)
+    ;
+
+    if (angle > gWidest) {
+        gWidest = angle;
+    }
+}
+
+forward @Shots_Door();
+public @Shots_Door() {
+    printf("[shots] the rifle opened the door to %.1f degrees", gWidest);
+    Check(floatabs(gWidest - 49.0) < 2.0, "a bullet opens a door as far as in the game");
+    Check(floatabs(A3D_GetHingeAngle(gDoor)) < 0.6, "and the door closes again");
+    Shoot(LYING_DOOR, WEAPON_SHOTGUN);
+    SetTimer("@Shots_Shotgun", 1000, false);
+}
+
+forward @Shots_Shotgun();
+public @Shots_Shotgun() {
+    printf("[shots] the shotgun opened it to %.1f degrees", gWidest);
+    Check(gWidest > 100.0, "a shotgun opens it as far as it goes");
+    Check(Updates() == gBefore, "and nothing goes out, as each game swings it by itself");
+    A3D_SetRotation(gLying[LYING_DOOR], 0.0, 0.0, 0.0);
+    A3D_SetSpin(gLying[LYING_DOOR], 0.0, 0.0, 40.0);
+    gWidest = 0.0;
+    SetTimer("@Shots_Turned", 100, false);
+}
+
+forward @Shots_Turned();
+public @Shots_Turned() {
+    Shoot(LYING_DOOR);
+    SetTimer("@Shots_End", 1000, false);
+}
+
+forward @Shots_End();
+public @Shots_End() {
+    printf("[shots] a door the script turned opened to %.1f degrees", gWidest);
+    Check(gWidest > 50.0 && Updates() > gBefore, "a bullet opens a door that is sent too");
     printf("[shots] DONE checks %i failures %i", gChecks, gFailures);
     SendRconCommand("exit");
 }
@@ -211,6 +268,8 @@ public OnGameModeInit() {
     gLying[LYING_CONE]     = A3D_CreateObject(1238, SKY_X + 2.0, SKY_Y, SKY_Z + 0.5);
     gLying[LYING_STREAMED] = A3D_CreateBox(1220, 0.6, 0.6, 0.6, SKY_X + 6.0, SKY_Y, SKY_Z + 0.5);
     A3D_AttachDynamicObject(gLying[LYING_STREAMED], STREAMED);
+    gLying[LYING_DOOR]     = A3D_CreateObject(1491, DOOR_X, DOOR_Y, SKY_Z);
+    gDoor = A3D_CreateDoor(gLying[LYING_DOOR]);
     gBot = NPC_Create("Shooter");
     NPC_Spawn(gBot);
 

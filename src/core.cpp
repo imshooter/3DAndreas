@@ -119,12 +119,12 @@ void objectGone(int objectid) {
 	loseObject(objectid);
 }
 
-void objectShot(int objectid) {
-	shootObject(objectid);
+void objectShot(int objectid, const Bullet& bullet) {
+	shootObject(objectid, bullet);
 }
 
-void playerObjectShot(int modelid, Vector3 position) {
-	shootObject(modelid, position);
+void playerObjectShot(int modelid, Vector3 position, const Bullet& bullet) {
+	shootObject(modelid, position, bullet);
 }
 
 void restarted() {
