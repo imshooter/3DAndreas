@@ -68,7 +68,7 @@ A la izquierda, un bot juega al billar contra un jugador en una mesa que calcula
 
 ## Cómo funciona
 
-**De la simulación a los jugadores.** Un cuerpo se mueve en cada paso de la simulación, pero un jugador solo recibe un movimiento cuando el objeto que ve se alejaría del cuerpo. Los movimientos de todos los objetos comparten un solo presupuesto, `max_updates`, y cada movimiento apunta un poco hacia adelante, así los clientes se deslizan suavemente de uno al siguiente. Los ajustes están en [Configuración](#configuración).
+**De la simulación a los jugadores.** Un cuerpo se mueve en cada paso de la simulación, pero un jugador solo recibe un movimiento cuando el objeto que ve se alejaría del cuerpo. Los movimientos de todos los objetos comparten un solo presupuesto, `max_updates`, y cada movimiento apunta un poco hacia adelante, así los clientes se deslizan suavemente de uno al siguiente. En open.mp, quien empuja un objeto lo ve salir en cuanto llega a él, los demás lo ven salir cuando ven a ese jugador hacerlo, y lo que el juego lanzaría por su cuenta, como una caja, va solo adonde lo lleva la física. Los ajustes están en [Configuración](#configuración).
 
 **Mundos e interiores.** Un edificio quitado con `A3D_RemoveBuilding` para un mundo sigue en los demás, y un cuerpo del mundo 1 nunca choca con uno del mundo 0. Los interiores funcionan igual.
 
@@ -407,6 +407,7 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
     "navmesh": "scriptfiles/3dandreas/navmesh.db",
     "threads": 2,
     "rate": 60.0,
+    "gravity": 9.81,
     "sync_error": 0.1,
     "sync_horizon": 0.3,
     "collision_speed": 1.0,
@@ -415,6 +416,8 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
     "contact_cache": false,
     "draw_distance": 0.0,
     "max_updates": 1000,
+    "carriers": 250,
+    "count_frames": false,
     "floor": -100.0,
     "vehicles": true,
     "extra_bodies": 20000,
@@ -429,6 +432,7 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
 | `navmesh` | Malla de navegación, relativa al servidor. Sin el archivo, las caminatas siguen los caminos del juego. |
 | `threads` | Hilos de trabajo de la simulación, que también construyen el mapa al arrancar el servidor. `0` hace ambas cosas en el hilo del servidor. |
 | `rate` | Pasos de simulación por segundo, como mínimo `10`. |
+| `gravity` | Con qué fuerza caen los objetos mientras un script no diga otra cosa, en metros por segundo al cuadrado. En el juego, las personas y los objetos caen a `20.0`. |
 | `sync_error` | Cuántos metros puede alejarse de su cuerpo el objeto que ven los jugadores, o girarse su extremo, antes de que se envíe un nuevo movimiento. |
 | `sync_horizon` | Cuántos segundos hacia adelante apunta cada movimiento enviado a los jugadores. |
 | `collision_speed` | Impacto más lento, en metros por segundo, que llama a `A3D_OnCollided`. |
@@ -437,6 +441,8 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
 | `contact_cache` | Si dos cuerpos que apenas se movieron conservan los contactos del paso anterior en lugar de buscarlos de nuevo. Ahorra tiempo en pilas de cuerpos en reposo, pero un cuerpo que rueda a menos de 1 mm por paso rueda sobre un contacto viejo: sigue rodando y se hunde en lo que tiene debajo. |
 | `draw_distance` | Distancia de dibujo de los objetos que crea el componente. `0.0` usa la del juego. |
 | `max_updates` | Máximo de movimientos de objetos enviados a los jugadores por segundo. Cada jugador confirma cada uno, y open.mp permite 3.000 confirmaciones por segundo por defecto. |
+| `carriers` | Máximo de objetos que van con uno invisible, en open.mp, para que el juego no toque lo que lanzaría por su cuenta, como las cajas. Cada uno ocupa un objeto global más. |
+| `count_frames` | Si el componente cuenta los fotogramas de cada jugador, manteniendo su nivel de ebriedad entre `0` y `2000`, para mostrar lo que va rápido en su sitio en cada pantalla. Basta con un script que ya los cuente así. |
 | `floor` | Altura por debajo de la cual se detiene un objeto que cae. |
 | `vehicles` | Si los vehículos participan en el mundo físico y en las consultas. |
 | `extra_bodies` | Espacio para los cuerpos de los scripts, jugadores, vehículos y actores además de los objetos del mapa, de `1000` a `1000000`. Cuando se llena, no se crea ningún cuerpo nuevo y el registro lo dice una vez. |
@@ -460,7 +466,7 @@ En SA-MP las mismas claves van en `scriptfiles/3dandreas/config.cfg`, una por l�
 }
 ```
 
-Un modelo que no está en el archivo conserva la colisión del juego. Su masa es su volumen por la densidad del material de su colisión, así que la caja de madera `1224` pesa 42 kilogramos, y su fricción y su rebote salen del mismo material. Una masa pasada a `A3D_CreateObject` tiene prioridad sobre ambos. El archivo se lee una sola vez al arrancar el servidor, en cerca de un milisegundo, y un archivo más largo no hace más lenta la creación de objetos. La página [Ajustes de modelos](https://github.com/imshooter/3DAndreas/wiki/Model-Settings-es) de la wiki lista todos los ajustes y los materiales.
+Un modelo que no está en el archivo conserva la colisión del juego. Uno que el propio juego mueve pesa lo que pesa allí, como los 250 kilogramos de la caja de madera `1224`, y cualquier otro, su volumen por la densidad del material de su colisión. Su fricción y su rebote salen de ese material. Una masa pasada a `A3D_CreateObject` tiene prioridad sobre ambos. El archivo se lee una sola vez al arrancar el servidor, en cerca de un milisegundo, y un archivo más largo no hace más lenta la creación de objetos. La página [Ajustes de modelos](https://github.com/imshooter/3DAndreas/wiki/Model-Settings-es) de la wiki lista todos los ajustes y los materiales.
 
 ## Base de datos del mapa
 

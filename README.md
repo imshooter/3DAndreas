@@ -68,7 +68,7 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 
 ## How it works
 
-**From the simulation to the players.** A body moves at every step of the simulation, but players only get a move when the object they see would stray from it. The moves of every object share one budget, `max_updates`, and each move aims a little ahead, so clients glide from one to the next. The settings are under [Configuration](#configuration).
+**From the simulation to the players.** A body moves at every step of the simulation, but players only get a move when the object they see would stray from it. The moves of every object share one budget, `max_updates`, and each move aims a little ahead, so clients glide from one to the next. On open.mp who pushes an object sees it leave as they reach it, the others see it leave as they see them do so, and what the game would throw by itself, such as a crate, goes only where the physics takes it. The settings are under [Configuration](#configuration).
 
 **Worlds and interiors.** A building removed with `A3D_RemoveBuilding` for one world stays in the others, and a body in world 1 never meets a body in world 0. Interiors work the same way.
 
@@ -407,6 +407,7 @@ Every setting is optional. These are the defaults:
     "navmesh": "scriptfiles/3dandreas/navmesh.db",
     "threads": 2,
     "rate": 60.0,
+    "gravity": 9.81,
     "sync_error": 0.1,
     "sync_horizon": 0.3,
     "collision_speed": 1.0,
@@ -415,6 +416,8 @@ Every setting is optional. These are the defaults:
     "contact_cache": false,
     "draw_distance": 0.0,
     "max_updates": 1000,
+    "carriers": 250,
+    "count_frames": false,
     "floor": -100.0,
     "vehicles": true,
     "extra_bodies": 20000,
@@ -429,6 +432,7 @@ Every setting is optional. These are the defaults:
 | `navmesh` | Navigation mesh, relative to the server. Without the file, walks keep to the paths of the game. |
 | `threads` | Worker threads of the simulation, which also build the map when the server starts. `0` does both on the thread of the server. |
 | `rate` | Simulation steps a second, at least `10`. |
+| `gravity` | How strongly objects fall until a script tells otherwise, in metres per second squared. In the game people and objects fall at `20.0`. |
 | `sync_error` | How far in metres the object players see may stray from its body, or its far end turn away, before a new move is sent. |
 | `sync_horizon` | How many seconds ahead each move sent to the players aims. |
 | `collision_speed` | Slowest impact in metres a second that calls `A3D_OnCollided`. |
@@ -437,6 +441,8 @@ Every setting is optional. These are the defaults:
 | `contact_cache` | Whether two bodies that barely moved keep the contacts of the last step instead of finding them again. It saves time on piles of resting bodies, but a body that rolls slower than about 1 mm a step rolls on a stale contact, which keeps it rolling and sinks it into what it rolls on. |
 | `draw_distance` | Draw distance of the objects the component creates. `0.0` takes the default of the game. |
 | `max_updates` | Most moves of objects sent to the players in a second. Every player acknowledges each one, and open.mp allows 3,000 acknowledgements a second by default. |
+| `carriers` | Most objects that go with an invisible one, on open.mp, so the game leaves alone what it would throw by itself, such as crates. Each takes one more global object. |
+| `count_frames` | Whether the component counts the frames of each player, by keeping their drunk level between `0` and `2000`, to show what is fast where it is on each screen. A script that counts them that way is enough. |
 | `floor` | Height under which a falling object is stopped. |
 | `vehicles` | Whether vehicles take part in the physics world and in the queries. |
 | `extra_bodies` | Room for the bodies of scripts, players, vehicles and actors besides the map objects, from `1000` to `1000000`. When it is full, a new body is not created and the log says so once. |
@@ -460,7 +466,7 @@ On SA-MP the same keys go in `scriptfiles/3dandreas/config.cfg`, one to a line, 
 }
 ```
 
-A model the file leaves out keeps the collision of the game. Its mass is its volume times the density of what its collision is made of, so the wooden crate `1224` comes out at 42 kilograms, and its friction and bounce come from the same material. A mass passed to `A3D_CreateObject` wins over both. The file is read once when the server starts, in about a millisecond, and a longer file does not make objects slower to create. The [Model settings](https://github.com/imshooter/3DAndreas/wiki/Model-Settings) page of the wiki lists every setting and the materials.
+A model the file leaves out keeps the collision of the game. One the game moves by itself weighs what it does there, as the 250 kilograms of the wooden crate `1224`, and any other its volume times the density of what its collision is made of. Its friction and bounce come from that material. A mass passed to `A3D_CreateObject` wins over both. The file is read once when the server starts, in about a millisecond, and a longer file does not make objects slower to create. The [Model settings](https://github.com/imshooter/3DAndreas/wiki/Model-Settings) page of the wiki lists every setting and the materials.
 
 ## Map database
 
