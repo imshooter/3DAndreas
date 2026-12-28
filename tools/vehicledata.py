@@ -1,5 +1,5 @@
 """
-Writes src/vehicledata.hpp, how each land vehicle stands and drives:
+Writes src/vehicledata.hpp, how each land vehicle stands and drives, and what every vehicle weighs:
 
     python tools/vehicledata.py <gta folder> <open.mp SDK folder> src/vehicledata.hpp
 
@@ -22,7 +22,7 @@ def handling(path):
         if len(parts) < 30 or parts[0][0] in "!$%^":
             continue
         table[parts[0]] = {
-            "top": float(parts[12]), "acceleration": float(parts[13]), "brake": float(parts[17]), "lock": float(parts[20]),
+            "mass": float(parts[1]), "top": float(parts[12]), "acceleration": float(parts[13]), "brake": float(parts[17]), "lock": float(parts[20]),
             "force": float(parts[21]), "upper": float(parts[24]), "lower": float(parts[25]),
         }
     return table
@@ -37,8 +37,8 @@ def models(path):
             inside = line == "cars"
             continue
         parts = re.split(r"[,\s]+", line)
-        if inside and len(parts) > 14:
-            table[int(parts[0])] = {"type": parts[3], "handling": parts[4], "front": float(parts[12]), "rear": float(parts[13])}
+        if inside and len(parts) > 4:
+            table[int(parts[0])] = {"type": parts[3], "handling": parts[4], "front": float(parts[12]) if len(parts) > 14 else 0.0, "rear": float(parts[13]) if len(parts) > 14 else 0.0}
     return table
 
 
@@ -51,11 +51,12 @@ def wheels(path):
 def main(game, sdk, out):
     specs = handling(game + "/data/handling.cfg")
     places = wheels(sdk + "/include/Server/Components/Vehicles/Impl/vehicle_models.hpp")
-    rows = []
+    rows, masses = [], []
     cars = models(game + "/data/vehicles.ide")
     for model in range(400, 612):
         car = cars.get(model)
         spec = specs.get(car["handling"]) if car else None
+        masses.append("%i" % spec["mass"] if spec else "0")
         if spec is None or car["type"] not in LAND or model in TOYS:
             rows.append("\t{},")
             continue
@@ -73,6 +74,7 @@ def main(game, sdk, out):
 #include "../include/3DAndreas.hpp"
 
 #include <array>
+#include <cstdint>
 
 namespace physics {
 
@@ -84,8 +86,15 @@ constexpr std::array<A3D::VehicleTraits, 212> VehicleTraitsTable = { {
 %s
 } };
 
+/**
+ * What each vehicle weighs in the game, in kilograms, from model 400 on.
+ */
+constexpr std::array<uint16_t, 212> VehicleMassTable = { {
+%s
+} };
+
 }
-""" % "\n".join(rows))
+""" % ("\n".join(rows), "\n".join("\t" + ", ".join(masses[i:i + 16]) + "," for i in range(0, 212, 16))))
 
 
 main(*sys.argv[1:])

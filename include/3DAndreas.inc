@@ -3101,6 +3101,7 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
         GetPlayerVirtualWorld(0);
         GetPlayerInterior(0);
         GetPlayerVehicleID(0);
+        GetPlayerPing(0);
         GetPlayerKeys(0, keys, keys, keys);
         GetPlayerFacingAngle(0, value);
         GetPlayerCameraPos(0, value, value, value);
@@ -3114,6 +3115,7 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
         GetVehicleVelocity(0, value, value, value);
         GetVehicleVirtualWorld(0);
         GetVehicleZAngle(0, value);
+        SetVehicleVelocity(0, 0.0, 0.0, 0.0);
         GetActorPoolSize();
         IsValidActor(0);
         GetActorPos(0, value, value, value);

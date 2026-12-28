@@ -1058,6 +1058,7 @@ void step(double elapsed) {
 		s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
 		s.unsorted = 0;
 		s.detours = 0;
+		settleKnocks();
 	};
 	if (s.travelling.empty() && s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody) == 0) {
 		// Bodies added one at a time slow every search until an update rebuilds the broadphase.

@@ -66,6 +66,8 @@ void fill(IVehicle& vehicle, VehicleView& view, bool motion) {
 	if (motion) {
 		view.rotation = vehicle.getRotation().q;
 		view.velocity = vehicle.getVelocity();
+		IPlayer* driver = vehicle.getDriver();
+		view.driver = driver != nullptr && !driver->isBot() ? driver->getID() : -1;
 	}
 }
 
@@ -160,6 +162,12 @@ int playerVehicle(int playerid) {
 	return vehicle != nullptr ? vehicle->getID() : -1;
 }
 
+float ping(int playerid) {
+	omp::Server& s = omp::server();
+	IPlayer* player = s.players == nullptr ? nullptr : s.players->get(playerid);
+	return player != nullptr ? float(player->getPing()) / 1000.0f : 0.0f;
+}
+
 bool hasVehicles() {
 	return omp::server().vehicles != nullptr;
 }
@@ -192,6 +200,13 @@ bool vehicle(int vehicleid, VehicleView& view, bool motion) {
 	}
 	fill(*vehicle, view, motion);
 	return true;
+}
+
+void setVehicleVelocity(int vehicleid, Vector3 velocity) {
+	IVehicle* vehicle = vehicleOf(vehicleid);
+	if (vehicle != nullptr) {
+		vehicle->setVelocity(velocity);
+	}
 }
 
 void readVehicles() {

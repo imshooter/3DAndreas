@@ -87,6 +87,12 @@ constexpr float GameVelocity = 50.0f;
 constexpr double SyncLead = 0.1;
 
 /**
+ * Under this speed, in metres a second, a vehicle pushes evenly: nothing holds it back, and players keep
+ * their copies of what it is at.
+ */
+constexpr float PushSpeed = 5.0f;
+
+/**
  * @brief      By the velocity the server has nothing goes faster than this, in metres per second, so
  *             one said to counts as still.
  */
@@ -338,6 +344,28 @@ struct Joint {
 	float speed = 0.0f;
 };
 
+/**
+ * @brief      A vehicle that what it hits slows down in the next step, and its velocity before.
+ */
+struct Loose {
+	int vehicleid;
+	JPH::Vec3 velocity;
+};
+
+/**
+ * @brief      What a hit changed the velocity of a vehicle by, and the one its driver last sent before it, in
+ *             metres a second. Until they send another their vehicle is taken to go on by both from `place`,
+ *             where the hit left it. `drag` is what it lost since then and was not told them.
+ */
+struct Knock {
+	Vector3 before = Vector3(0.0f);
+	Vector3 change = Vector3(0.0f);
+	Vector3 drag = Vector3(0.0f);
+	JPH::RVec3 place = JPH::RVec3::sZero();
+	double at = -1.0;
+	double until = 0.0;
+};
+
 struct Collision {
 	int phys;
 	JPH::BodyID id;
@@ -569,6 +597,8 @@ struct State {
 	std::vector<double> vehicleSeenAt;
 	std::vector<Pace> vehiclePace;
 	std::vector<uint8_t> vehicleMoving;
+	std::vector<Knock> vehicleKnocks;
+	std::vector<Loose> looseVehicles;
 	std::vector<int> bodilessVehicles;
 	/**
 	 * The speed of the fastest vehicle of the last step, how far the body farthest behind its vehicle
@@ -1084,12 +1114,18 @@ bool passesOver(const JPH::Shape& shape, const JPH::CollideShapeResult& hit, JPH
 void removePlayer(int playerid);
 
 /**
- * @brief      Give every vehicle a kinematic box the size of its model, and move the boxes with
- *             the vehicles, so physics objects and queries meet them.
+ * @brief      Give every vehicle a body the size of its model, and move the bodies with the vehicles,
+ *             so physics objects and queries meet them. Only what nothing holds back is kinematic: one
+ *             with a driver has its weight for the step, so it loses the speed it gives what it hits.
  *
  * @param      elapsed  Seconds the next step lasts.
  */
 void updateVehicles(float elapsed);
+
+/**
+ * @brief      After a step, tell the drivers who hit something what it left of their speed.
+ */
+void settleKnocks();
 
 /**
  * @brief      Whether a physics object, the only body that meets players,

@@ -53,8 +53,9 @@ struct AimView {
 };
 
 /**
- * A vehicle. Its rotation, the one the game syncs, and its velocity in the units of the game hold
- * something only when it was read with its motion, which few ask for.
+ * A vehicle. Its rotation, the one the game syncs, its velocity in the units of the game and the player
+ * who drives it, `-1` for nobody or a bot, hold something only when it was read with its motion, which
+ * few ask for.
  */
 struct VehicleView {
 	int id = -1;
@@ -64,6 +65,7 @@ struct VehicleView {
 	int interior = 0;
 	glm::quat rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 	Vector3 velocity = Vector3(0.0f);
+	int driver = -1;
 };
 
 /**
@@ -106,6 +108,11 @@ bool keys(int playerid, KeysView& view);
 int playerVehicle(int playerid);
 
 /**
+ * How many seconds a message takes to the client of a player and back.
+ */
+float ping(int playerid);
+
+/**
  * Whether the server has vehicles, actors and objects at all.
  */
 bool hasVehicles();
@@ -114,6 +121,11 @@ bool hasObjects();
 
 const std::vector<VehicleView>& vehicles(bool motion = false);
 bool vehicle(int vehicleid, VehicleView& view, bool motion = false);
+
+/**
+ * Have the driver of a vehicle go on at a velocity, in the units of the game.
+ */
+void setVehicleVelocity(int vehicleid, Vector3 velocity);
 
 /**
  * Read the vehicles of the server now if this tick has not, where a server reads them once a tick,

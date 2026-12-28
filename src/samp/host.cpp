@@ -167,10 +167,15 @@ void readVehicles() {
 		int top = int(call(Native::GetVehiclePoolSize, {}));
 		s.vehicleAt.assign(size_t(std::max(top + 1, 0)), -1);
 		std::vector<int> interiors(s.vehicleAt.size(), -1);
+		std::vector<int> drivers(s.vehicleAt.size(), -1);
 		for (size_t i = 0; i != s.players.size(); ++i) {
 			int vehicleid = s.playerVehicles[i];
-			if (vehicleid >= 0 && vehicleid < int(interiors.size())) {
-				interiors[size_t(vehicleid)] = s.players[i].interior;
+			if (vehicleid < 0 || vehicleid >= int(interiors.size())) {
+				continue;
+			}
+			interiors[size_t(vehicleid)] = s.players[i].interior;
+			if (s.players[i].state == host::PedState::Driver && !s.players[i].bot) {
+				drivers[size_t(vehicleid)] = s.players[i].id;
 			}
 		}
 		for (int vehicleid = 1; vehicleid <= top; ++vehicleid) {
@@ -192,6 +197,7 @@ void readVehicles() {
 				vehicleMade(vehicleid);
 			}
 			view.interior = ridden ? interiors[size_t(vehicleid)] : before != nullptr ? before->interior : 0;
+			view.driver = drivers[size_t(vehicleid)];
 			if (!ridden && before != nullptr && before->model == view.model && before->position == view.position) {
 				view.rotation = before->rotation;
 				view.velocity = before->velocity;
@@ -363,6 +369,10 @@ int playerVehicle(int playerid) {
 	return s.playerVehicles[size_t(s.playerAt[size_t(playerid)])];
 }
 
+float ping(int playerid) {
+	return float(call(Native::GetPlayerPing, { playerid })) / 1000.0f;
+}
+
 bool aim(int playerid, AimView& view) {
 	PlayerView player;
 	if (!host::player(playerid, player)) {
@@ -418,6 +428,10 @@ bool vehicle(int vehicleid, VehicleView& view, bool motion) {
 	}
 	view = s.vehicles[size_t(s.vehicleAt[size_t(vehicleid)])];
 	return true;
+}
+
+void setVehicleVelocity(int vehicleid, Vector3 velocity) {
+	call(Native::SetVehicleVelocity, { vehicleid, toCell(velocity.x), toCell(velocity.y), toCell(velocity.z) });
 }
 
 void readVehicles() {
