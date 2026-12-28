@@ -17,6 +17,7 @@ constexpr float StillSpeed = 0.05f;
 constexpr float StillPull = 2.0f;
 constexpr float StillMoveTime = 0.1f;
 constexpr float RestTurn = 0.02f;
+constexpr float RestEnd = 0.01f;
 constexpr float RestSlack = 0.005f;
 constexpr float GrazeCosine = 0.1f;
 constexpr float Nudge = 0.003f;
@@ -394,6 +395,13 @@ bool showsTurn(const Body& body) {
 }
 
 /**
+ * How far from its turn what rests may be shown, `RestTurn` radians and `RestEnd` metres of its far end at most.
+ */
+float restTurn(const Body& body) {
+	return std::min(RestTurn, RestEnd / (body.hinge != InvalidJoint ? body.reach + body.lever : body.reach));
+}
+
+/**
  * Turns what is round the way it is shown, which nobody can tell, so no move of it has to make up for a turn.
  */
 void repaint(const Body& body, Motion& motion) {
@@ -708,8 +716,12 @@ Plan planMove(Body& body, Motion& motion, float load) {
 	float straight = lag + every;
 	JPH::Vec3 average;
 	if (foreseeHinge(body, sag, straight, average, exact)) {
-		motion.twist = (average - motion.spin) * (2.0f / (straight + step));
-		every = std::max(straight - lag, step);
+		float gone = std::max(straight, lag + step);
+		if (exact) {
+			average *= straight / gone;
+		}
+		motion.twist = (average - motion.spin) * (2.0f / (gone + step));
+		every = gone - lag;
 		end = exact ? every : every + lead;
 	} else {
 		bool tied = !motion.centre.IsNearZero();
@@ -942,7 +954,7 @@ bool comeToRest(Body& body) {
 		gather(body, rest, off);
 		return true;
 	}
-	if (body.shown.gathers || glm::distance(body.shown.to, rest) >= Nudge || angleBetween(turn, body.shown.heading) > RestTurn) {
+	if (body.shown.gathers || glm::distance(body.shown.to, rest) >= Nudge || angleBetween(turn, body.shown.heading) > restTurn(body)) {
 		moveOn(body, staying(rest, turn));
 	}
 	return false;
@@ -1099,7 +1111,7 @@ void syncBodies() {
 		} else if (s.now >= body->nextAt) {
 			repaint(*body, motion);
 			float lag = float(s.now - motion.at);
-			bool rests = !body->shown.gathers && glm::distance(body->shown.to, placeAfter(motion, lag)) <= RestSlack && angleBetween(body->shown.heading, motion.turn) <= RestTurn;
+			bool rests = !body->shown.gathers && glm::distance(body->shown.to, placeAfter(motion, lag)) <= RestSlack && angleBetween(body->shown.heading, motion.turn) <= restTurn(*body);
 			urgency = rests ? 0.0f : 1.0f;
 		}
 		bool early = s.now + 0.5 * step < body->nextAt && s.now - body->shown.sentAt < 1.5 * step;
@@ -1136,7 +1148,7 @@ void syncBodies() {
 		}
 		body.every = entry.moving ? plan.every / load : 0.0f;
 		body.nextAt = s.now + plan.every;
-		if (stays && !body.shown.gathers && turning <= StillSpeed && angleBetween(plan.turn, turnNow(body.shown)) <= RestTurn) {
+		if (stays && !body.shown.gathers && turning <= StillSpeed && angleBetween(plan.turn, turnNow(body.shown)) <= restTurn(body)) {
 			continue;
 		}
 		moveOn(body, plan);

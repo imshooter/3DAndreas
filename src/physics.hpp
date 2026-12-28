@@ -432,6 +432,9 @@ struct Unhung {
  * from the next step on. With a `pull`, radians a second squared for each radian, it closes by itself at
  * `closing` radians a second. A `locked` hinge is `held` at `target`, or once it closed by itself.
  *
+ * Nothing that stays where it is was in its way between `clearFrom` and `clearTo`, as of `clearAt` changes of
+ * the world.
+ *
  * A `door` follows the rules of the game for doors, which its object did not when it was `unhung`. One that
  * `swings` does so on the screens of the players by itself too, so nothing is sent of it, unless it is
  * `driven` by what only the server knows.
@@ -461,6 +464,12 @@ struct Joint {
 	float rebound = 0.0f;
 	float pull = 0.0f;
 	float closing = 0.0f;
+	float push = 0.0f;
+	float asked = 0.0f;
+	float eases = 0.0f;
+	float clearFrom = FLT_MAX;
+	float clearTo = -FLT_MAX;
+	uint32_t clearAt = 0;
 	bool locked = false;
 	bool held = false;
 	bool door = false;
@@ -779,6 +788,7 @@ struct State {
 	std::vector<Rest> resting;
 	int dynamics = 0;
 	uint64_t unsorted = 0;
+	uint32_t changes = 0;
 	uint64_t detours = 0;
 	bool lookAround = false;
 	double lookDue = 0.0;
@@ -1152,7 +1162,8 @@ int slotOf(const Body& body);
 void regroupBody(Body& body);
 
 /**
- * @brief      Wake the physics objects a body touches, before it leaves them or once it comes to them.
+ * @brief      Wake the physics objects a body touches, before it leaves them or once it comes to them. Counts as
+ *             one of the `changes` of the world.
  */
 void wakeAround(const JPH::BodyID& id);
 
@@ -1318,12 +1329,25 @@ void placeOnPivot(const Body& body, Vector3& position, JPH::Quat& rotation);
 float holderStops(int index);
 
 /**
- * @brief      Where a hinge that nothing touches takes its object.
+ * @brief      Have the hinge of a body held to what it touches for the step, if it hangs on one and that may stop it.
+ */
+void bearOnHinge(const JPH::BodyID& id, const JPH::ContactManifold& manifold);
+
+/**
+ * @brief      Give an object its mass.
+ *
+ * What hangs on a hinge resists what would turn it across that by as much as its longest side does. It cannot turn
+ * that way, and an arm with next to no thickness would be twisted off its hinge by what it presses on.
+ */
+void weighBody(Body& body, float mass);
+
+/**
+ * @brief      Where a hinge takes its object, up to what is in its way.
  *
  * @param      sag      Metres the object may be off a straight line, as players see it move.
- * @param      seconds  How far ahead to look, less when the hinge stops, comes back or bends before.
+ * @param      seconds  How far ahead to look, less when the hinge stops, comes back, bends or meets something before.
  * @param      spin     How it turns to get there, in radians a second.
- * @param      stops    Whether it stops or comes back there.
+ * @param      stops    Whether it stops, comes back or meets something there.
  *
  * @return     - `true` it was foreseen
  *             - `false` it hangs on no hinge, or on something that moves

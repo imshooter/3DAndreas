@@ -331,6 +331,7 @@ cell AMX_NATIVE_CALL A3D_SetPlanar(AMX* amx, const cell* params) {
 		mass.ScaleToMass(body->mass);
 		locked.GetMotionProperties()->SetMassProperties(freedom, mass);
 	}
+	weighBody(*body, body->mass);
 	bodies().ActivateBody(body->id);
 	return true;
 }

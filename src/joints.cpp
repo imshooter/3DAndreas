@@ -2,6 +2,7 @@
 #include "physics.hpp"
 
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
@@ -63,6 +64,16 @@ constexpr float Arrived = 0.001f;
 constexpr float Rests = 0.0001f;
 
 /**
+ * What stops a hinge that a script turns, so it gets on at less than `Stalls` of what it was to, has it push
+ * half as hard after every step, down to `PressPull` radians a second squared. Once it gets on by `GetsOn` of
+ * that, and at `UnderWay` of its speed, it is soon as strong as before.
+ */
+constexpr float PressPull = 1.0f;
+constexpr float Stalls = 0.25f;
+constexpr float GetsOn = 0.75f;
+constexpr float UnderWay = 0.1f;
+
+/**
  * A rope within `Slack` metres of its length is taut, and what is past it comes back by `Recovery` of that
  * in a step.
  */
@@ -80,6 +91,22 @@ constexpr float GiveTime = 0.05f;
  * A joint whose holder was gone takes hold again once its ends are `RejoinReach` metres apart at most.
  */
 constexpr float RejoinReach = 1.0f;
+
+/**
+ * What hits a hinged object near its hinge has the whole of it against it, which takes the solver more rounds than
+ * what is loose. What it rubs along, as a gate the ground, is less than `RubsCosine` in its way.
+ */
+constexpr JPH::uint VelocitySteps = 60;
+constexpr JPH::uint PositionSteps = 8;
+constexpr float RubsCosine = 0.1f;
+
+/**
+ * No end of what turns about a hinge goes `LookEvery` metres without a look at what is in its way. That is what it
+ * would be in by `Graze` metres and was not before. Once it touches that the solver sees to the rest.
+ */
+constexpr float LookEvery = 0.1f;
+constexpr float Graze = 0.04f;
+constexpr float Touches = 0.02f;
 
 constexpr float FullTurn = 2.0f * JPH::JPH_PI;
 
@@ -173,14 +200,6 @@ bool placeOf(const Joint& joint, JPH::RMat44& place) {
 	return placeable(position);
 }
 
-void weigh(Body& object, float mass) {
-	JPH::Body& body = bodyOf(object.id);
-	JPH::MassProperties properties = body.GetShape()->GetMassProperties();
-	properties.ScaleToMass(mass);
-	body.GetMotionProperties()->SetMassProperties(body.GetMotionProperties()->GetAllowedDOFs(), properties);
-	object.mass = mass;
-}
-
 /**
  * Has an object weigh, spin down, bounce and pass through the frame as the doors of the game do.
  */
@@ -191,7 +210,7 @@ void hangDoor(Body& object, Unhung& unhung) {
 	JPH::MassProperties one = body.GetShape()->GetMassProperties();
 	one.ScaleToMass(1.0f);
 	JPH::Vec3 middle = body.GetShape()->GetCenterOfMass();
-	weigh(object, std::clamp(DoorInertia / (one.mInertia(2, 2) + JPH::Square(middle.GetX()) + JPH::Square(middle.GetY())), LightestMass, HeaviestMass));
+	weighBody(object, std::clamp(DoorInertia / (one.mInertia(2, 2) + JPH::Square(middle.GetX()) + JPH::Square(middle.GetY())), LightestMass, HeaviestMass));
 	float rate = state().settings.rate;
 	float damping = (1.0f - std::pow(DoorAir, GameFrames / rate)) * rate;
 	motion.SetLinearDamping(damping);
@@ -205,7 +224,7 @@ void hangDoor(Body& object, Unhung& unhung) {
 void takeDoorOff(Body& object, const Unhung& unhung) {
 	JPH::Body& body = bodyOf(object.id);
 	JPH::MotionProperties& motion = *body.GetMotionProperties();
-	weigh(object, unhung.mass);
+	weighBody(object, unhung.mass);
 	motion.SetLinearDamping(unhung.linearDamping);
 	motion.SetAngularDamping(unhung.angularDamping);
 	motion.SetGravityFactor(unhung.gravity);
@@ -273,6 +292,9 @@ void join(Joint& joint) {
 		}
 	}
 	s.system->AddConstraint(joint.constraint);
+	if (joint.kind == JointKind::Hinge) {
+		weighBody(*findBody(joint.phys), findBody(joint.phys)->mass);
+	}
 	wake(joint);
 }
 
@@ -290,6 +312,9 @@ void part(Joint& joint) {
 	s.hinges -= joint.kind == JointKind::Hinge;
 	s.system->RemoveConstraint(joint.constraint);
 	joint.constraint = nullptr;
+	if (joint.kind == JointKind::Hinge) {
+		weighBody(*findBody(joint.phys), findBody(joint.phys)->mass);
+	}
 	wake(joint);
 }
 
@@ -353,6 +378,16 @@ struct Axle {
 		}
 		body.SetAngularVelocity(body.GetAngularVelocity() + axis * change);
 		return shove(axis.Cross(arm) * change);
+	}
+
+	/**
+	 * Has the hinge turn by what the last step took the middle of the body off its arc. To take it out of what it is
+	 * in, that moves it as if it were loose, which near the hinge turns it further in.
+	 */
+	void settle() {
+		float turned = mass * axis.Dot(arm.Cross(JPH::Vec3(body.GetCenterOfMassPosition() - pivot) - arm)) / inertia;
+		body.AddRotationStep(axis * turned);
+		arm = turnBy(axis * turned, 1.0f) * arm;
 	}
 
 	/**
@@ -442,7 +477,7 @@ cell journey(float way, float speed, float pull) {
 float nextTurn(const Joint& joint, float angle, float turn, float& rebound, float step) {
 	if (joint.held) {
 		float pace = paceTo(leftTo(joint, angle), joint.speed, TurnPull, step);
-		return joint.moving ? changedBy(turn, pace, TurnPull, step) : pace;
+		return joint.moving ? changedBy(turn, pace, joint.push, step) : pace;
 	}
 	if (rebound != 0.0f) {
 		turn = rebound;
@@ -479,23 +514,161 @@ void weightOn(const Axle& axle, JPH::Vec3Arg gravity, float& here, float& aside)
 }
 
 /**
+ * How hard a hinge that a script turns pushes on, now that it turns at `turn`.
+ */
+float pushOn(const Joint& joint, float turn) {
+	if (std::abs(joint.asked) < Rests) {
+		return joint.push;
+	}
+	float share = turn / joint.asked;
+	if (share < Stalls) {
+		return std::max(0.5f * joint.push, PressPull);
+	}
+	return share > GetsOn && std::abs(turn) > UnderWay * joint.speed ? std::min(2.0f * joint.push, TurnPull) : joint.push;
+}
+
+/**
+ * When what turns about a hinge at `spin` is stopped by what it is in after `seconds`, and whether it is in
+ * anything that `stands` there.
+ */
+class Halt final : public JPH::CollideShapeCollector {
+public:
+	Halt(JPH::RVec3Arg pivot, JPH::Vec3Arg spin, float seconds) : reached(seconds), pivot_(pivot), spin_(spin), seconds_(seconds) {}
+
+	void AddHit(const JPH::CollideShapeResult& hit) override {
+		if (hit.mPenetrationDepth <= Graze) {
+			return;
+		}
+		const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
+		stands |= bodies.GetMotionType(hit.mBodyID2) == JPH::EMotionType::Static;
+		JPH::Vec3 into = hit.mPenetrationAxis.Normalized();
+		float pace = into.Dot(spin_.Cross(hit.mContactPointOn1));
+		float before = hit.mPenetrationDepth - pace * seconds_;
+		float closes = pace - into.Dot(bodies.GetPointVelocity(hit.mBodyID2, pivot_ + hit.mContactPointOn1));
+		if (closes > 0.0f && pace * seconds_ > Touches && before < Graze) {
+			reached = std::min(reached, std::max(-before, 0.0f) / closes);
+		}
+	}
+
+	float reached;
+	bool stands = false;
+
+private:
+	JPH::RVec3 pivot_;
+	JPH::Vec3 spin_;
+	float seconds_;
+};
+
+/**
+ * Whether anything but `self` is where only what moves may be.
+ */
+class Others final : public JPH::CollideShapeBodyCollector {
+public:
+	explicit Others(const JPH::BodyID& self) : self_(self) {}
+
+	void AddHit(const JPH::BodyID& id) override {
+		if (id != self_) {
+			found = true;
+			ForceEarlyOut();
+		}
+	}
+
+	bool found = false;
+
+private:
+	JPH::BodyID self_;
+};
+
+/**
+ * How many of the `seconds` a hinge that turns at `turn` may go on for, until something is in the way of its object.
+ * Where what stands still was not before, only what moves is looked for again.
+ */
+float turnsFor(const Body& body, Joint& joint, const Axle& axle, float turn, float seconds, uint32_t meets) {
+	const State& s = state();
+	float goes = std::abs(turn) * seconds * (body.reach + body.lever);
+	float angle = angleOf(joint);
+	if (joint.clearAt != s.changes || !s.travelling.empty() || !axle.holder.IsStatic() || angle < joint.clearFrom || angle > joint.clearTo) {
+		joint.clearFrom = joint.clearTo = angle;
+		joint.clearAt = s.changes;
+	}
+	float last = angle + turn * seconds;
+	if (last >= joint.clearFrom && last <= joint.clearTo) {
+		JPH::AABox around = axle.body.GetWorldSpaceBounds();
+		around.ExpandBy(JPH::Vec3::sReplicate(goes));
+		Others others(body.id);
+		s.system->GetBroadPhaseQuery().CollideAABox(around, others, onlyMoving(), {});
+		if (!others.found) {
+			return seconds;
+		}
+	}
+	int looks = int(std::ceil(goes / LookEvery));
+	static const JPH::BroadPhaseLayerFilter everything;
+	JPH::Quat rotation = turnedAt(joint, angle);
+	JPH::Vec3 centre = rotation * (axle.body.GetShape()->GetCenterOfMass() - joint.offset);
+	QueryFilter filter(body.world, body.collisions & meets, body.interior, body.id, joint.holderBody);
+	for (int look = 1; look <= looks; ++look) {
+		float at = seconds * float(look) / float(looks);
+		float to = angle + turn * at;
+		bool clear = to >= joint.clearFrom && to <= joint.clearTo;
+		JPH::Quat turned = JPH::Quat::sRotation(axle.axis, turn * at);
+		Halt halt(axle.pivot, axle.axis * turn, at);
+		s.system->GetNarrowPhaseQueryNoLock().CollideShape(axle.body.GetShape(), JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(turned * rotation, axle.pivot + turned * centre), {}, axle.pivot, halt, clear ? onlyMoving() : everything, {}, filter);
+		if (halt.reached < at) {
+			return halt.reached;
+		}
+		if (!clear) {
+			joint.clearFrom = halt.stands ? FLT_MAX : std::min(joint.clearFrom, to);
+			joint.clearTo = halt.stands ? -FLT_MAX : std::max(joint.clearTo, to);
+		}
+	}
+	return seconds;
+}
+
+/**
+ * How fast a hinge that turns at `turn` may do so for a step, so that what is thin and fast gets no farther than
+ * where it touches what is in its way. It meets that with all of its speed in the step after.
+ */
+float easedTo(const Body& body, Joint& joint, const Axle& axle, float turn, float step) {
+	float goes = std::abs(turn) * step * (body.reach + body.lever);
+	if (goes < Graze) {
+		return turn;
+	}
+	float share = turnsFor(body, joint, axle, turn, step, CollideAll) / step;
+	return share * goes < Touches ? turn : share * turn;
+}
+
+/**
  * Has a hinge follow its rules in the step to come.
  */
 void turnHinge(Joint& joint, Axle& axle, float step, JPH::Vec3Arg gravity) {
 	JPH::HingeConstraint& hinge = hingeOf(joint);
+	if (!axle.holder.IsDynamic()) {
+		axle.settle();
+	}
 	float angle = hinge.GetCurrentAngle();
-	float turn = axle.turn();
+	float turned = axle.turn();
+	float turn = turned + joint.eases;
 	joint.held |= joint.locked && std::abs(angle) < LatchAngle;
-	float next = nextTurn(joint, angle, turn, joint.rebound, step);
+	joint.push = pushOn(joint, turn);
+	float whole = nextTurn(joint, angle, turn, joint.rebound, step);
+	float next = easedTo(*findBody(joint.phys), joint, axle, whole, step);
+	joint.eases = whole - next;
+	hinge.SetNumVelocityStepsOverride(0);
+	hinge.SetNumPositionStepsOverride(0);
+	joint.asked = joint.moving && joint.eases == 0.0f ? next : 0.0f;
 	hinge.SetMotorState(joint.held ? JPH::EMotorState::Velocity : JPH::EMotorState::Off);
 	if (joint.held) {
 		float here;
 		float aside;
 		weightOn(axle, gravity, here, aside);
 		hinge.SetTargetAngularVelocity(next);
-		hinge.GetMotorSettings().SetTorqueLimit(joint.moving ? axle.inertia * (TurnPull + std::abs(here)) : FLT_MAX);
+		if (joint.moving) {
+			hinge.GetMotorSettings().SetTorqueLimits(-axle.inertia * (joint.push + std::max(here, 0.0f)), axle.inertia * (joint.push + std::max(-here, 0.0f)));
+		} else {
+			hinge.GetMotorSettings().SetTorqueLimit(FLT_MAX);
+		}
 	}
-	joint.eased = axle.hasten(next - turn);
+	joint.eased = axle.hasten(next - turned);
 	if (!axle.holder.IsDynamic()) {
 		axle.aim(next, step);
 	}
@@ -907,6 +1080,8 @@ cell AMX_NATIVE_CALL A3D_TurnHinge(AMX* amx, const cell* params) {
 	}
 	joint->target = limited(*joint) ? std::clamp(angle, joint->lowest, joint->highest) : std::remainder(angle, FullTurn);
 	joint->speed = speed;
+	joint->push = TurnPull;
+	joint->asked = 0.0f;
 	joint->rebound = 0.0f;
 	joint->locked = true;
 	joint->held = true;
@@ -1143,6 +1318,45 @@ void rehang(const Body& body) {
 	}
 }
 
+void bearOnHinge(const JPH::BodyID& id, const JPH::ContactManifold& manifold) {
+	State& s = state();
+	Joint* joint = hingeUnder(id);
+	if (joint == nullptr || joint->constraint == nullptr) {
+		return;
+	}
+	const JPH::HingeConstraint& hinge = hingeOf(*joint);
+	JPH::Vec3 axis = hinge.GetBody2()->GetRotation() * hinge.GetLocalSpaceHingeAxis2();
+	JPH::RVec3 pivot = hinge.GetBody2()->GetCenterOfMassTransform() * hinge.GetLocalSpacePoint2();
+	bool rubs = true;
+	for (JPH::uint i = 0; i != manifold.mRelativeContactPointsOn1.size(); ++i) {
+		JPH::Vec3 way = axis.Cross(JPH::Vec3(manifold.GetWorldSpaceContactPointOn1(i) - pivot));
+		rubs = rubs && std::abs(manifold.mWorldSpaceNormal.Dot(way)) <= RubsCosine * way.Length();
+	}
+	if (rubs) {
+		return;
+	}
+	std::lock_guard<std::mutex> guard(s.eventLock);
+	joint->constraint->SetNumVelocityStepsOverride(VelocitySteps);
+	joint->constraint->SetNumPositionStepsOverride(PositionSteps);
+}
+
+void weighBody(Body& object, float mass) {
+	JPH::Body& body = bodyOf(object.id);
+	JPH::MotionProperties& motion = *body.GetMotionProperties();
+	JPH::MassProperties properties = body.GetShape()->GetMassProperties();
+	properties.ScaleToMass(mass);
+	motion.SetMassProperties(motion.GetAllowedDOFs(), properties);
+	object.mass = mass;
+	const Joint* hinge = findJoint(object.hinge);
+	if (hinge == nullptr || hinge->constraint == nullptr) {
+		return;
+	}
+	JPH::Vec3 axis = hinge->closed.Conjugated() * hinge->axis;
+	float about = 1.0f / axis.Dot(properties.mInertia.Multiply3x3(axis));
+	float across = std::min(about, motion.GetInverseInertiaDiagonal().ReduceMin());
+	motion.SetInverseInertia(JPH::Vec3(about, across, across), JPH::Quat::sFromTo(JPH::Vec3::sAxisX(), axis));
+}
+
 bool turnOnHinge(const Body& body, JPH::Vec3Arg spin) {
 	Joint* joint = findJoint(body.hinge);
 	if (joint == nullptr || joint->constraint == nullptr) {
@@ -1286,7 +1500,7 @@ float holderStops(int index) {
 }
 
 bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& spin, bool& stops) {
-	const Joint* joint = findJoint(body.hinge);
+	Joint* joint = findJoint(body.hinge);
 	if (joint == nullptr || joint->constraint == nullptr) {
 		return false;
 	}
@@ -1305,7 +1519,13 @@ bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& spin, 
 	float wide = axle.axis.Cross(origin).Length();
 	float loose = sag / (body.reach + wide);
 	float widest = std::sqrt(8.0f * sag / std::max(wide, sag));
-	float turn = axle.turn();
+	float turn = axle.turn() + joint->eases;
+	if (joint->moving && joint->push < TurnPull) {
+		// What stands in its way goes on doing so.
+		stops = std::abs(turn) < Rests;
+		spin = axle.axis * (turn * joint->asked > 0.0f ? turn : 0.0f);
+		return true;
+	}
 	float rebound = joint->rebound;
 	float turned = 0.0f;
 	float reached = 0.0f;
@@ -1332,8 +1552,9 @@ bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& spin, 
 			break;
 		}
 	}
-	seconds = time;
 	spin = axle.axis * (reached / time);
+	seconds = turnsFor(body, *joint, axle, reached / time, time, ~CollidePlayers);
+	stops |= seconds < time;
 	return true;
 }
 

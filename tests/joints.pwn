@@ -26,6 +26,8 @@ enum {
     PLACE_PUSHED,
     PLACE_GATE,
     PLACE_BLOCKED,
+    PLACE_PRESSED,
+    PLACE_STRUCK,
     PLACE_BRIDGE,
     PLACE_BAR,
     PLACE_LOAD,
@@ -85,6 +87,7 @@ static
     Float:gGameWay,
     Float:gGameTime,
     Float:gWorst,
+    Float:gDeepest[2],
     Float:gWidest,
     Float:gLongest,
     Float:gGap,
@@ -369,6 +372,21 @@ static stock HangDoors() {
     HangGate(PLACE_PUSHED, -110.0, 110.0);
 }
 
+/**
+ * The arm of a barrier, raised over a crate.
+ */
+static stock HangArm(place, modelid, Float:middle, Float:speed) {
+    new const
+        Float:x = PlaceX(place)
+    ;
+
+    A3D_CreateStaticBox(8.0, 2.0, 0.4, x + 3.0, BASE_Y, BASE_Z - 0.95);
+    A3D_CreateObject(modelid, x + 2.0, BASE_Y, BASE_Z - 0.75 + middle, 0.0, 0.0, 0.0);
+    gPlace[place][E_PLACE_OBJECT] = A3D_CreateObject(968, x, BASE_Y, BASE_Z, 0.0, 0.0, 0.0);
+    gPlace[place][E_PLACE_JOINT] = A3D_CreateHinge(gPlace[place][E_PLACE_OBJECT], x, BASE_Y, BASE_Z, 0.0, 1.0, 0.0, .lowest = 0.0, .highest = 90.0);
+    A3D_TurnHinge(gPlace[place][E_PLACE_JOINT], 90.0, speed);
+}
+
 static stock HangGates() {
     CreateGate(PLACE_CLOCK, 10.0);
     HangGate(PLACE_CLOCK);
@@ -384,6 +402,9 @@ static stock HangGates() {
     HangGate(PLACE_BLOCKED);
     A3D_CreateStaticBox(0.4, 0.4, 3.0, PlaceX(PLACE_BLOCKED) + 1.2, BASE_Y + 1.2, BASE_Z);
     A3D_TurnHinge(gPlace[PLACE_BLOCKED][E_PLACE_JOINT], 90.0, 45.0);
+
+    HangArm(PLACE_PRESSED, 1220, 0.47, 45.0);
+    HangArm(PLACE_STRUCK, 1224, 0.79, 150.0);
 
     new
         Float:x = PlaceX(PLACE_BRIDGE)
@@ -545,6 +566,20 @@ static stock Float:Step() {
             Check(gPlace[PLACE_BRIDGE][E_PLACE_MOVED] && Near(Angle(PLACE_BRIDGE), 60.0, 0.5), "the bridge arrives and stays up");
             printf("[joints] the blocked gate stands at %.2f", Angle(PLACE_BLOCKED));
             Check(!gPlace[PLACE_BLOCKED][E_PLACE_MOVED] && Near(Angle(PLACE_BLOCKED), 34.0, 3.0), "a post in the way stops a gate");
+
+            for (new i; i != sizeof (gDeepest); ++i) {
+                new const
+                    objectid = A3D_GetObjectID(gPlace[PLACE_PRESSED + i][E_PLACE_OBJECT]),
+                    Float:angle = Angle(PLACE_PRESSED + i)
+                ;
+
+                GetObjectRot(objectid, x, y, z);
+                printf("[joints] the arm rests at %.2f on a crate, went to %.2f and is shown at %.2f", angle, gDeepest[i], y);
+                Check(angle < 88.0 && gDeepest[i] - angle < 1.0, "an arm stays on the crate it comes down on");
+                Check(Near(y, angle, 0.5), "it is shown there");
+                Check(!IsObjectMoving(objectid) || i + PLACE_PRESSED == PLACE_STRUCK, "it is at rest there");
+            }
+
             A3D_ApplyImpulse(gPlace[PLACE_GATE][E_PLACE_OBJECT], 200.0, 0.0, 0.0);
             Tug(PLACE_TUGGED, 680.0);
             Tug(PLACE_LIFTED, 800.0);
@@ -700,6 +735,10 @@ public @Joints_Watch() {
     while (gGameTime < gClock) {
         gGameTime += 20.0;
         GameFrame();
+    }
+
+    for (new i; i != sizeof (gDeepest); ++i) {
+        gDeepest[i] = Most(gDeepest[i], Angle(PLACE_PRESSED + i));
     }
 
     if (gStep < 8) {

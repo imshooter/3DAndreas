@@ -370,6 +370,8 @@ private:
 		if (state().hinges != 0) {
 			strike(first, second);
 			strike(second, first);
+			bearOnHinge(first.GetID(), manifold);
+			bearOnHinge(second.GetID(), manifold);
 		}
 		if (manifold.mPenetrationDepth > PressedDepth) {
 			JPH::RVec3 point = manifold.GetWorldSpaceContactPointOn1(0);

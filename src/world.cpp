@@ -588,6 +588,7 @@ bool mapMatches(uint32_t placement, const Context& context) {
 
 void wakeAround(const JPH::BodyID& id) {
 	State& s = state();
+	++s.changes;
 	if (s.dynamics == 0) {
 		return;
 	}
