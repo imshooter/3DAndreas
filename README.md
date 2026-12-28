@@ -595,6 +595,8 @@ FILTERSCRIPTS=a3dfs SAMP=... WORLD=... PAWNCC=... tests/run-samp.sh reload
 - [@AbyssMorgan](https://github.com/AbyssMorgan) for 3DTryg, whose functions inspired the probes, the offsets and the screen natives.
 - [@memononen](https://github.com/memononen) and the contributors of [Recast and Detour](https://github.com/recastnavigation/recastnavigation), which build the navigation mesh and find walks on it.
 - [@d-3fault](https://github.com/d-3fault) for the first Linux build of the component and its workflow.
+- [@NimaBastani](https://github.com/NimaBastani) for asking for SA-MP 0.3.7, which brought the plugin.
+- [@PerseweratywneImponderabilia](https://github.com/PerseweratywneImponderabilia) for the room for more bodies and a navigation mesh that follows static bodies and removed buildings.
 
 ## License
 

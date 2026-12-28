@@ -595,6 +595,8 @@ FILTERSCRIPTS=a3dfs SAMP=... WORLD=... PAWNCC=... tests/run-samp.sh reload
 - A [@AbyssMorgan](https://github.com/AbyssMorgan) por 3DTryg, cuyas funciones inspiraron las sondas, los desplazamientos y las natives de pantalla.
 - A [@memononen](https://github.com/memononen) y a los colaboradores de [Recast and Detour](https://github.com/recastnavigation/recastnavigation), que construyen la malla de navegación y encuentran caminatas en ella.
 - A [@d-3fault](https://github.com/d-3fault) por la primera compilación de Linux del componente y su workflow.
+- A [@NimaBastani](https://github.com/NimaBastani) por pedir SA-MP 0.3.7, de donde salió el plugin.
+- A [@PerseweratywneImponderabilia](https://github.com/PerseweratywneImponderabilia) por el espacio para más cuerpos y una malla de navegación que sigue a los cuerpos estáticos y a los edificios quitados.
 
 ## Licencia
 

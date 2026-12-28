@@ -595,6 +595,8 @@ FILTERSCRIPTS=a3dfs SAMP=... WORLD=... PAWNCC=... tests/run-samp.sh reload
 - [@AbyssMorgan](https://github.com/AbyssMorgan) за 3DTryg, функции которого вдохновили пробы, смещения и экранные нативы.
 - [@memononen](https://github.com/memononen) и участникам [Recast and Detour](https://github.com/recastnavigation/recastnavigation), которые строят навигационную сетку и находят по ней пути.
 - [@d-3fault](https://github.com/d-3fault) за первую сборку компонента под Linux и её workflow.
+- [@NimaBastani](https://github.com/NimaBastani) за просьбу о поддержке SA-MP 0.3.7, благодаря которой появился плагин.
+- [@PerseweratywneImponderabilia](https://github.com/PerseweratywneImponderabilia) за место для большего числа тел и навигационную сетку, которая следует за неподвижными телами и убранными зданиями.
 
 ## Лицензия
 
