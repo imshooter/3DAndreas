@@ -62,8 +62,10 @@
  * `scriptfiles/3dandreas/models.json` describes models as `A3D_CreateObject` makes them: a sphere,
  * a box or a cylinder in place of the collision, which gives a shape to models the game leaves
  * without one, such as balls and weapons, and the mass, friction, bounce, damping and buoyancy each
- * one starts with. A model the file leaves out gets a mass from the volume of its shape and the
- * material of its collision, and the friction and bounce of that material.
+ * one starts with. A model the file leaves out has the friction and the bounce of the material of
+ * its collision. One the game moves by itself weighs what it does there, unless that is far from what
+ * its size tells, as for a bottle, and loses speed in the air as it does there. The mass of the rest
+ * comes from the volume of their shape and that material.
  *
  * A surface is a line of surfinfo.dat, from `0` for `DEFAULT` to `178`. Players carry `62`, the
  * surface `PED`, vehicles `63`, the surface `CAR`, and spheres and boxes of scripts `0`.
@@ -233,8 +235,9 @@ enum A3D_TURN {
  *
  * A model in `models.json` takes the shape, friction, bounce, damping, rolling friction, buoyancy
  * and sync error the file gives it, and its mass when `mass` is `0.0`. What the file leaves out
- * comes from the model: the mass from the volume of its shape and the density of what most of its
- * collision is made of, the friction and bounce from that material.
+ * comes from the model: the friction and bounce from what most of its collision is made of, and the
+ * mass from the game when it moves the model by itself, or else from the volume of its shape and that
+ * material.
  *
  * @param      modelid     Model shown, and whose collision gives the shape.
  * @param      x           Position on the X axis.
@@ -244,7 +247,7 @@ enum A3D_TURN {
  * @param      ry          Rotation on the Y axis.
  * @param      rz          Rotation on the Z axis.
  * @param      mass        Mass in kilograms, or `0.0` for the mass in `models.json`, or else the one
- *                         the model gives from its volume.
+ *                         the model gives.
  * @param      worldid     Virtual world it collides in, or `-1` for every world.
  * @param      interiorid  Interior it applies to, or `-1` for every interior.
  *
@@ -549,7 +552,8 @@ native bool:A3D_SetAcceleration(Physic:physicid, Float:ax, Float:ay, Float:az);
  * @brief      Set how strongly a moving physics object falls, and wake it up.
  *
  * @param      physicid  Physics object to change.
- * @param      gravity   Gravity in metres per second squared. Starts at `9.81`, and `0.0` floats.
+ * @param      gravity   Gravity in metres per second squared. Starts at that of `3dandreas.gravity`, and
+ *                       `0.0` floats.
  *
  * @return     - `true` the gravity was set
  *             - `false` `physicid` is not a moving physics object
@@ -963,9 +967,9 @@ native Joint:A3D_GetHinge(Physic:physicid);
 /**
  * @brief      Set how much a joint holds before it breaks.
  *
- * A mass of 100 kilograms at rest takes 981 newtons, half as much again while it is wound up, up to three
- * times that as it swings and more when it is caught in a fall or hit. `A3D_OnJointBroken` is called when
- * the joint breaks.
+ * A mass of 100 kilograms at rest takes 981 newtons under a gravity of `9.81`, half as much again while it
+ * is wound up, up to three times that as it swings and more when it is caught in a fall or hit.
+ * `A3D_OnJointBroken` is called when the joint breaks.
  *
  * @param      jointid   Joint to change.
  * @param      force     Newtons it holds, or `0.0` for any, as it starts.
@@ -1725,7 +1729,7 @@ native bool:A3D_FindRandomPoint(Float:x, Float:y, Float:z, Float:radius, &Float:
  *                         vehicle or actor.
  * @param      material    Surface of the game it lands on.
  * @param      radius      Radius of what is thrown, or `0.0` for a point.
- * @param      gravity     Gravity in metres per second squared.
+ * @param      gravity     Gravity in metres per second squared, or `-1.0` for that of `3dandreas.gravity`.
  * @param      duration    Longest flight followed, in seconds, `600.0` at most.
  * @param      worldid     Virtual world to look in, or `-1` for every world.
  * @param      flags       What it may land on.
@@ -1734,7 +1738,7 @@ native bool:A3D_FindRandomPoint(Float:x, Float:y, Float:z, Float:radius, &Float:
  * @return     - `true` it lands within `duration`
  *             - `false` it flies on, or falls below `3dandreas.floor`
  */
-native bool:A3D_PredictTrajectory(Float:x, Float:y, Float:z, Float:vx, Float:vy, Float:vz, &Float:hitX, &Float:hitY, &Float:hitZ, &Float:time = 0.0, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, Float:radius = 0.0, Float:gravity = 9.81, Float:duration = 10.0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
+native bool:A3D_PredictTrajectory(Float:x, Float:y, Float:z, Float:vx, Float:vy, Float:vz, &Float:hitX, &Float:hitY, &Float:hitZ, &Float:time = 0.0, &A3D_HIT:type = A3D_HIT_MAP, &hitid = 0, &material = 0, Float:radius = 0.0, Float:gravity = -1.0, Float:duration = 10.0, worldid = -1, A3D_COLLIDE:flags = A3D_COLLIDE_ALL, interiorid = -1);
 
 /**
  * @brief      Find where a point of the world shows on the screen of a player.

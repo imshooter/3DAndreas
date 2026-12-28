@@ -659,10 +659,16 @@ int loadModelSettings(const std::string& path);
 const ModelSettings* findModelSettings(int modelid);
 
 /**
+ * @brief      How fast the air of the game slows a model down, as a linear damping.
+ */
+float airDamping(const Dynamics& dynamics);
+
+/**
  * @brief      What `A3D_CreateObject` gives a model: the values of `models.json`, and for the ones it
- *             leaves out an estimate from the model itself. The mass is the volume of the shape it
- *             moves with times the density of what most of its collision is made of, and friction
- *             and bounce are those of that material. Worked out once for each model.
+ *             leaves out those of the game or an estimate from the model itself. The mass is the one
+ *             of the game where that is sensible, or else the volume of the shape it moves with times
+ *             the density of what most of its collision is made of, and friction and bounce are those
+ *             of that material. Worked out once for each model.
  *
  * @param      shape  The shape the model moves with, from `dynamicShape`.
  */

@@ -725,6 +725,7 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
 		settings.mMassPropertiesOverride.mMass = mass > 0.0f ? std::clamp(mass, LightestMass, HeaviestMass) : 1.0f;
 		settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
+		settings.mGravityFactor = s.settings.gravity / StandardGravity;
 		settings.mLinearDamping = model != nullptr ? model->linearDamping.value_or(0.1f) : 0.1f;
 		settings.mAngularDamping = model != nullptr ? model->angularDamping.value_or(0.3f) : 0.3f;
 		settings.mMaxAngularVelocity = std::max(settings.mMaxAngularVelocity, FastestEdge / shape->GetLocalBounds().GetExtent().Length());

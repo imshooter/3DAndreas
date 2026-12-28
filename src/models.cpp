@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -17,6 +18,15 @@ constexpr int MaxDepth = 32;
 constexpr float MinimumSize = 0.01f;
 constexpr float MinimumMass = 0.05f;
 constexpr float MaximumMass = 50000.0f;
+constexpr float GameFrames = 50.0f;
+
+/**
+ * The masses of the game to go by. It gives 5 kg to every door, 50000 to what has to be torn from the
+ * ground first, and to bottles, glasses and pool balls 10 to 50.
+ */
+constexpr float LightestOfGame = 10.0f;
+constexpr float HeaviestOfGame = 9000.0f;
+constexpr float MostOverEstimate = 20.0f;
 
 enum class Substance {
 	Unknown,
@@ -712,6 +722,11 @@ const ModelSettings* findModelSettings(int modelid) {
 	return found == s.modelSettings.end() ? nullptr : &found->second;
 }
 
+float airDamping(const Dynamics& dynamics) {
+	float kept = dynamics.airResistance;
+	return kept > 0.0f && kept < 1.0f ? -GameFrames * std::log(kept) : 0.0f;
+}
+
 const ModelSettings& modelValues(int modelid, const JPH::Shape& shape) {
 	State& s = state();
 	auto cached = s.modelValues.find(modelid);
@@ -727,8 +742,14 @@ const ModelSettings& modelValues(int modelid, const JPH::Shape& shape) {
 	if (values.shape == ModelShape::Collision && model != nullptr && model->faces.empty()) {
 		volume = std::min(volume, partsVolume(*model));
 	}
+	const Dynamics* game = model != nullptr && (model->flags & ModelDynamic) != 0 ? &model->dynamics : nullptr;
 	if (!values.mass && volume > 0.0f) {
-		values.mass = std::clamp(volume * estimate.density, MinimumMass, MaximumMass);
+		float mass = std::clamp(volume * estimate.density, MinimumMass, MaximumMass);
+		bool sensible = game != nullptr && game->mass >= LightestOfGame && game->mass <= HeaviestOfGame && game->mass <= MostOverEstimate * mass;
+		values.mass = sensible ? game->mass : mass;
+	}
+	if (game != nullptr) {
+		values.linearDamping = values.linearDamping.value_or(airDamping(*game));
 	}
 	if (substance != Substance::Unknown) {
 		values.friction = values.friction.value_or(estimate.friction);

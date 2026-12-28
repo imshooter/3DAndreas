@@ -76,6 +76,8 @@ physics::Settings readSettings() {
 			settings.threads = std::atoi(value.c_str());
 		} else if (key == "rate") {
 			settings.rate = number;
+		} else if (key == "gravity") {
+			settings.gravity = number;
 		} else if (key == "sync_error") {
 			settings.syncError = number;
 		} else if (key == "sync_horizon") {

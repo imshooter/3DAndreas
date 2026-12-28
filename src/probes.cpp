@@ -126,6 +126,9 @@ cell AMX_NATIVE_CALL A3D_PredictTrajectory(AMX* amx, const cell* params) {
 	Vector3 velocity = readVector(params, 4);
 	float radius = readFloat(params, 14);
 	float gravity = readFloat(params, 15);
+	if (gravity < 0.0f) {
+		gravity = state().settings.gravity;
+	}
 	float duration = std::min(readFloat(params, 16), LongestFlight);
 	int world = params[17];
 	uint32_t flags = uint32_t(params[18]);

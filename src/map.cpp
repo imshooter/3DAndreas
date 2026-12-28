@@ -11,7 +11,6 @@ namespace physics {
 
 namespace {
 
-constexpr float GameFrames = 50.0f;
 constexpr unsigned MaxFaceVertices = 256;
 constexpr uint32_t NoPlacement = UINT32_MAX;
 
@@ -314,11 +313,10 @@ cell AMX_NATIVE_CALL A3D_GetModelPhysics(AMX* amx, const cell* params) {
 	}
 	const Dynamics& dynamics = model->dynamics;
 	float buoyancy = dynamics.percentSubmerged > 0.0f ? 100.0f / dynamics.percentSubmerged : 0.0f;
-	float damping = dynamics.airResistance > 0.0f && dynamics.airResistance < 1.0f ? -GameFrames * std::log(dynamics.airResistance) : 0.0f;
 	writeFloat(amx, params[2], dynamics.mass);
 	writeFloat(amx, params[3], dynamics.elasticity);
 	writeFloat(amx, params[4], buoyancy);
-	writeFloat(amx, params[5], damping);
+	writeFloat(amx, params[5], airDamping(dynamics));
 	return true;
 }
 

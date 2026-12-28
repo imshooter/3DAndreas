@@ -68,6 +68,7 @@ public:
 			config.setInt("3dandreas.threads", 2);
 		}
 		defaultNumber(config, defaults, "3dandreas.rate", 60.0f);
+		defaultNumber(config, defaults, "3dandreas.gravity", 9.81f);
 		defaultNumber(config, defaults, "3dandreas.sync_error", 0.1f);
 		defaultNumber(config, defaults, "3dandreas.sync_horizon", 0.3f);
 		defaultNumber(config, defaults, "3dandreas.collision_speed", 1.0f);
@@ -113,6 +114,7 @@ public:
 			settings.threads = *threads;
 		}
 		settings.rate = readNumber(config, "3dandreas.rate", 60.0f);
+		settings.gravity = readNumber(config, "3dandreas.gravity", 9.81f);
 		settings.syncError = readNumber(config, "3dandreas.sync_error", 0.1f);
 		settings.syncHorizon = readNumber(config, "3dandreas.sync_horizon", 0.3f);
 		settings.collisionSpeed = readNumber(config, "3dandreas.collision_speed", 1.0f);

@@ -14,6 +14,7 @@ struct Settings {
 	std::string navmesh = "scriptfiles/3dandreas/navmesh.db";
 	int threads = 2;
 	float rate = 60.0f;
+	float gravity = 9.81f;
 	float syncError = 0.1f;
 	float syncHorizon = 0.3f;
 	float collisionSpeed = 1.0f;

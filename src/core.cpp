@@ -24,6 +24,7 @@ void start(const Settings& settings) {
 	s.random.seed(std::random_device()());
 	s.settings = settings;
 	s.settings.rate = std::max(settings.rate, 10.0f);
+	s.settings.gravity = std::clamp(settings.gravity, -LargestFactor, LargestFactor);
 	s.settings.syncHorizon = std::max(settings.syncHorizon, 0.05f);
 	s.settings.bounceSpeed = std::max(settings.bounceSpeed, 0.0f);
 	s.settings.contactDistance = std::max(settings.contactDistance, 0.0005f);
