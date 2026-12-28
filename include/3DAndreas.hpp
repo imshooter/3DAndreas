@@ -199,7 +199,10 @@ struct BodyState {
 	Vector3 velocity;
 	/** In degrees a second around each axis of the world. */
 	Vector3 spin;
-	/** The object of the server it moves, or `INVALID_OBJECT_ID`. */
+	/**
+	 * The object of the server it moves, or `INVALID_OBJECT_ID`. Another may
+	 * carry that one, whose own place is then where it last rested.
+	 */
 	int objectid = INVALID_OBJECT_ID;
 };
 
