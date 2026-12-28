@@ -1075,6 +1075,12 @@ void resumeSync(Body& body);
  */
 float freeWay(const JPH::Shape* shape, JPH::RMat44Arg from, JPH::Vec3Arg way, const JPH::BodyFilter& filter, const JPH::BroadPhaseLayerFilter& layers = {}, JPH::BodyID* met = nullptr);
 
+/**
+ * @brief      Whether what goes `way` meets only the edge of a face it is on its way over, as where one piece of
+ *             the map ends and the next begins. The hit is from its centre of mass.
+ */
+bool passesOver(const JPH::Shape& shape, const JPH::CollideShapeResult& hit, JPH::Vec3Arg way);
+
 void removePlayer(int playerid);
 
 /**

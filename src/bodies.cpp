@@ -4,6 +4,7 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
@@ -93,6 +94,26 @@ constexpr float FastestTurned = 4.0f * JPH::JPH_PI;
  * As deep as what rests on something reaches into it, in metres. Deeper, it is being pressed.
  */
 constexpr float PressedDepth = 0.02f;
+
+/**
+ * What goes along a face passes what stands no more than `Lip` metres over the lowest of it. It goes along when it
+ * comes down on the face at `SlowFall` metres a second at most, or at `GrazingFall` of its pace. By their cosines
+ * squared, a hit within `FaceOn` of the way a face looks is on the face and not on its edge, and a face within
+ * `UprightFace` of straight up is ground.
+ */
+constexpr float Lip = 0.04f;
+constexpr float SlowFall = 0.7f;
+constexpr float GrazingFall = 0.25f;
+constexpr float FaceOn = 0.9997f;
+constexpr float UprightFace = 0.1f;
+constexpr float SlowestBraked = 0.05f;
+
+/**
+ * What is hit straight on is within three degrees, whose cosine is `StraightOn`, of where the hit pushes. What is
+ * not touched yet is `Apart` metres away at least.
+ */
+constexpr float StraightOn = 0.9986f;
+constexpr float Apart = 0.0005f;
 
 /**
  * The body of a player asleep away from every physics object, the only bodies it meets, moves once it
@@ -189,8 +210,40 @@ bool squeezes(const JPH::Body& pusher, const JPH::Body& object, JPH::RVec3Arg po
 	return state().system->GetNarrowPhaseQueryNoLock().CastRay(push, hit, {}, {}, filter);
 }
 
+bool isRound(const JPH::Shape* shape) {
+	if (shape->GetSubType() == JPH::EShapeSubType::RotatedTranslated) {
+		shape = static_cast<const JPH::RotatedTranslatedShape*>(shape)->GetInnerShape();
+	}
+	return shape->GetSubType() == JPH::EShapeSubType::Sphere;
+}
+
+/**
+ * Whether a body only comes to an edge that two faces of the ground share. Jolt has such a hit push the way the
+ * next face looks, from a point ahead of the middle, and what rolls would hop there.
+ */
+bool rollsOn(const JPH::Body& body, const JPH::CollideShapeResult& hit) {
+	JPH::Vec3 way = hit.mContactPointOn2 - hit.mContactPointOn1;
+	if (isRound(body.GetShape())) {
+		way = hit.mContactPointOn1;
+		// In a sweep it is from where that began.
+		if (std::abs(way.Length() - body.GetShape()->GetInnerRadius()) > Apart) {
+			return false;
+		}
+	} else if (hit.mPenetrationDepth > -Apart) {
+		return false;
+	}
+	return way.Dot(hit.mPenetrationAxis) < StraightOn * way.Length() * hit.mPenetrationAxis.Length();
+}
+
 class Contacts final : public JPH::ContactListener {
 public:
+	JPH::ValidateResult OnContactValidate(const JPH::Body& first, const JPH::Body& second, JPH::RVec3Arg, const JPH::CollideShapeResult& hit) override {
+		if (!second.IsStatic()) {
+			return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+		}
+		return rollsOn(first, hit) || passesOver(*first.GetShape(), hit, first.GetLinearVelocity()) ? JPH::ValidateResult::RejectContact : JPH::ValidateResult::AcceptContact;
+	}
+
 	void OnContactAdded(const JPH::Body& first, const JPH::Body& second, const JPH::ContactManifold& manifold, JPH::ContactSettings& settings) override {
 		if (first.IsSensor() || second.IsSensor()) {
 			queueCrossing(first.GetID(), first.GetUserData(), second.GetID(), second.GetUserData(), true);
@@ -677,6 +730,39 @@ Script* ownerOf(const Body& body) {
 	State& s = state();
 	auto found = s.scripts.find(body.owner);
 	return found == s.scripts.end() ? nullptr : &found->second;
+}
+
+bool passesOver(const JPH::Shape& shape, const JPH::CollideShapeResult& hit, JPH::Vec3Arg way) {
+	if (hit.mShape2Face.size() < 3) {
+		return false;
+	}
+	JPH::Vec3 corner = hit.mShape2Face[0];
+	JPH::Vec3 up = (hit.mShape2Face[1] - corner).Cross(hit.mShape2Face[2] - corner);
+	float facing = up.Dot(hit.mPenetrationAxis);
+	if (facing * facing >= FaceOn * up.LengthSq() * hit.mPenetrationAxis.LengthSq()) {
+		if (up.GetZ() * up.GetZ() > UprightFace * up.LengthSq()) {
+			return false;
+		}
+		up = JPH::Vec3::sAxisZ();
+	}
+	up = up.NormalizedOr(JPH::Vec3::sZero());
+	JPH::Vec3 into = hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero());
+	float falls = -up.Dot(way);
+	if (into.Dot(way) <= falls + SlowestBraked || falls > std::max(SlowFall, GrazingFall * (way + up * falls).Length())) {
+		return false;
+	}
+	float top = up.Dot(corner);
+	for (const JPH::Vec3& point : hit.mShape2Face) {
+		top = std::max(top, up.Dot(point));
+	}
+	float low = up.Dot(hit.mContactPointOn1);
+	if (hit.mShape1Face.empty()) {
+		low -= shape.GetInnerRadius() * (1.0f + up.Dot(into));
+	}
+	for (const JPH::Vec3& point : hit.mShape1Face) {
+		low = std::min(low, up.Dot(point));
+	}
+	return top - low <= std::min(Lip, -top);
 }
 
 void listen() {
