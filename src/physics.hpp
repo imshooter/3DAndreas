@@ -8,6 +8,7 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 
 #include <array>
+#include <cfloat>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -85,12 +86,25 @@ constexpr int EveryInterior = 13;
  */
 constexpr float GameVelocity = 50.0f;
 constexpr double SyncLead = 0.1;
+constexpr float MostLead = 0.25f;
+
+/**
+ * How long most games take for a frame and how long the quick ones do, in seconds.
+ */
+constexpr float UsualFrame = 0.016f;
+constexpr float QuickFrame = 0.0105f;
 
 /**
  * Under this speed, in metres a second, a vehicle pushes evenly: nothing holds it back, and players keep
  * their copies of what it is at.
  */
 constexpr float PushSpeed = 5.0f;
+
+/**
+ * @brief      The top or the bottom of something faces no farther from up or down than this, the height of its
+ *             normal.
+ */
+constexpr float LevelSide = 0.7f;
 
 /**
  * @brief      By the velocity the server has nothing goes faster than this, in metres per second, so
@@ -203,19 +217,133 @@ struct Context {
 };
 
 /**
+ * @brief      How a body moves `at` a time of the simulation, and what tells where it will be.
+ *
+ * `middle` is its centre of mass, or what it turns about, `centre` goes from there to its centre of mass and
+ * `arm` to the place players' moves are of. `pull` and `twist` are what `velocity` and `spin` gain a second,
+ * neither known of what was just `struck`, and `halt` how many seconds a body that brakes takes to
+ * stand still. One that what it touches speeds up is taken to go on for as long as it had been, `gains`
+ * seconds. One that is `held` rolls or slides along a face that looks the way of `under`, and `stays` where it
+ * stops unless that is a slope it would roll back on.
+ */
+struct Motion {
+	JPH::RVec3 middle = JPH::RVec3::sZero();
+	JPH::Vec3 centre = JPH::Vec3::sZero();
+	JPH::Vec3 arm = JPH::Vec3::sZero();
+	JPH::Vec3 velocity = JPH::Vec3::sZero();
+	JPH::Vec3 pull = JPH::Vec3::sZero();
+	JPH::Quat turn = JPH::Quat::sIdentity();
+	JPH::Vec3 spin = JPH::Vec3::sZero();
+	JPH::Vec3 twist = JPH::Vec3::sZero();
+	float halt = FLT_MAX;
+	float gains = FLT_MAX;
+	bool struck = false;
+	bool held = false;
+	bool stays = false;
+	JPH::Vec3 under = JPH::Vec3::sZero();
+	double at = 0.0;
+};
+
+/**
+ * @brief      The last move of a body that players were told, of the place its moves are of.
+ *
+ * It goes `from` one place `to` another in `duration` seconds and turns from `turnedFrom` to `heading`, so
+ * what the clients show can be worked out at any time. `rotation` is `heading` in the angles they were
+ * given. It was no faster than `fastest` metres a second since they all showed it at the same place, and got
+ * `unsure` metres off its way at most, for no frame of theirs is as long as it was taken to be. One that
+ * `gathers` them is as fast as who was that far off as it began needs, and is followed by one that is
+ * `placed`, which puts it there before it goes on.
+ */
+struct Shown {
+	Vector3 from = Vector3(0.0f);
+	Vector3 to = Vector3(0.0f);
+	Vector3 rotation = Vector3(0.0f);
+	JPH::Quat turnedFrom = JPH::Quat::sIdentity();
+	JPH::Quat heading = JPH::Quat::sIdentity();
+	double sentAt = 0.0;
+	double duration = 0.0;
+	float fastest = 0.0f;
+	float unsure = 0.0f;
+	bool placed = false;
+	bool gathers = false;
+
+	float pace() const {
+		return duration > 0.0 ? glm::distance(from, to) / float(duration) : 0.0f;
+	}
+};
+
+/**
+ * @brief      A move that was told to who moves a body and not to the others yet, and where the body was then.
+ */
+struct Word {
+	double at;
+	double until;
+	Vector3 target;
+	JPH::Quat turn;
+	float off;
+	Vector3 from;
+	JPH::Quat turnedFrom;
+};
+
+/**
+ * @brief      What the others are shown of a body that players move.
+ *
+ * The body of a player runs ahead of them, `leadOf`, so an object leaves as they reach it on their own
+ * screen. Everyone else sees them reach it that much later. They hear of its moves `late` seconds after the
+ * `movers`, who last touched it at `touchedAt`, which is to be `lag` seconds as long as one does.
+ */
+struct Echo {
+	Shown shown;
+	std::vector<Word> words;
+	std::vector<int> movers;
+	double touchedAt = 0.0;
+	float lag = 0.0f;
+	float late = 0.0f;
+};
+
+/**
+ * What a copy does: it waits out of sight, is what its player sees, or is out of sight again.
+ */
+enum class Stage : uint8_t { Comes, Stands, Leaves };
+
+/**
+ * @brief      A copy of a carried object that one player has instead of it while it is not to be a wall to
+ *             them.
+ *
+ * It takes the place of the `originals` `at` a moment after it was made, or once they are where they are taken
+ * to be unless it is `pressing`, and gives it back once nobody needs it, `until`, or with the next move when
+ * it was `hit`. What leaves is destroyed `until` then.
+ */
+struct StandIn {
+	int phys;
+	int playerid;
+	std::vector<int> originals;
+	std::vector<int> objectids;
+	double at;
+	double until;
+	bool pressing = false;
+	Stage stage = Stage::Comes;
+	bool hit = false;
+};
+
+/**
  * @brief      A body created by a script: a moving object, a static object or a zone.
  *
- * `from`, `to`, `speed`, `sentAt` and `duration` describe the last move sent, and `turnedFrom` and
- * `heading` the rotation it turns through, so what the client shows can be worked out at any time.
- * `rotation` is `heading` in the angles the server was given. `real` and `spin` are how the body itself
- * was turned and turning when the move went out. `lastVelocity` is the velocity the last sync saw, at
- * `velocityAt`, which gives the acceleration of the body, and `braking` its horizontal part averaged
- * over the last syncs, which tells where a sliding body stops. `offset` is how far the client was from
- * the body when the last move went out, which the move takes away as it runs.
- * `reach` is how far the shape reaches from its centre, which turns an angle into a distance.
+ * `objectid` is the object players see. One with a `carrierid` goes where that object does, which they do
+ * not see and that the moves are of, and `pivot` is the place of the body it is at, in the axes of the body.
+ * One that was rammed stays carried for who drives it on, until `heldUntil`. The objects of one that is
+ * `adrift` are where its last moves took them for the players, but not for the server.
+ * `shown` is what is shown of it to everyone, or to who moves it while it has an `echo`. `motion` is what
+ * its last move was worked out from, `nextAt` when the next is due and `every` how many seconds apart they
+ * are, `0.0` for a body that stands still.
+ * `lastVelocity` and `lastSpin` are what the last sync saw, at `readAt`, and `lastPull` what it worked out.
+ * `reach` is how far the shape reaches from its centre, which turns an angle into a distance, and `lever`
+ * how far the body does with the rope it hangs from, which a small turn shows more. What is `round` looks the
+ * same however it is turned.
  * A static object or zone that `A3D_MoveObject` moves goes from `travelFrom` to `travelTo` and turns
  * from `travelTurnFrom` to `travelTurnTo`, `travelled` of `travelLength` metres at `travelSpeed`.
- * `hinge` is the joint a moving object turns about, and `ropes` how many it hangs from.
+ * `hinge` is the joint a moving object turns about, `ropes` how many it hangs from, and `tie` one of those
+ * that has no length, so it turns about that.
  */
 struct Body {
 	JPH::BodyID id;
@@ -227,6 +355,7 @@ struct Body {
 	uint32_t collisions = CollideAll;
 	int hinge = InvalidJoint;
 	int ropes = 0;
+	int tie = InvalidJoint;
 	AMX* owner = nullptr;
 	float mass = 0.0f;
 	JPH::Vec3 acceleration = JPH::Vec3::sZero();
@@ -234,22 +363,24 @@ struct Body {
 	float collisionSpeed = 1.0f;
 	Sync sync = Sync::None;
 	int objectid = -1;
-	Vector3 from = Vector3(0.0f);
-	Vector3 to = Vector3(0.0f);
-	Vector3 rotation = Vector3(0.0f);
-	JPH::Quat turnedFrom = JPH::Quat::sIdentity();
-	JPH::Quat heading = JPH::Quat::sIdentity();
-	JPH::Quat real = JPH::Quat::sIdentity();
-	JPH::Vec3 spin = JPH::Vec3::sZero();
+	int carrierid = -1;
+	JPH::Vec3 pivot = JPH::Vec3::sZero();
+	double heldUntil = 0.0;
+	bool adrift = false;
+	Shown shown;
+	std::unique_ptr<Echo> echo;
+	Motion motion;
+	double nextAt = 0.0;
+	float every = 0.0f;
 	JPH::Vec3 lastVelocity = JPH::Vec3::sZero();
-	JPH::Vec3 braking = JPH::Vec3::sZero();
-	double velocityAt = -1.0;
-	float offset = 0.0f;
+	JPH::Vec3 lastSpin = JPH::Vec3::sZero();
+	JPH::Vec3 lastPull = JPH::Vec3::sZero();
+	JPH::Vec3 lastTwist = JPH::Vec3::sZero();
+	double readAt = -1.0;
 	float reach = 0.5f;
+	float lever = 0.5f;
+	bool round = false;
 	float syncError = 0.1f;
-	float speed = 0.0f;
-	double sentAt = 0.0;
-	double duration = 0.0;
 	float buoyancy = 0.0f;
 	float drag = 1.0f;
 	std::array<cell, ExtraSlots> extra = {};
@@ -345,6 +476,44 @@ struct Joint {
 };
 
 /**
+ * @brief      A vehicle, a player or an actor that ran into a moving object in the last step.
+ */
+struct Ram {
+	Kind kind;
+	int id;
+	int phys;
+};
+
+/**
+ * @brief      A player, by their own body or by the vehicle they drive, who touched a moving object in the
+ *             last step.
+ */
+struct Touch {
+	int playerid;
+	int phys;
+};
+
+/**
+ * @brief      A real player, whose screen shows the objects.
+ */
+struct Watcher {
+	int playerid;
+	Vector3 position;
+};
+
+/**
+ * @brief      How long a frame of a player's game takes, in `seconds`, or `0.0` when that is not known. It is
+ *             worked out from the `level` that their game last told, `at` a time or never. Not before `raiseAt`
+ *             is that raised again.
+ */
+struct Frames {
+	int level = 0;
+	double at = -1.0;
+	double raiseAt = 0.0;
+	float seconds = 0.0f;
+};
+
+/**
  * @brief      A vehicle that what it hits slows down in the next step, and its velocity before.
  */
 struct Loose {
@@ -397,6 +566,14 @@ struct Shot {
 	int phys;
 	JPH::BodyID id;
 	double at;
+};
+
+/**
+ * @brief      A body that fell asleep before its last move went out.
+ */
+struct Rest {
+	int phys;
+	JPH::BodyID id;
 };
 
 /**
@@ -568,12 +745,32 @@ struct State {
 	std::unordered_multiset<uint64_t> hingedPairs;
 	std::unordered_multiset<uint32_t> holders;
 	std::vector<int> struckDoors;
+	/**
+	 * The body each global object shows or carries, the bodies that have a carrier, and the objects of
+	 * bodies whose other one something else destroyed.
+	 */
 	std::vector<int> objectBodies;
+	std::vector<int> carriedBodies;
+	std::vector<int> strays;
+	/**
+	 * The copies players have of carried objects, who touched what in the last step, and the bodies that
+	 * have an echo or are adrift.
+	 */
+	std::vector<StandIn> standIns;
+	std::vector<Touch> touches;
+	std::vector<int> apart;
+
+	/**
+	 * What sleeps while who shows it off its way is still brought there.
+	 */
+	std::vector<Rest> resting;
 	int dynamics = 0;
 	uint64_t unsorted = 0;
 	uint64_t detours = 0;
 	bool lookAround = false;
 	double lookDue = 0.0;
+	bool lookOut = false;
+	double lookOutDue = 0.0;
 	std::vector<uint8_t> playerNear;
 	std::vector<uint8_t> vehicleNear;
 	std::vector<uint8_t> actorNear;
@@ -587,6 +784,9 @@ struct State {
 	std::vector<double> playerSeenAt;
 	std::vector<Vector3> playerPace;
 	std::vector<double> playerPaceEnds;
+	std::vector<Watcher> watchers;
+	std::vector<uint8_t> playerThere;
+	std::vector<Frames> playerFrames;
 	std::unordered_map<int, JPH::ShapeRefC> vehicleShapes;
 	std::vector<JPH::BodyID> vehicleBodies;
 	std::vector<int> vehicleModels;
@@ -598,13 +798,16 @@ struct State {
 	std::vector<Pace> vehiclePace;
 	std::vector<uint8_t> vehicleMoving;
 	std::vector<Knock> vehicleKnocks;
+	std::vector<int> vehicleDrivers;
 	std::vector<Loose> looseVehicles;
+	std::vector<Ram> rams;
 	std::vector<int> bodilessVehicles;
 	/**
 	 * The speed of the fastest vehicle of the last step, how far the body farthest behind its vehicle
 	 * was, and when the step read the vehicles. A body runs ahead of the place the server has for its
-	 * vehicle by up to `SyncLead` of its velocity, and the vehicle goes on after the step, so a body is
-	 * no farther from it than that speed covers in `SyncLead` and the time since, and what it is behind.
+	 * vehicle by up to `SyncLead` and `MostLead` of its velocity, and the vehicle goes on after the step,
+	 * so a body is no farther from it than that speed covers in both and the time since, and what it is
+	 * behind.
 	 */
 	float vehicleSpeed = 0.0f;
 	float vehicleBehind = 0.0f;
@@ -637,6 +840,7 @@ struct State {
 	double now = 0.0;
 	uint64_t updates = 0;
 	double budget = 0.0;
+	double demand = 0.0;
 	double syncedAt = 0.0;
 	double milliseconds = 0.0;
 	int mapBodies = 0;
@@ -924,6 +1128,11 @@ bool destroyBody(int index);
 Body* findBody(int index);
 
 /**
+ * @brief      The index of a body.
+ */
+int slotOf(const Body& body);
+
+/**
  * @brief      Refresh the context and collision mask of a body after either changed.
  */
 void regroupBody(Body& body);
@@ -1073,23 +1282,39 @@ void settleDoor(const Body& body);
 bool againstStop(const Body& body, JPH::RVec3Arg point, JPH::Vec3Arg way);
 
 /**
- * @brief      Put the place and the rotation of a physics object back on its hinge, if it hangs on one. What
- *             bumps into it pulls it off by centimetres and tilts it for a step.
+ * @brief      The hinge or the rope of no length a physics object turns about now, or `nullptr`.
  */
-void placeOnHinge(const Body& body, Vector3& position, JPH::Quat& rotation);
+const Joint* pivotOf(const Body& body);
+
+/**
+ * @brief      How fast what holds an object goes where it holds it.
+ */
+JPH::Vec3 pivotVelocity(const Joint& joint);
+
+/**
+ * @brief      Put the place and the rotation of a physics object back on what it turns about, if it does. What
+ *             bumps into it pulls it off by centimetres and tilts it on its hinge for a step.
+ */
+void placeOnPivot(const Body& body, Vector3& position, JPH::Quat& rotation);
+
+/**
+ * @brief      How many seconds are left until something that holds a body, and that `A3D_MoveObject` moves,
+ *             gets there and stops, `FLT_MAX` for none.
+ */
+float holderStops(int index);
 
 /**
  * @brief      Where a hinge that nothing touches takes its object.
  *
  * @param      sag      Metres the object may be off a straight line, as players see it move.
  * @param      seconds  How far ahead to look, less when the hinge stops, comes back or bends before.
- * @param      motion   How far its origin gets.
  * @param      spin     How it turns to get there, in radians a second.
+ * @param      stops    Whether it stops or comes back there.
  *
  * @return     - `true` it was foreseen
  *             - `false` it hangs on no hinge, or on something that moves
  */
-bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& motion, JPH::Vec3& spin);
+bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& spin, bool& stops);
 
 /**
  * @brief      Take what a body does now for what the players see, when no move of the server told them, so
@@ -1198,8 +1423,21 @@ inline Vector3 metresPerSecond(Vector3 velocity) {
  * @param      position  The last position sent.
  * @param      velocity  The velocity sent with it, in metres per second.
  * @param      since     Seconds since that position arrived.
+ * @param      ahead     How many seconds farther on, from `leadOf`.
  */
-JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since);
+JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since, float ahead);
+
+/**
+ * @brief      How many seconds farther on than the server knows a player is on their own screen once that
+ *             shows what the simulation makes of them, so an object leaves as they reach it. Until it
+ *             does their game stops them at it.
+ */
+float leadOf(int playerid);
+
+/**
+ * @brief      How long a frame of a player's game takes, in seconds, or `0.0` when it is not known.
+ */
+float frameOf(int playerid);
 
 /**
  * @brief      The speed something goes at by its last two places, `0.0` when they are so far apart that
@@ -1252,35 +1490,64 @@ float followBody(const JPH::BodyID& id, JPH::RVec3Arg target, JPH::QuatArg rotat
 void step(double elapsed);
 
 /**
- * @brief      Send a new move to every moving object whose client position strayed from its body.
+ * @brief      Send the moves that keep the objects players see on the way of their bodies.
  *
- * At most `3dandreas.max_updates` moves go out a second, the objects furthest off first, so no number
- * of objects floods a client. The move aims where the body will be after `3dandreas.sync_horizon`,
- * along the fall of a body in free fall no further than its chord stays within the sync error, where
- * a body sliding to a halt stops by the braking of the last syncs, or where its shape first meets
- * something on the way, so the object players see never goes into a wall or the ground nor past where
- * the body stops. A move that starts away from the body is given that distance to close before
- * another goes out, and a body braking short of where the client heads gets a move at once. A
- * move also goes out when the body turns, or will by the end of the last move, some angle away from
- * where its spin was taking it, more than the sync error over the reach of the shape, the angle that
- * moves its far end by that distance. The game turns an object along the shortest way to where a move
- * ends, so what spins gets moves of less than half a turn, one after the other, and a bounce or a stop
- * sends one at once. A body standing still gets its move within a tenth of a second, and a nudge of a
- * few millimetres when it only turns, since a move that covers no distance takes no time on the client.
+ * A move is straight, at one speed, and the next one takes over before it ends, so an object never waits
+ * for it. The more the way of a body bends the shorter its moves are, to stay near it, up to
+ * `3dandreas.sync_horizon`. A move ends where the body comes to stand or where its shape first meets
+ * something, so the object never goes into a wall or the ground, and a body that is hit gets its next
+ * one at once. The game turns an object along the shortest way to where a move ends, so what spins gets
+ * moves of less than half a turn. What only turns is also nudged by a few millimetres, since a move that
+ * covers no distance takes no time on the client.
+ *
+ * At most `3dandreas.max_updates` moves go out a second, the objects furthest off first, and with more to
+ * move each gets longer ones. So does what is far from every player.
  */
 void syncBodies();
 
 /**
- * @brief      Bring the object of a body that fell asleep to where the body rests, with one short move
- *             instead of a jump.
+ * @brief      Bring the object of a body that fell asleep to where the body rests, with short moves instead
+ *             of a jump, and send the ones that are due.
  */
 void syncRest(Body& body);
+void finishRests();
 
 /**
  * @brief      Put the object of a body where the body is at once, after a teleport or when a streamer
  *             object takes over.
  */
 void syncTeleport(Body& body);
+
+/**
+ * @brief      Where the last move has the clients show the place it is of, `at` a time or now, how they show it
+ *             turned, and whether that move is over.
+ */
+Vector3 placeAt(const Shown& shown, double at);
+Vector3 placeNow(const Shown& shown);
+JPH::Quat turnNow(const Shown& shown);
+bool stands(const Shown& shown);
+
+/**
+ * @brief      The angles of a turn that are nearest to the last ones the clients were given.
+ */
+Vector3 anglesOf(const Shown& shown, JPH::QuatArg turn);
+
+/**
+ * @brief      Take the clients to show something still at a place from now on.
+ */
+Shown standing(Vector3 place, Vector3 rotation);
+
+/**
+ * @brief      Take everyone to see a body still at a place from now on, and its next move to be due.
+ */
+void restShown(Body& body, Vector3 place, Vector3 rotation);
+
+/**
+ * @brief      Take what some players see of a body to a place in `seconds`.
+ *
+ * @param      shown  What they see of it, that of the body or of its echo.
+ */
+void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg turn, float off = 0.0f);
 
 /**
  * @brief      Remember a bullet that hit a global object, or an object of `modelid` that one player has
@@ -1299,18 +1566,129 @@ void shootObject(int modelid, Vector3 position, const Bullet& bullet);
 void returnShot();
 
 /**
+ * @brief      Whether the game itself moves an object of a model that a player, a blast or a vehicle hits.
+ */
+bool gameMoves(int modelid);
+
+/**
  * @brief      Create the global object that shows a moving body with a model, where the body is.
+ *
+ * The game takes over an object that it moves itself, throws it its own way and rubs sparks from it, and
+ * the moves of the server then jerk it back. It leaves alone what is attached to another object, so such
+ * a body is carried by one that nobody sees, up to `3dandreas.carriers` of them.
  */
 void showBody(int index);
 
 /**
- * @brief      Destroy the global object that shows a body.
+ * @brief      Destroy the global objects of a body.
  */
 void hideBody(Body& body);
 
 /**
+ * @brief      Have a body carried or not after what holds it, or who swings it, changed.
+ */
+void regrip(Body& body);
+
+/**
+ * @brief      The object of a body that its moves are of.
+ */
+int moverOf(const Body& body);
+
+/**
+ * @brief      Give everyone near a copy of a body, for what is about to meet it to run into as into anything
+ *             of the game. What is carried is a wall on their screens, and breaks there.
+ *
+ * @param      pressing  Whether that is so soon that it cannot wait for who shows the body off its way.
+ */
+void standAside(const Body& body, bool pressing);
+
+/**
+ * @brief      Have the bodies a vehicle may reach in the next moments stand aside, but for what one rammed and
+ *             drives on.
+ *
+ * @param      velocity  In metres a second.
+ */
+void giveWay(const host::VehicleView& vehicle, Vector3 velocity);
+
+/**
+ * @brief      Give a copy of the bodies that fly at someone to who they would hurt as a wall.
+ */
+void spare();
+
+/**
+ * @brief      After a step, have the players who ran into something see the carried one again.
+ */
+void settleRams();
+
+/**
+ * @brief      After a step, note who moves what, and have everyone else hear of its moves later from then on.
+ */
+void settleTouches();
+
+/**
+ * @brief      What a player is shown of a body.
+ */
+const Shown& shownTo(const Body& body, int playerid);
+
+/**
+ * @brief      How many metres off its way those who are told of a body may show it now.
+ */
+float mostOff(const Shown& shown);
+
+/**
+ * @brief      How long the frames of everyone who sees a body take on average, but for some.
+ */
+float frameOfAll(const Body& body, const std::vector<int>& but = {});
+
+/**
+ * @brief      A move as the clients are told it. One that puts the object where it goes from, as what only
+ *             turns needs, starts `ahead` of its way. One that gathers them is fast enough for who is `off`
+ *             its way by that many metres to be there in time.
+ */
+struct Move {
+	Vector3 from;
+	Vector3 target;
+	Vector3 rotation;
+	float seconds;
+	float ahead;
+	float off = 0.0f;
+
+	float speed() const {
+		return (glm::distance(from, target) + off) / seconds;
+	}
+
+	/**
+	 * What clients whose frames take so many seconds are to be told for them to go at that speed.
+	 */
+	float toldSpeed(float frame) const;
+};
+
+/**
+ * @brief      Tell the players that see `shown` of a body its next move.
+ */
+void tellMove(Body& body, const Shown& shown, const Move& move);
+
+/**
+ * @brief      Tell the players what is due of the bodies that not everyone sees alike.
+ *
+ * @param      elapsed  Seconds since the last tick.
+ */
+void updateViews(double elapsed);
+
+/**
+ * @brief      Have everyone see a body alike again: its copies go, and nobody hears of it later.
+ */
+void uniteViews(Body& body);
+
+/**
+ * @brief      Forget what a player who left was shown, or show one who came what is adrift.
+ */
+void forgetViewer(int playerid);
+void greetViewer(int playerid);
+
+/**
  * @brief      Forget a global object that something else destroyed, so its body stops moving an id
- *             that now belongs to another object.
+ *             that now belongs to another object, and destroy the other one the body has.
  */
 void loseObject(int objectid);
 

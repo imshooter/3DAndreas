@@ -89,6 +89,7 @@ add_library(3DAndreasCore STATIC
     src/natives.cpp
     src/navfile.cpp
     src/navtile.cpp
+    src/objects.cpp
     src/probes.cpp
     src/queries.cpp
     src/routeline.cpp
@@ -97,6 +98,7 @@ add_library(3DAndreasCore STATIC
     src/screen.cpp
     src/sync.cpp
     src/vehicles.cpp
+    src/views.cpp
     src/walkmesh.cpp
     src/walknodes.cpp
     src/walkupdates.cpp

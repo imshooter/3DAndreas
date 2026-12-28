@@ -3,9 +3,10 @@
 
 /**
  * A bot shoots what lies on a platform. The game throws some models by itself on the screens of the
- * players, so the object of one that nothing pushed goes back to its body, once for all the bullets of
- * a moment, and what the script pushed or the game leaves alone gets nothing. A bullet swings a door on
- * the screens and in the server alike, as far as it was seen to in the game.
+ * players, unless something carries them. With `carriers` at 0 the object of one that nothing pushed goes
+ * back to its body, once for all the bullets of a moment, and what the script pushed or the game leaves
+ * alone gets nothing. A bullet swings a door on the screens and in the server alike, as far as it was seen
+ * to in the game.
  */
 
 // within 1000 metres of the middle of the map: a bot's bullet at a player object goes out with the place
@@ -35,6 +36,7 @@ static
     gArrivals,
     gPlaced,
     gMoved,
+    gReturns,
     Float:gAt[6],
     Float:gSpeed,
     bool:gPushed,
@@ -146,7 +148,7 @@ public @Shots_Trolley() {
         Float:atZ
     ;
 
-    Check(Updates() == gBefore + 3 && gArrivals == 1, "a trolley at rest goes back after a shot, even one the script refused");
+    Check(Updates() == gBefore + 3 * gReturns && gArrivals == gReturns, "a trolley at rest goes back after a shot, even one the script refused, unless it is carried");
     A3D_GetPosition(gLying[LYING_TROLLEY], x, y, z);
     GetObjectPos(A3D_GetObjectID(gLying[LYING_TROLLEY]), atX, atY, atZ);
     Check(VectorSize(x - atX, y - atY, z - atZ) < 0.001, "to where its body rests");
@@ -165,7 +167,7 @@ public @Shots_Trolley() {
 
 forward @Shots_Box();
 public @Shots_Box() {
-    Check(Updates() == gBefore + 3, "a box shot five times goes back once");
+    Check(Updates() == gBefore + 3 * gReturns, "a box shot five times goes back once");
     gBefore = Updates();
     Shoot(LYING_CONE);
     SetTimer("@Shots_Cone", 600, false);
@@ -262,6 +264,7 @@ public OnNPCSpawn(npcid) {
 }
 
 public OnGameModeInit() {
+    gReturns = GetConsoleVarAsInt("3dandreas.carriers") == 0 ? 1 : 0;
     A3D_CreateStaticBox(40.0, 20.0, 1.0, SKY_X, SKY_Y, SKY_Z - 0.5);
     gLying[LYING_TROLLEY]  = A3D_CreateObject(1349, SKY_X - 6.0, SKY_Y, SKY_Z + 0.7, 0.0, 0.0, 30.0);
     gLying[LYING_BOX]      = A3D_CreateObject(1220, SKY_X - 2.0, SKY_Y, SKY_Z + 0.5);

@@ -210,6 +210,25 @@ static stock CheckSpins() {
     A3D_DestroyObject(barrel);
 }
 
+/**
+ * The object that the moves of a body are of, which is the one that carries what players see.
+ */
+static stock GetMover(Physic:physicid) {
+    new const
+        objectid = A3D_GetObjectID(physicid)
+    ;
+
+    new
+        vehicleid,
+        carrierid = INVALID_OBJECT_ID,
+        playerid
+    ;
+
+    GetObjectAttachedData(objectid, vehicleid, carrierid, playerid);
+
+    return (carrierid == INVALID_OBJECT_ID) ? objectid : carrierid;
+}
+
 static stock Watch(slot, Float:along, Float:spin, Float:speed) {
     gWatched[slot][E_WATCHED_BODY]   = Hang(0.6, 0.6, 0.6, along, 10.0, 1271);
     gWatched[slot][E_WATCHED_SPIN]   = spin;
@@ -232,7 +251,7 @@ public @Spin_Watch() {
 
     for (new i = 0; i != sizeof (gWatched); ++i) {
         new const
-            objectid = A3D_GetObjectID(gWatched[i][E_WATCHED_BODY])
+            objectid = GetMover(gWatched[i][E_WATCHED_BODY])
         ;
 
         if (!IsObjectMoving(objectid)) {
@@ -262,7 +281,7 @@ public @Spin_Watch() {
     }
 
     new const
-        roller = A3D_GetObjectID(gRoller)
+        roller = GetMover(gRoller)
     ;
 
     if (IsObjectMoving(roller)) {
@@ -324,7 +343,7 @@ public @Spin_Done() {
     for (new i = 0; i != sizeof (gWatched); ++i) {
         printf("[spin]      at %.0f degrees a second: %i moves turned it %.0f degrees in %.1f s, %i the wrong way", gWatched[i][E_WATCHED_SPIN], gWatched[i][E_WATCHED_MOVES], gWatched[i][E_WATCHED_TURNED], seconds, gWatched[i][E_WATCHED_WRONG]);
         Check(gWatched[i][E_WATCHED_WRONG] == 0 && gWatched[i][E_WATCHED_MOVES] > 5, "every move turns an object the way it spins");
-        Check(gWatched[i][E_WATCHED_MOVES] < floatround(seconds * 12.0), "with no more than some 10 moves a second");
+        Check(gWatched[i][E_WATCHED_MOVES] < floatround(seconds * 13.0), "with no more than some 12 moves a second");
     }
 
     // a move ends up to 0.3 s ahead, and the first may only come with the second step

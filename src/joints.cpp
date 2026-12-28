@@ -649,6 +649,30 @@ void review(Joint& joint) {
 	}
 	joint.swings = swings;
 	joint.driven = swings;
+	regrip(*findBody(joint.phys));
+}
+
+/**
+ * Works out again what a body turns about, how far what players see of it reaches from its middle, the ropes
+ * it hangs from too, and what carries it.
+ */
+void reviewGrip(int index) {
+	const State& s = state();
+	Body& body = *findBody(index);
+	JPH::Vec3 middle = s.system->GetBodyInterface().GetShape(body.id)->GetCenterOfMass();
+	body.lever = body.reach;
+	body.tie = InvalidJoint;
+	for (size_t i = 0; i != s.joints.size(); ++i) {
+		const Joint& joint = s.joints[i];
+		if (!joint.used || joint.kind != JointKind::Rope || joint.phys != index) {
+			continue;
+		}
+		body.lever = std::max(body.lever, (joint.offset - middle).Length());
+		if (joint.constraint != nullptr && isPivot(joint) && (joint.holder == Hit::Map || joint.holder == Hit::Object)) {
+			body.tie = int(i);
+		}
+	}
+	regrip(body);
 }
 
 int createJoint(AMX* owner, Joint&& joint) {
@@ -674,6 +698,7 @@ int createJoint(AMX* owner, Joint&& joint) {
 	}
 	join(made);
 	review(made);
+	reviewGrip(made.phys);
 	if (made.constraint == nullptr) {
 		tend(index);
 	}
@@ -708,6 +733,7 @@ bool isTended(Joint& joint) {
 	if (joint.constraint == nullptr) {
 		if (reaches(joint)) {
 			join(joint);
+			reviewGrip(joint.phys);
 		}
 		return joint.constraint == nullptr || joint.moving;
 	}
@@ -960,6 +986,7 @@ cell AMX_NATIVE_CALL A3D_SetRopeLength(AMX* amx, const cell* params) {
 	if (joint->constraint != nullptr && pivot && !isPivot(*joint)) {
 		part(*joint);
 		join(*joint);
+		reviewGrip(joint->phys);
 	}
 	wake(*joint);
 	if (!joint->moving) {
@@ -1029,8 +1056,10 @@ bool destroyJoint(int index) {
 	for (std::vector<int>* listed : { &s.tendedJoints, &s.brittleJoints }) {
 		listed->erase(std::remove(listed->begin(), listed->end(), index), listed->end());
 	}
+	int phys = joint->phys;
 	*joint = Joint();
 	s.freeJoints.push_back(index);
+	reviewGrip(phys);
 	return true;
 }
 
@@ -1064,6 +1093,7 @@ void loosenJoints(const JPH::BodyID& id) {
 		if (joint.constraint != nullptr && (joint.holderBody == id || findBody(joint.phys)->id == id)) {
 			part(joint);
 			tend(index);
+			reviewGrip(joint.phys);
 		}
 	}
 }
@@ -1216,16 +1246,46 @@ bool againstStop(const Body& body, JPH::RVec3Arg point, JPH::Vec3Arg way) {
 	return limited(*joint) && (axle.axis.Dot(JPH::Vec3(point - axle.pivot).Cross(way)) > 0.0f ? angle > joint->highest - LatchAngle : angle < joint->lowest + LatchAngle);
 }
 
-void placeOnHinge(const Body& body, Vector3& position, JPH::Quat& rotation) {
-	const Joint* joint = findJoint(body.hinge);
-	if (joint == nullptr || joint->constraint == nullptr) {
-		return;
-	}
-	rotation = turnedAt(*joint, angleOf(*joint));
-	position = toPoint(heldAt(*hingeOf(*joint).GetBody1(), joint->hold) - rotation * joint->offset);
+const Joint* pivotOf(const Body& body) {
+	const Joint* joint = findJoint(body.hinge != InvalidJoint ? body.hinge : body.tie);
+	return joint != nullptr && joint->constraint != nullptr ? joint : nullptr;
 }
 
-bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& motion, JPH::Vec3& spin) {
+JPH::Vec3 pivotVelocity(const Joint& joint) {
+	const JPH::Body& holder = *joint.constraint->GetBody1();
+	return holder.IsStatic() ? JPH::Vec3::sZero() : holder.GetPointVelocity(heldAt(holder, joint.hold));
+}
+
+void placeOnPivot(const Body& body, Vector3& position, JPH::Quat& rotation) {
+	const Joint* joint = pivotOf(body);
+	if (joint == nullptr) {
+		return;
+	}
+	if (joint->kind == JointKind::Hinge) {
+		rotation = turnedAt(*joint, angleOf(*joint));
+	}
+	position = toPoint(heldAt(*joint->constraint->GetBody1(), joint->hold) - rotation * joint->offset);
+}
+
+float holderStops(int index) {
+	const State& s = state();
+	float soonest = FLT_MAX;
+	if (s.travelling.empty()) {
+		return soonest;
+	}
+	for (const Joint& joint : s.joints) {
+		if (!joint.used || joint.phys != index || joint.holder != Hit::Object || joint.constraint == nullptr) {
+			continue;
+		}
+		if (std::find(s.travelling.begin(), s.travelling.end(), joint.holderid) != s.travelling.end()) {
+			const Body& holder = s.bodies[size_t(joint.holderid)];
+			soonest = std::min(soonest, (holder.travelLength - holder.travelled) / holder.travelSpeed);
+		}
+	}
+	return soonest;
+}
+
+bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& spin, bool& stops) {
 	const Joint* joint = findJoint(body.hinge);
 	if (joint == nullptr || joint->constraint == nullptr) {
 		return false;
@@ -1267,12 +1327,12 @@ bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& motion
 		time = at;
 		slowest = std::max(slowest, (turned - loose) / at);
 		fastest = std::min(fastest, (turned + loose) / at);
-		if (rebound != 0.0f || std::abs(turn) < Rests || (joint->locked && !joint->held && std::abs(angle + turned) < LatchAngle)) {
+		stops = rebound != 0.0f || std::abs(turn) < Rests || (joint->locked && !joint->held && std::abs(angle + turned) < LatchAngle);
+		if (stops) {
 			break;
 		}
 	}
 	seconds = time;
-	motion = JPH::Quat::sRotation(axle.axis, reached) * origin - origin;
 	spin = axle.axis * (reached / time);
 	return true;
 }

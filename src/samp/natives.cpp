@@ -23,6 +23,8 @@ const char* const Names[] = {
 	"GetPlayerInterior",
 	"GetPlayerVehicleID",
 	"GetPlayerPing",
+	"GetPlayerDrunkLevel",
+	"SetPlayerDrunkLevel",
 	"GetPlayerKeys",
 	"GetPlayerFacingAngle",
 	"GetPlayerCameraPos",

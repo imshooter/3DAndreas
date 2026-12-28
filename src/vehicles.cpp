@@ -186,7 +186,9 @@ void updateVehicles(float elapsed) {
 			s.vehicleMoving.resize(vehicleid + 1, 0);
 			s.vehicleNear.resize(vehicleid + 1, 1);
 			s.vehicleKnocks.resize(vehicleid + 1);
+			s.vehicleDrivers.resize(vehicleid + 1, -1);
 		}
+		s.vehicleDrivers[vehicleid] = vehicle.driver;
 		int model = vehicle.model;
 		int world = vehicle.world;
 		int interior = vehicle.interior;
@@ -200,6 +202,9 @@ void updateVehicles(float elapsed) {
 		Knock& knock = s.vehicleKnocks[vehicleid];
 		bool knocked = unfelt(knock, velocity);
 		fastestSquared = std::max(fastestSquared, glm::dot(velocity, velocity));
+		if (s.lookOut && (vehicle.driver >= 0 || glm::length(velocity) > StillVehicle)) {
+			giveWay(vehicle, knocked ? knock.before + knock.change : velocity);
+		}
 		if (id.IsInvalid()) {
 			JPH::ShapeRefC shape = vehicleShape(model);
 			if (shape != nullptr && placeable(position)) {
@@ -247,7 +252,7 @@ void updateVehicles(float elapsed) {
 		}
 		Pace pace = s.vehiclePace[vehicleid];
 		pace.speed = std::max(pace.speed, speed);
-		JPH::RVec3 target = carriedPosition(position, velocity, since);
+		JPH::RVec3 target = carriedPosition(position, velocity, since, vehicle.driver >= 0 ? leadOf(vehicle.driver) : 0.0f);
 		if (knocked) {
 			target = knock.place + toJoltPoint((knock.before + knock.change) * float(s.now - knock.at));
 		}
@@ -296,7 +301,7 @@ void vehiclesAround(Vector3 centre, float radius, std::vector<int>& vehicles) {
 		return;
 	}
 	float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - s.vehiclesReadAt).count();
-	float lead = s.vehicleSpeed * (float(SyncLead) + since) + s.vehicleBehind + LeadSlack;
+	float lead = s.vehicleSpeed * (float(SyncLead) + MostLead + since) + s.vehicleBehind + LeadSlack;
 	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> collector;
 	s.system->GetBroadPhaseQuery().CollideSphere(JPH::Vec3(centre.x, centre.y, centre.z), radius + lead, collector, onlyMoving(), onlyPlayerLayer());
 	for (const JPH::BodyID& id : collector.mHits) {

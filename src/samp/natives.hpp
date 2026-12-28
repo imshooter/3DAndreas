@@ -27,6 +27,8 @@ enum class Native {
 	GetPlayerInterior,
 	GetPlayerVehicleID,
 	GetPlayerPing,
+	GetPlayerDrunkLevel,
+	SetPlayerDrunkLevel,
 	GetPlayerKeys,
 	GetPlayerFacingAngle,
 	GetPlayerCameraPos,

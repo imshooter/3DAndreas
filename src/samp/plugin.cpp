@@ -96,6 +96,10 @@ physics::Settings readSettings() {
 			settings.floor = number;
 		} else if (key == "max_updates") {
 			settings.maxUpdates = number;
+		} else if (key == "carriers") {
+			settings.carriers = std::atoi(value.c_str());
+		} else if (key == "count_frames") {
+			settings.countFrames = truth(value);
 		} else if (key == "vehicles") {
 			settings.vehicles = truth(value);
 		} else if (key == "extra_bodies") {

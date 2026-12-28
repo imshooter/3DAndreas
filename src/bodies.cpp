@@ -91,6 +91,31 @@ constexpr float FastestMoved = 50.0f;
 constexpr float FastestTurned = 4.0f * JPH::JPH_PI;
 
 /**
+ * What the simulation makes of a player waits for a step, a tick of the server and `ClientFrames` frames of
+ * the client, besides their ping: `ClientReaction` seconds, with frames of `QuickFrame`.
+ */
+constexpr float ClientReaction = 0.085f;
+constexpr float ClientFrames = 3.0f;
+
+/**
+ * No game takes less than `ShortestFrame` or more than `LongestFrame` seconds for a frame.
+ */
+constexpr float ShortestFrame = 0.003f;
+constexpr float LongestFrame = 0.1f;
+
+/**
+ * The highest drunk level the game shows nothing of, and after how many seconds it is set again when the game
+ * still tells of none.
+ */
+constexpr int SoberLevel = 2000;
+constexpr double RaiseEvery = 2.0;
+
+/**
+ * A vehicle rams what it meets at more than `RamSpeed` metres a second, but for its load.
+ */
+constexpr float RamSpeed = 1.0f;
+
+/**
  * As deep as what rests on something reaches into it, in metres. Deeper, it is being pressed.
  */
 constexpr float PressedDepth = 0.02f;
@@ -118,11 +143,12 @@ constexpr float Apart = 0.0005f;
 /**
  * The body of a player asleep away from every physics object, the only bodies it meets, moves once it
  * is `CalmShift` metres from its player, as queries need it no nearer. Physics objects are looked for
- * within `LivelyReach` metres every `LookEvery` seconds.
+ * within `LivelyReach` metres every `LookEvery` seconds, and in the way of vehicles every `LookOutEvery`.
  */
 constexpr float CalmShift = 0.05f;
 constexpr float LivelyReach = 15.0f;
 constexpr double LookEvery = 0.25;
+constexpr double LookOutEvery = 0.1;
 
 bool hitOf(uint64_t data, Hit& hit, int& hitid) {
 	hitid = indexOf(data);
@@ -253,6 +279,10 @@ public:
 		float speed = (first.GetPointVelocity(point) - second.GetPointVelocity(point)).Dot(manifold.mWorldSpaceNormal);
 		queueCollision(first, second, point, speed);
 		queueCollision(second, first, point, speed);
+		if (speed > RamSpeed && std::abs(manifold.mWorldSpaceNormal.GetZ()) < LevelSide) {
+			ram(first, second);
+			ram(second, first);
+		}
 		press(first, second, manifold, settings);
 	}
 
@@ -272,6 +302,31 @@ public:
 	}
 
 private:
+	static void ram(const JPH::Body& runner, const JPH::Body& object) {
+		Kind kind = kindOf(runner.GetUserData());
+		if ((kind != Kind::Vehicle && kind != Kind::Player && kind != Kind::Actor) || kindOf(object.GetUserData()) != Kind::Object || !object.IsDynamic()) {
+			return;
+		}
+		State& s = state();
+		std::lock_guard<std::mutex> guard(s.eventLock);
+		s.rams.push_back({ kind, indexOf(runner.GetUserData()), indexOf(object.GetUserData()) });
+	}
+
+	static void touch(const JPH::Body& toucher, const JPH::Body& object) {
+		State& s = state();
+		Kind kind = kindOf(toucher.GetUserData());
+		if ((kind != Kind::Vehicle && kind != Kind::Player) || kindOf(object.GetUserData()) != Kind::Object || !object.IsDynamic()) {
+			return;
+		}
+		int index = indexOf(toucher.GetUserData());
+		int playerid = kind == Kind::Player ? index : s.vehicleDrivers[size_t(index)];
+		if (playerid < 0) {
+			return;
+		}
+		std::lock_guard<std::mutex> guard(s.eventLock);
+		s.touches.push_back({ playerid, indexOf(object.GetUserData()) });
+	}
+
 	static bool hasPlayer(const JPH::Body& first, const JPH::Body& second) {
 		return kindOf(first.GetUserData()) == Kind::Player || kindOf(second.GetUserData()) == Kind::Player;
 	}
@@ -281,6 +336,11 @@ private:
 			return;
 		}
 		if (hasPlayer(first, second)) {
+			// The place of a player lags behind what lifts them, so their feet would hold it down.
+			if (manifold.mWorldSpaceNormal.GetZ() * (kindOf(first.GetUserData()) == Kind::Player ? -1.0f : 1.0f) > LevelSide) {
+				settings.mIsSensor = true;
+				return;
+			}
 			weigh(first, second, settings.mInvMassScale2, settings.mInvInertiaScale2);
 			weigh(second, first, settings.mInvMassScale1, settings.mInvInertiaScale1);
 		}
@@ -292,6 +352,11 @@ private:
 			JPH::RVec3 point = manifold.GetWorldSpaceContactPointOn1(0);
 			JPH::Vec3 way = manifold.mWorldSpaceNormal * (manifold.mPenetrationDepth + PressedDepth);
 			settings.mIsSensor = squeezes(first, second, point, way) || squeezes(second, first, point, -way);
+		}
+		// Nobody looks on where there is one player.
+		if (state().watchers.size() > 1 && host::tellsApart()) {
+			touch(first, second);
+			touch(second, first);
 		}
 	}
 
@@ -418,9 +483,38 @@ void leanOn(const host::PlayerView& player, const JPH::BodyID& id, JPH::RVec3Arg
 	velocity = way * pace;
 }
 
+/**
+ * The game takes one off the drunk level each frame and tells of it once a second, so the frames are known
+ * where a script keeps that up to count them, or `3dandreas.count_frames` does. What the server sets itself
+ * counts nothing.
+ */
+void countFrames(const host::PlayerView& player) {
+	double now = state().now;
+	Frames& frames = state().playerFrames[size_t(player.id)];
+	if (state().settings.countFrames && player.drunkLevel == 0 && now >= frames.raiseAt) {
+		host::setDrunkLevel(player.id, SoberLevel);
+		frames.raiseAt = now + RaiseEvery;
+	}
+	int gone = frames.level - player.drunkLevel;
+	if (gone == 0) {
+		return;
+	}
+	frames.level = player.drunkLevel;
+	if (gone < 0 || player.drunkLevel == 0) {
+		frames.at = -1.0;
+		return;
+	}
+	float seconds = float(now - frames.at) / float(gone);
+	if (frames.at >= 0.0 && seconds > ShortestFrame && seconds < LongestFrame) {
+		frames.seconds = frames.seconds > 0.0f ? (frames.seconds + seconds) * 0.5f : seconds;
+	}
+	frames.at = now;
+}
+
 void updatePlayers() {
 	State& s = state();
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	s.watchers.clear();
 	for (const host::PlayerView& player : host::players()) {
 		int playerid = player.id;
 		if (playerid >= int(s.playerBodies.size())) {
@@ -432,7 +526,18 @@ void updatePlayers() {
 			s.playerPace.resize(playerid + 1);
 			s.playerPaceEnds.resize(playerid + 1, 0.0);
 			s.playerNear.resize(playerid + 1, 1);
+			s.playerThere.resize(playerid + 1, 0);
+			s.playerFrames.resize(playerid + 1);
 		}
+		bool there = !player.bot && player.state != host::PedState::None;
+		if (there) {
+			s.watchers.push_back({ playerid, player.position });
+			countFrames(player);
+		}
+		if (there && s.playerThere[playerid] == 0) {
+			greetViewer(playerid);
+		}
+		s.playerThere[playerid] = there;
 		JPH::BodyID& id = s.playerBodies[playerid];
 		if (player.state != host::PedState::OnFoot || !placeable(player.position)) {
 			removePlayer(playerid);
@@ -459,10 +564,11 @@ void updatePlayers() {
 		// open.mp gives the velocity of its NPCs in metres a millisecond, so theirs is by their places.
 		Vector3 pace = !player.bot ? metresPerSecond(player.velocity) : s.now <= s.playerPaceEnds[playerid] ? s.playerPace[playerid] : Vector3(0.0f);
 		double since = s.now - s.playerSeenAt[playerid];
-		JPH::RVec3 target = carriedPosition(position, pace, since);
+		bool pushes = livelyNear(position, world, interior, s.playerNear[playerid]) || holds(id);
+		JPH::RVec3 target = carriedPosition(position, pace, since, pushes && !player.bot ? leadOf(playerid) : 0.0f);
 		JPH::RVec3 now = bodies.GetPosition(id);
 		bool awake = bodies.IsActive(id);
-		if (!livelyNear(position, world, interior, s.playerNear[playerid]) && !holds(id)) {
+		if (!pushes) {
 			if (awake) {
 				bodies.SetLinearVelocity(id, JPH::Vec3::sZero());
 				bodies.DeactivateBody(id);
@@ -645,9 +751,19 @@ void dispatchEvents() {
 
 }
 
-JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since) {
-	Vector3 ahead = position + velocity * float(std::min(std::max(since, 0.0), SyncLead));
-	return JPH::RVec3(ahead.x, ahead.y, ahead.z);
+JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since, float ahead) {
+	return toJoltPoint(position + velocity * (float(std::min(std::max(since, 0.0), SyncLead)) + ahead));
+}
+
+float leadOf(int playerid) {
+	float frame = frameOf(playerid);
+	float waits = frame > 0.0f ? ClientFrames * (frame - QuickFrame) : 0.0f;
+	return std::min(host::ping(playerid) + ClientReaction + waits, MostLead);
+}
+
+float frameOf(int playerid) {
+	const std::vector<Frames>& frames = state().playerFrames;
+	return playerid >= 0 && playerid < int(frames.size()) ? frames[size_t(playerid)].seconds : 0.0f;
 }
 
 float paceBetween(Vector3 from, Vector3 to, double time) {
@@ -781,6 +897,10 @@ Body* findBody(int index) {
 	return &s.bodies[index];
 }
 
+int slotOf(const Body& body) {
+	return int(&body - state().bodies.data());
+}
+
 int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 position, JPH::QuatArg rotation, float mass, int world, int interior, Kind kind, const ModelSettings* model) {
 	State& s = state();
 	if (!placeable(position) || rotation.IsNaN() || !finite(mass)) {
@@ -833,13 +953,10 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 	body.owner = owner;
 	body.mass = dynamic ? settings.mMassPropertiesOverride.mMass : 0.0f;
 	body.collisionSpeed = s.settings.collisionSpeed;
-	body.from = position;
-	body.to = position;
-	body.rotation = toEuler(rotation);
-	body.turnedFrom = rotation;
-	body.heading = rotation;
-	body.real = rotation;
+	restShown(body, position, toEuler(rotation));
 	body.reach = std::max(shape->GetLocalBounds().GetExtent().Length(), MinimumReach);
+	body.lever = body.reach;
+	body.round = isRound(shape);
 	body.syncError = s.settings.syncError;
 	if (model != nullptr) {
 		body.rollingFriction = model->rollingFriction.value_or(0.0f);
@@ -901,7 +1018,7 @@ void regroupBody(Body& body) {
 	s.system->GetBodyInterface().InvalidateContactCache(body.id);
 	wakeAround(body.id);
 	if (body.kind == Kind::Static) {
-		s.walkUpdates.bodyChanged(int(&body - s.bodies.data()));
+		s.walkUpdates.bodyChanged(slotOf(body));
 	}
 }
 
@@ -948,7 +1065,8 @@ cell travel(int index, JPH::RVec3Arg target, float speed, JPH::QuatArg rotation)
 	body.travelTurnFrom = bodies.GetRotation(body.id);
 	body.travelTurnTo = rotation;
 	body.travelLength = length;
-	body.travelled = 0.0f;
+	// What the script moves with it has started, while the simulation still owes this much time.
+	body.travelled = -speed * float(s.accumulator);
 	body.travelSpeed = speed;
 	if (body.kind == Kind::Static) {
 		bodies.SetMotionType(body.id, JPH::EMotionType::Kinematic, JPH::EActivation::Activate);
@@ -1026,11 +1144,12 @@ bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively) {
 
 void step(double elapsed) {
 	State& s = state();
-	if (s.restarted || !s.orphans.empty()) {
+	if (s.restarted || !s.orphans.empty() || !s.strays.empty()) {
 		reshowBodies();
 	}
 	dropPlacementChains();
 	s.now += elapsed;
+	updateViews(elapsed);
 	s.accumulator = std::min(s.accumulator + elapsed, 0.25);
 	double interval = 1.0 / double(s.settings.rate);
 	int steps = 0;
@@ -1047,9 +1166,16 @@ void step(double elapsed) {
 	if (s.lookAround) {
 		s.lookDue = s.now + LookEvery;
 	}
+	s.lookOut = !s.carriedBodies.empty() && s.now >= s.lookOutDue;
+	if (s.lookOut) {
+		s.lookOutDue = s.now + LookOutEvery;
+	}
 	updatePlayers();
 	updateVehicles(delta);
 	updateActors(delta);
+	if (s.lookOut) {
+		spare();
+	}
 	applyAccelerations();
 	applyBuoyancy(delta);
 	applyTravel(delta);
@@ -1058,7 +1184,9 @@ void step(double elapsed) {
 		s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
 		s.unsorted = 0;
 		s.detours = 0;
+		settleRams();
 		settleKnocks();
+		settleTouches();
 	};
 	if (s.travelling.empty() && s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody) == 0) {
 		// Bodies added one at a time slow every search until an update rebuilds the broadphase.
@@ -1066,6 +1194,7 @@ void step(double elapsed) {
 			advance();
 		}
 		breakJoints();
+		finishRests();
 		returnShot();
 		s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 		dispatchEvents();
@@ -1080,6 +1209,7 @@ void step(double elapsed) {
 	}
 	s.struckDoors.clear();
 	syncBodies();
+	finishRests();
 	returnShot();
 	s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 	dispatchEvents();

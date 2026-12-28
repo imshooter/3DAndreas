@@ -136,6 +136,7 @@ void readPlayers() {
 			view.velocity = vectorOf(values);
 			view.world = int(call(Native::GetPlayerVirtualWorld, { playerid }));
 			view.interior = int(call(Native::GetPlayerInterior, { playerid }));
+			view.drunkLevel = int(call(Native::GetPlayerDrunkLevel, { playerid }));
 			cell vehicleid = call(Native::GetPlayerVehicleID, { playerid });
 			s.playerVehicles.push_back(vehicleid > 0 ? int(vehicleid) : -1);
 			s.playerAt[size_t(playerid)] = int(s.players.size()) - 1;
@@ -360,6 +361,10 @@ bool player(int playerid, PlayerView& view) {
 	return true;
 }
 
+void setDrunkLevel(int playerid, int level) {
+	call(Native::SetPlayerDrunkLevel, { playerid, level });
+}
+
 int playerVehicle(int playerid) {
 	samp::readPlayers();
 	samp::Server& s = server();
@@ -478,8 +483,12 @@ void stopObject(int objectid) {
 	call(Native::StopObject, { objectid });
 }
 
-void placeObject(int objectid, Vector3 position, Vector3 rotation) {
+void shiftObject(int objectid, Vector3 position) {
 	call(Native::SetObjectPos, { objectid, toCell(position.x), toCell(position.y), toCell(position.z) });
+}
+
+void placeObject(int objectid, Vector3 position, Vector3 rotation) {
+	shiftObject(objectid, position);
 	call(Native::SetObjectRot, { objectid, toCell(rotation.x), toCell(rotation.y), toCell(rotation.z) });
 }
 
@@ -499,6 +508,39 @@ void destroyObject(int objectid) {
 		call(Native::DestroyObject, { objectid });
 	}
 	s.objects.erase(found);
+}
+
+void attachObject(int, int, Vector3) {
+}
+
+void detachObject(int, Vector3, Vector3) {
+}
+
+bool tellsApart() {
+	return false;
+}
+
+void tellStop(const Audience&, int) {
+}
+
+void tellPlace(const Audience&, int, Vector3) {
+}
+
+void tellTurn(const Audience&, int, Vector3) {
+}
+
+void tellMove(const Audience&, int, Vector3, Vector3, Vector3, float) {
+}
+
+std::vector<int> withAttached(int) {
+	return {};
+}
+
+std::vector<int> copyObjects(int, const std::vector<int>&, Vector3) {
+	return {};
+}
+
+void destroyCopies(int, const std::vector<int>&) {
 }
 
 int showSquare(int playerid, float x, float y, float size, uint32_t colour) {

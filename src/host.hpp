@@ -39,6 +39,7 @@ struct PlayerView {
 	Vector3 velocity = Vector3(0.0f);
 	int world = 0;
 	int interior = 0;
+	int drunkLevel = 0;
 };
 
 /**
@@ -103,6 +104,11 @@ struct KeysView {
 bool keys(int playerid, KeysView& view);
 
 /**
+ * Set how drunk a player is. Up to 2000 their game shows nothing of it.
+ */
+void setDrunkLevel(int playerid, int level);
+
+/**
  * The vehicle a player sits in, `-1` on foot.
  */
 int playerVehicle(int playerid);
@@ -154,7 +160,52 @@ bool objectMoving(int objectid);
 void stopObject(int objectid);
 void placeObject(int objectid, Vector3 position, Vector3 rotation);
 void moveObject(int objectid, Vector3 target, Vector3 rotation, float speed);
+
+/**
+ * Put an object elsewhere on its way without stopping it.
+ */
+void shiftObject(int objectid, Vector3 position);
 void destroyObject(int objectid);
+
+/**
+ * Have an object go where another does, `offset` from it by its axes and turned as it is, or stand by
+ * itself again at a place. The clients make it again for either and miss it for one frame. Only where the
+ * server `tellsApart`.
+ */
+void attachObject(int objectid, int carrierid, Vector3 offset);
+void detachObject(int objectid, Vector3 position, Vector3 rotation);
+
+/**
+ * Whether the server can tell some players of an object what the others do not hear.
+ */
+bool tellsApart();
+
+/**
+ * Who hears of an object: the player `only`, or everyone `but` some. The server itself does not, and takes
+ * the object to be where it was.
+ */
+struct Audience {
+	int only = -1;
+	std::vector<int> but;
+};
+
+void tellStop(const Audience& audience, int objectid);
+void tellPlace(const Audience& audience, int objectid, Vector3 position);
+void tellTurn(const Audience& audience, int objectid, Vector3 rotation);
+void tellMove(const Audience& audience, int objectid, Vector3 from, Vector3 target, Vector3 rotation, float speed);
+
+/**
+ * A global object and all that is attached to it, each one after what it is attached to.
+ */
+std::vector<int> withAttached(int objectid);
+
+/**
+ * Give one player copies of an object `withAttached`, the first of which stands by itself at a place.
+ *
+ * @return     the objects of the player in the same order, or nothing when the first could not be made
+ */
+std::vector<int> copyObjects(int playerid, const std::vector<int>& objectids, Vector3 position);
+void destroyCopies(int playerid, const std::vector<int>& copies);
 
 /**
  * Show one player a square of the map, as a gang zone of its own.

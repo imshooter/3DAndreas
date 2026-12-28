@@ -4,6 +4,8 @@
 
 #include <Server/Components/GangZones/gangzones.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cstring>
 
 namespace physics::omp {
@@ -19,8 +21,12 @@ namespace physics::host {
 
 namespace {
 
+constexpr int SetObjectPositionRPC = 45;
+constexpr int SetObjectRotationRPC = 46;
+constexpr int MoveObjectRPC = 99;
 constexpr int ShowGangZoneRPC = 108;
 constexpr int HideGangZoneRPC = 120;
+constexpr int StopObjectRPC = 122;
 
 /**
  * What a client id of a square holds in the gang zone data of the player: no gang zone of the server
@@ -55,6 +61,7 @@ void fill(IPlayer& player, PlayerView& view) {
 	view.velocity = player.getVelocity();
 	view.world = player.getVirtualWorld();
 	view.interior = int(player.getInterior());
+	view.drunkLevel = player.getDrunkLevel();
 }
 
 void fill(IVehicle& vehicle, VehicleView& view, bool motion) {
@@ -85,6 +92,83 @@ IVehicle* vehicleOf(int vehicleid) {
 IObject* objectOf(int objectid) {
 	omp::Server& s = omp::server();
 	return s.objects == nullptr ? nullptr : s.objects->get(objectid);
+}
+
+/**
+ * What a client is told of an object, `Size` bytes that start with its id.
+ */
+template <size_t Size>
+class Message {
+public:
+	explicit Message(int objectid) {
+		write(uint16_t(objectid));
+	}
+
+	template <typename Value>
+	Message& add(Value value) {
+		write(value);
+		return *this;
+	}
+
+	Span<uint8_t> bits() {
+		return Span<uint8_t>(bytes_.data(), used_ * 8);
+	}
+
+private:
+	template <typename Value>
+	void write(const Value& value) {
+		std::memcpy(bytes_.data() + used_, &value, sizeof value);
+		used_ += sizeof value;
+	}
+
+	std::array<uint8_t, Size> bytes_;
+	size_t used_ = 0;
+};
+
+template <size_t Size>
+void tell(const Audience& audience, int rpc, Message<Size> message) {
+	IPlayerPool* players = omp::server().players;
+	if (audience.only >= 0) {
+		IPlayer* player = players->get(audience.only);
+		if (player != nullptr) {
+			player->sendRPC(rpc, message.bits(), OrderingChannel_SyncRPC);
+		}
+	} else if (audience.but.size() <= 1) {
+		players->broadcastRPC(rpc, message.bits(), OrderingChannel_SyncRPC, audience.but.empty() ? nullptr : players->get(audience.but.front()));
+	} else {
+		for (IPlayer* player : players->entries()) {
+			if (std::find(audience.but.begin(), audience.but.end(), player->getID()) == audience.but.end()) {
+				player->sendRPC(rpc, message.bits(), OrderingChannel_SyncRPC);
+			}
+		}
+	}
+}
+
+IPlayerObjectData* objectsOf(int playerid) {
+	IPlayer* player = omp::server().players->get(playerid);
+	return player != nullptr ? queryExtension<IPlayerObjectData>(*player) : nullptr;
+}
+
+IPlayerObject* copyOf(IPlayerObjectData& own, IObject& object, Vector3 position) {
+	IPlayerObject* copy = own.create(object.getModel(), position, Vector3(0.0f), object.getDrawDistance());
+	if (copy == nullptr) {
+		return nullptr;
+	}
+	if (copy->getCameraCollision() != object.getCameraCollision()) {
+		copy->setCameraCollision(object.getCameraCollision());
+	}
+	const ObjectMaterialData* material = nullptr;
+	for (uint32_t slot = 0; slot != MAX_OBJECT_MATERIAL_SLOTS; ++slot) {
+		if (!object.getMaterialData(slot, material) || !material->used) {
+			continue;
+		}
+		if (material->type == ObjectMaterialData::Type::Text) {
+			copy->setMaterialText(slot, material->textOrTXD, ObjectMaterialSize(material->materialSize), material->fontOrTexture, material->fontSize, material->bold, material->fontColour, material->backgroundColour, ObjectMaterialTextAlign(material->alignment));
+		} else {
+			copy->setMaterial(slot, material->model, material->textOrTXD, material->fontOrTexture, material->materialColour);
+		}
+	}
+	return copy;
 }
 
 }
@@ -152,6 +236,14 @@ bool keys(int playerid, KeysView& view) {
 	view.leftRight = data.leftRight;
 	view.facing = player->getRotation().ToEuler().z;
 	return true;
+}
+
+void setDrunkLevel(int playerid, int level) {
+	omp::Server& s = omp::server();
+	IPlayer* player = s.players == nullptr ? nullptr : s.players->get(playerid);
+	if (player != nullptr) {
+		player->setDrunkLevel(level);
+	}
 }
 
 int playerVehicle(int playerid) {
@@ -275,10 +367,103 @@ void moveObject(int objectid, Vector3 target, Vector3 rotation, float speed) {
 	}
 }
 
+void shiftObject(int objectid, Vector3 position) {
+	IObject* object = objectOf(objectid);
+	if (object != nullptr) {
+		object->setPosition(position);
+	}
+}
+
 void destroyObject(int objectid) {
 	omp::Server& s = omp::server();
 	if (s.objects != nullptr) {
 		s.objects->release(objectid);
+	}
+}
+
+void attachObject(int objectid, int carrierid, Vector3 offset) {
+	IObject* object = objectOf(objectid);
+	IObject* carrier = objectOf(carrierid);
+	if (object != nullptr && carrier != nullptr) {
+		object->attachToObject(*carrier, offset, Vector3(0.0f), true);
+	}
+}
+
+void detachObject(int objectid, Vector3 position, Vector3 rotation) {
+	IObject* object = objectOf(objectid);
+	if (object != nullptr) {
+		object->setPosition(position);
+		object->setRotation(GTAQuat(rotation));
+		object->resetAttachment();
+	}
+}
+
+bool tellsApart() {
+	return true;
+}
+
+void tellStop(const Audience& audience, int objectid) {
+	tell(audience, StopObjectRPC, Message<2>(objectid));
+}
+
+void tellPlace(const Audience& audience, int objectid, Vector3 position) {
+	tell(audience, SetObjectPositionRPC, Message<14>(objectid).add(position));
+}
+
+void tellTurn(const Audience& audience, int objectid, Vector3 rotation) {
+	tell(audience, SetObjectRotationRPC, Message<14>(objectid).add(rotation));
+}
+
+void tellMove(const Audience& audience, int objectid, Vector3 from, Vector3 target, Vector3 rotation, float speed) {
+	tell(audience, MoveObjectRPC, Message<42>(objectid).add(from).add(target).add(speed).add(rotation));
+}
+
+std::vector<int> withAttached(int objectid) {
+	std::vector<int> objectids = { objectid };
+	for (size_t at = 0; at != objectids.size(); ++at) {
+		for (IObject* object : *omp::server().objects) {
+			const ObjectAttachmentData& tie = object->getAttachmentData();
+			if (tie.type == ObjectAttachmentData::Type::Object && tie.ID == objectids[at]) {
+				objectids.push_back(object->getID());
+			}
+		}
+	}
+	return objectids;
+}
+
+std::vector<int> copyObjects(int playerid, const std::vector<int>& objectids, Vector3 position) {
+	std::vector<int> copies;
+	IPlayerObjectData* own = objectsOf(playerid);
+	if (own == nullptr) {
+		return copies;
+	}
+	std::vector<IPlayerObject*> made(objectids.size(), nullptr);
+	for (size_t at = 0; at != objectids.size(); ++at) {
+		IObject* object = objectOf(objectids[at]);
+		made[at] = object != nullptr ? copyOf(*own, *object, position) : nullptr;
+		if (made[at] == nullptr && at == 0) {
+			break;
+		}
+		if (made[at] == nullptr) {
+			continue;
+		}
+		copies.push_back(made[at]->getID());
+		const ObjectAttachmentData& tie = object->getAttachmentData();
+		IPlayerObject* parent = at == 0 ? nullptr : made[size_t(std::find(objectids.begin(), objectids.end(), tie.ID) - objectids.begin())];
+		if (parent != nullptr) {
+			made[at]->attachToObject(*parent, tie.offset, tie.rotation, tie.syncRotation);
+		}
+	}
+	return copies;
+}
+
+void destroyCopies(int playerid, const std::vector<int>& copies) {
+	IPlayerObjectData* own = objectsOf(playerid);
+	if (own == nullptr) {
+		return;
+	}
+	for (auto objectid = copies.rbegin(); objectid != copies.rend(); ++objectid) {
+		own->release(*objectid);
 	}
 }
 

@@ -67,6 +67,12 @@
  * its size tells, as for a bottle, and loses speed in the air as it does there. The mass of the rest
  * comes from the volume of their shape and that material.
  *
+ * What the game would move by itself once a player touches it, such as a crate or a ball, goes where
+ * an object nobody sees does, which the game leaves alone, and so does what hangs or turns about a
+ * point away from its origin. When a vehicle comes at it, the players around see a loose copy in its
+ * place for a moment, a player object, so the driver hits it as in the game. Up to `3dandreas.carriers`
+ * objects do so at once, `250` at first, and none on SA-MP.
+ *
  * A surface is a line of surfinfo.dat, from `0` for `DEFAULT` to `178`. Players carry `62`, the
  * surface `PED`, vehicles `63`, the surface `CAR`, and spheres and boxes of scripts `0`.
  *
@@ -835,6 +841,9 @@ native bool:A3D_StopObject(Physic:physicid);
 
 /**
  * @brief      The global object that shows a physics object.
+ *
+ * It takes attachments and materials. It may go where another object does, and then `GetObjectPos` finds
+ * it where it last rested, so `A3D_GetPosition` tells where it is.
  *
  * @param      physicid  Physics object to read.
  *
@@ -3142,10 +3151,11 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
     /**
      * Moves the dynamic object of a body for the component. The streamer starts
      * a move from the position it stored last, which trails an object that is
-     * still moving, so the position is read first to bring it up to date.
+     * still moving, so the position is read first to bring it up to date. One
+     * that only turns is put `ahead` of its way, a share of it, at once.
      */
-    forward @A3D_MoveDynamicObject(STREAMER_TAG_OBJECT:objectid, Float:x, Float:y, Float:z, Float:speed, Float:rx, Float:ry, Float:rz);
-    public @A3D_MoveDynamicObject(STREAMER_TAG_OBJECT:objectid, Float:x, Float:y, Float:z, Float:speed, Float:rx, Float:ry, Float:rz) {
+    forward @A3D_MoveDynamicObject(STREAMER_TAG_OBJECT:objectid, Float:x, Float:y, Float:z, Float:speed, Float:rx, Float:ry, Float:rz, Float:ahead);
+    public @A3D_MoveDynamicObject(STREAMER_TAG_OBJECT:objectid, Float:x, Float:y, Float:z, Float:speed, Float:rx, Float:ry, Float:rz, Float:ahead) {
         if (speed > 0.0) {
             new
                 Float:atX,
@@ -3154,7 +3164,16 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
             ;
 
             GetDynamicObjectPos(objectid, atX, atY, atZ);
+
+            if (ahead > 0.0) {
+                SetDynamicObjectPos(objectid, atX, atY, atZ);
+            }
+
             MoveDynamicObject(objectid, x, y, z, speed, rx, ry, rz);
+
+            if (ahead > 0.0) {
+                SetDynamicObjectPos(objectid, atX + (x - atX) * ahead, atY + (y - atY) * ahead, atZ + (z - atZ) * ahead);
+            }
 
             return 1;
         }

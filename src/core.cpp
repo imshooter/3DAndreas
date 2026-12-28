@@ -29,6 +29,7 @@ void start(const Settings& settings) {
 	s.settings.bounceSpeed = std::max(settings.bounceSpeed, 0.0f);
 	s.settings.contactDistance = std::max(settings.contactDistance, 0.0005f);
 	s.settings.maxUpdates = std::max(settings.maxUpdates, 10.0f);
+	s.settings.carriers = std::max(settings.carriers, 0);
 	s.settings.extraBodies = std::clamp(settings.extraBodies, FewestExtraBodies, MostExtraBodies);
 
 	auto start = std::chrono::steady_clock::now();
@@ -95,6 +96,7 @@ void scriptUnloaded(tagAMX* amx) {
 void playerLeft(int playerid) {
 	destroyJointsOf(Hit::Player, playerid);
 	removePlayer(playerid);
+	forgetViewer(playerid);
 	removeRoutePlayer(playerid);
 }
 
@@ -129,7 +131,10 @@ void playerObjectShot(int modelid, Vector3 position, const Bullet& bullet) {
 }
 
 void restarted() {
-	state().restarted = true;
+	State& s = state();
+	s.restarted = true;
+	// The server destroyed the objects of the players too.
+	s.standIns.clear();
 }
 
 void stop() {

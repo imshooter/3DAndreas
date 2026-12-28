@@ -80,6 +80,12 @@ public:
 		defaultNumber(config, defaults, "3dandreas.draw_distance", 0.0f);
 		defaultNumber(config, defaults, "3dandreas.floor", -100.0f);
 		defaultNumber(config, defaults, "3dandreas.max_updates", 1000.0f);
+		if (defaults || config.getType("3dandreas.carriers") == ConfigOptionType_None) {
+			config.setInt("3dandreas.carriers", 250);
+		}
+		if (defaults || config.getType("3dandreas.count_frames") == ConfigOptionType_None) {
+			config.setBool("3dandreas.count_frames", false);
+		}
 		if (defaults || config.getType("3dandreas.vehicles") == ConfigOptionType_None) {
 			config.setBool("3dandreas.vehicles", true);
 		}
@@ -125,6 +131,12 @@ public:
 		settings.drawDistance = readNumber(config, "3dandreas.draw_distance", 0.0f);
 		settings.floor = readNumber(config, "3dandreas.floor", -100.0f);
 		settings.maxUpdates = readNumber(config, "3dandreas.max_updates", 1000.0f);
+		int* carriers = config.getInt("3dandreas.carriers");
+		if (carriers != nullptr) {
+			settings.carriers = *carriers;
+		}
+		bool* countFrames = config.getBool("3dandreas.count_frames");
+		settings.countFrames = countFrames != nullptr && *countFrames;
 		bool* vehicles = config.getBool("3dandreas.vehicles");
 		settings.vehicles = vehicles == nullptr || *vehicles;
 		int* extraBodies = config.getInt("3dandreas.extra_bodies");
