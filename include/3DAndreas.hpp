@@ -188,6 +188,40 @@ struct WalkLink {
 	Crossing crossing = CrossingNone;
 };
 
+/**
+ * @brief      Where a body is and how it moves, as of the last step of the
+ *             physics. Since 0.9.4.
+ */
+struct BodyState {
+	Vector3 position;
+	GTAQuat rotation;
+	/** Of its position, in metres a second. */
+	Vector3 velocity;
+	/** In degrees a second around each axis of the world. */
+	Vector3 spin;
+	/** The object of the server it moves, or `INVALID_OBJECT_ID`. */
+	int objectid = INVALID_OBJECT_ID;
+};
+
+/**
+ * @brief      A part of the collision of something: all that is within `radius`
+ *             of a triangle, and what `RayHit` tells of it. It is `0.0` for a
+ *             flat one, whose corners turn counterclockwise seen from the side
+ *             the game hits. The corners of a ball are all its middle, and
+ *             those of a ped lie on a line. Since 0.9.4.
+ */
+struct Surface {
+	Vector3 corners[3];
+	float radius = 0.0f;
+	int type = 0;
+	int id = 0;
+	int material = 0;
+	/** The same for all the surfaces of one thing, as two of the map may share an `id`. */
+	int owner = 0;
+	/** Whether what lies behind it is inside of something, such as a box. */
+	bool solid = false;
+};
+
 struct IComponent3DAndreas : public IComponent {
 	PROVIDE_UID(0x7a3c91e45d2b8f16);
 
@@ -360,6 +394,27 @@ struct IComponent3DAndreas : public IComponent {
 	 *             written to `links`, or `-1` for no such node
 	 */
 	virtual int getWalkNode(int node, Vector3& position, float& width, WalkLink* links, int size) = 0;
+
+	/**
+	 * @brief      Where a body is and how it moves, such as the object or the
+	 *             static object a ray touched, whose `id` it takes. Since
+	 *             0.9.4.
+	 *
+	 * @return     `false` there is no such body
+	 */
+	virtual bool getBody(int id, BodyState& body) = 0;
+
+	/**
+	 * @brief      The surfaces of the kinds in `flags` that reach into the box
+	 *             between two corners, in a virtual world and an interior,
+	 *             `-1` for every one, for a component that moves something with
+	 *             a shape of its own. Some may end just short of the box, and
+	 *             water has none. Since 0.9.4.
+	 *
+	 * @return     How many there are, of which the first `size` are written to
+	 *             `surfaces`
+	 */
+	virtual int findSurfaces(Vector3 low, Vector3 high, int world, int interior, uint32_t flags, Surface* surfaces, int size) = 0;
 };
 
 }

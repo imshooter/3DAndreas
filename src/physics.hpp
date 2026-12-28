@@ -1114,6 +1114,16 @@ bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior =
 std::vector<QueryHit> castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, bool normal, int size);
 
 /**
+ * @brief      Where a body is and how it moves, as `getBody` of the C++ interface.
+ */
+bool bodyState(int index, A3D::BodyState& body);
+
+/**
+ * @brief      The surfaces that reach into a box, as `findSurfaces` of the C++ interface.
+ */
+int surfacesWithin(Vector3 low, Vector3 high, int world, uint32_t flags, int interior, A3D::Surface* surfaces, int size);
+
+/**
  * @brief      Whether a point lies inside the collision of the map, and how deep under its top.
  */
 bool insideMap(Vector3 point, int world, int interior, float& depth);

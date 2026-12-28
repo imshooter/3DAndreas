@@ -341,6 +341,14 @@ public:
 		return walkNodeOf(node, position, width, links, size);
 	}
 
+	bool getBody(int id, A3D::BodyState& body) override {
+		return bodyState(id, body);
+	}
+
+	int findSurfaces(Vector3 low, Vector3 high, int world, int interior, uint32_t flags, A3D::Surface* surfaces, int size) override {
+		return surfacesWithin(low, high, world, flags, interior, surfaces, size);
+	}
+
 	void reset() override {
 		restarted();
 	}

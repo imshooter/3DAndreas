@@ -7,6 +7,7 @@
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
@@ -22,6 +23,7 @@ namespace {
 
 constexpr float RefineDistance = 50.0f;
 constexpr float RefineMargin = 1.0f;
+constexpr int SurfaceBatch = 64;
 
 /**
  * A contact stands in the way of a sweep when its normal faces the motion more than this, the
@@ -203,6 +205,82 @@ public:
 
 private:
 	size_t most_;
+};
+
+/**
+ * Counts the surfaces of each shape that reach into a box, and writes as many as fit.
+ */
+class SurfaceCollector final : public JPH::TransformedShapeCollector {
+public:
+	SurfaceCollector(const JPH::AABox& box, A3D::Surface* surfaces, int size) :
+		box_(box), surfaces_(surfaces), size_(surfaces == nullptr ? 0 : size) {
+	}
+
+	void AddHit(const JPH::TransformedShape& shape) override {
+		describe(shape.mBodyID, hit_);
+		owner_ = int(shape.mBodyID.GetIndexAndSequenceNumber());
+		solid_ = shape.mShape->GetType() == JPH::EShapeType::Convex;
+		if (shape.mShape->GetSubType() == JPH::EShapeSubType::Sphere) {
+			const auto& ball = static_cast<const JPH::SphereShape&>(*shape.mShape);
+			addRound(shape, JPH::Vec3::sZero(), ball.GetRadius(), ball.GetMaterial());
+		} else if (shape.mShape->GetSubType() == JPH::EShapeSubType::Capsule) {
+			const auto& capsule = static_cast<const JPH::CapsuleShape&>(*shape.mShape);
+			addRound(shape, JPH::Vec3(0.0f, capsule.GetHalfHeightOfCylinder(), 0.0f), capsule.GetRadius(), capsule.GetMaterial());
+		} else {
+			addFlat(shape);
+		}
+	}
+
+	int count = 0;
+
+private:
+	void addRound(const JPH::TransformedShape& shape, JPH::Vec3Arg half, float radius, const JPH::PhysicsMaterial* material) {
+		JPH::Vec3 middle(shape.mShapePositionCOM);
+		JPH::Vec3 end = shape.mShapeRotation * half;
+		JPH::AABox around = JPH::AABox::sFromTwoPoints(middle - end, middle + end);
+		around.ExpandBy(JPH::Vec3::sReplicate(radius));
+		if (box_.Overlaps(around)) {
+			add(middle - end, middle + end, middle + end, radius, material);
+		}
+	}
+
+	/**
+	 * Jolt gives the triangles near the box, a block at a time.
+	 */
+	void addFlat(const JPH::TransformedShape& shape) {
+		JPH::Shape::GetTrianglesContext context;
+		JPH::Float3 corners[SurfaceBatch * 3];
+		const JPH::PhysicsMaterial* materials[SurfaceBatch];
+		shape.GetTrianglesStart(context, box_, JPH::RVec3::sZero());
+		while (int read = shape.GetTrianglesNext(context, SurfaceBatch, corners, materials)) {
+			for (int index = 0; index != read; ++index) {
+				JPH::Vec3 first(corners[index * 3]), second(corners[index * 3 + 1]), third(corners[index * 3 + 2]);
+				if (crosses(first, second, third)) {
+					add(first, second, third, 0.0f, materials[index]);
+				}
+			}
+		}
+	}
+
+	bool crosses(JPH::Vec3Arg first, JPH::Vec3Arg second, JPH::Vec3Arg third) const {
+		JPH::AABox around = JPH::AABox::sFromTwoPoints(first, second);
+		around.Encapsulate(third);
+		return box_.Overlaps(around) && box_.Overlaps(JPH::Plane::sFromPointsCCW(first, second, third));
+	}
+
+	void add(JPH::Vec3Arg first, JPH::Vec3Arg second, JPH::Vec3Arg third, float radius, const JPH::PhysicsMaterial* material) {
+		if (count < size_) {
+			surfaces_[count] = { { toPoint(first), toPoint(second), toPoint(third) }, radius, int(hit_.type), hit_.id, surfaceOf(material), owner_, solid_ };
+		}
+		++count;
+	}
+
+	QueryHit hit_;
+	int owner_ = 0;
+	bool solid_ = false;
+	JPH::AABox box_;
+	A3D::Surface* surfaces_;
+	int size_;
 };
 
 std::vector<JPH::BodyID> overlapping(const JPH::Shape* shape, JPH::RMat44Arg transform, int world, uint32_t flags, int interior, size_t most) {
@@ -1139,6 +1217,38 @@ std::vector<QueryHit> castRayAll(Vector3 from, Vector3 to, int world, uint32_t f
 		}
 	}
 	return hits;
+}
+
+bool bodyState(int index, A3D::BodyState& body) {
+	const Body* own = findBody(index);
+	if (own == nullptr) {
+		return false;
+	}
+	JPH::BodyLockRead lock(state().system->GetBodyLockInterface(), own->id);
+	if (!lock.Succeeded()) {
+		return false;
+	}
+	const JPH::Body& moved = lock.GetBody();
+	JPH::RVec3 position = moved.GetPosition();
+	JPH::Quat rotation = moved.GetRotation();
+	JPH::Vec3 velocity = moved.GetPointVelocity(position);
+	JPH::Vec3 spin = moved.GetAngularVelocity();
+	body.position = toPoint(position);
+	body.rotation = GTAQuat(rotation.GetW(), -rotation.GetX(), -rotation.GetY(), -rotation.GetZ());
+	body.velocity = Vector3(velocity.GetX(), velocity.GetY(), velocity.GetZ());
+	body.spin = glm::degrees(Vector3(spin.GetX(), spin.GetY(), spin.GetZ()));
+	body.objectid = own->sync == Sync::Object ? own->objectid : InvalidObject;
+	return true;
+}
+
+int surfacesWithin(Vector3 low, Vector3 high, int world, uint32_t flags, int interior, A3D::Surface* surfaces, int size) {
+	JPH::AABox box(JPH::Vec3(low.x, low.y, low.z), JPH::Vec3(high.x, high.y, high.z));
+	if (state().system == nullptr || !box.IsValid() || !finite(low) || !finite(high)) {
+		return 0;
+	}
+	SurfaceCollector collector(box, surfaces, size);
+	worldQuery().CollectTransformedShapes(box, collector, {}, {}, QueryFilter(world, flags, interior));
+	return collector.count;
 }
 
 void registerQueryNatives(AMX* amx) {
