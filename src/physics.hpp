@@ -514,6 +514,19 @@ struct Frames {
 };
 
 /**
+ * @brief      How a player last went, `at` a time: their `velocity`, by how many radians and metres a second it
+ *             `turn`s and `gain`s in one, the object `nearest` to them and how fast that comes along, as `met`.
+ */
+struct Gait {
+	Vector3 velocity = Vector3(0.0f);
+	float turn = 0.0f;
+	float gain = 0.0f;
+	double at = 0.0;
+	JPH::BodyID nearest;
+	JPH::Vec3 met = JPH::Vec3::sZero();
+};
+
+/**
  * @brief      A vehicle that what it hits slows down in the next step, and its velocity before.
  */
 struct Loose {
@@ -787,6 +800,7 @@ struct State {
 	std::vector<Watcher> watchers;
 	std::vector<uint8_t> playerThere;
 	std::vector<Frames> playerFrames;
+	std::vector<Gait> playerGaits;
 	std::unordered_map<int, JPH::ShapeRefC> vehicleShapes;
 	std::vector<JPH::BodyID> vehicleBodies;
 	std::vector<int> vehicleModels;
@@ -1360,9 +1374,10 @@ void settleKnocks();
  *             server has it, for queries, and asleep, and a step with nothing
  *             awake simulates nothing.
  *
- * @param      lively  Where the answer of the last time is kept.
+ * @param      lively   Where the answer of the last time is kept.
+ * @param      nearest  Set to the closest of those objects when it looks.
  */
-bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively);
+bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively, JPH::BodyID* nearest = nullptr);
 
 void removeVehicle(int vehicleid);
 

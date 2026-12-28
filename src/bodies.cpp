@@ -92,10 +92,29 @@ constexpr float FastestTurned = 4.0f * JPH::JPH_PI;
 
 /**
  * What the simulation makes of a player waits for a step, a tick of the server and `ClientFrames` frames of
- * the client, besides their ping: `ClientReaction` seconds, with frames of `QuickFrame`.
+ * the client, besides their ping: `ClientReaction` seconds, with frames of `QuickFrame`. An object at rest
+ * shows what a ped does to it `PedReaction` seconds after, and one that already moves `MovesLate` more.
  */
 constexpr float ClientReaction = 0.085f;
+constexpr float PedReaction = 0.015f;
+constexpr float MovesLate = 0.025f;
 constexpr float ClientFrames = 3.0f;
+
+/**
+ * A ped of the game turns by up to `QuickestTurn` radians a second, and gains or loses up to `QuickestGain`
+ * metres a second in one. Slower than `Strolls` metres a second it has no way to turn from.
+ */
+constexpr float QuickestTurn = 8.0f;
+constexpr float QuickestGain = 15.0f;
+constexpr float Strolls = 0.5f;
+constexpr float ShortestSync = 0.025f;
+
+/**
+ * An object within `MeetReach` metres of a player counts as one they may meet. How fast it goes is made up
+ * for by `MeetGain` metres a second in each.
+ */
+constexpr float MeetReach = 3.0f;
+constexpr float MeetGain = 66.0f;
 
 /**
  * No game takes less than `ShortestFrame` or more than `LongestFrame` seconds for a frame.
@@ -343,6 +362,10 @@ private:
 			}
 			weigh(first, second, settings.mInvMassScale2, settings.mInvInertiaScale2);
 			weigh(second, first, settings.mInvMassScale1, settings.mInvInertiaScale1);
+			// What rolls would jam between a rough leg and the ground.
+			if (isRound(first.GetShape()) || isRound(second.GetShape())) {
+				settings.mCombinedFriction = 0.0f;
+			}
 		}
 		if (state().hinges != 0) {
 			strike(first, second);
@@ -454,6 +477,57 @@ void createPlayerBody(int playerid, Vector3 position, int world, int interior) {
 }
 
 /**
+ * Reads how a player turns and gains speed from the velocity they sent and the one before.
+ */
+void readGait(Gait& gait, Vector3 velocity) {
+	float time = std::clamp(float(state().now - gait.at), ShortestSync, float(SyncLead));
+	Vector3 last = gait.velocity;
+	float before = std::hypot(last.x, last.y);
+	float speed = std::hypot(velocity.x, velocity.y);
+	bool goes = before > Strolls && speed > Strolls;
+	float turned = goes ? std::atan2(last.x * velocity.y - last.y * velocity.x, last.x * velocity.x + last.y * velocity.y) : 0.0f;
+	gait.velocity = velocity;
+	gait.turn = std::clamp(turned / time, -QuickestTurn, QuickestTurn);
+	gait.gain = std::clamp((speed - before) / time, -QuickestGain, QuickestGain);
+	gait.at = state().now;
+}
+
+/**
+ * How far a player who goes on turning and gaining speed gets in so many seconds, and their velocity by then.
+ */
+Vector3 strideOf(const Gait& gait, float seconds, Vector3& velocity) {
+	velocity = gait.velocity;
+	float speed = std::hypot(velocity.x, velocity.y);
+	if (speed < Strolls) {
+		return velocity * seconds;
+	}
+	auto turned = [&gait, speed](float time) {
+		float share = std::max(speed + gait.gain * time, 0.0f) / speed;
+		float sine = std::sin(gait.turn * time) * share;
+		float cosine = std::cos(gait.turn * time) * share;
+		return Vector3(gait.velocity.x * cosine - gait.velocity.y * sine, gait.velocity.x * sine + gait.velocity.y * cosine, gait.velocity.z);
+	};
+	velocity = turned(seconds);
+	return turned(0.5f * seconds) * seconds;
+}
+
+/**
+ * The velocity of the object a player may meet next, without what takes it away from them.
+ */
+JPH::Vec3 paceOfMet(const Gait& gait, JPH::RVec3Arg place, Vector3 pace) {
+	const JPH::Body* body = state().system->GetBodyLockInterfaceNoLock().TryGetBody(gait.nearest);
+	if (body == nullptr || body->GetWorldSpaceBounds().GetSqDistanceTo(JPH::Vec3(place)) > MeetReach * MeetReach) {
+		return JPH::Vec3::sZero();
+	}
+	JPH::Vec3 velocity = body->GetLinearVelocity();
+	JPH::Vec3 way(body->GetCenterOfMassPosition() - place);
+	velocity.SetZ(0.0f);
+	way.SetZ(0.0f);
+	way = way.NormalizedOr(JPH::Vec3::sZero());
+	return velocity - way * std::max((velocity - JPH::Vec3(pace.x, pace.y, 0.0f)).Dot(way), 0.0f);
+}
+
+/**
  * The game stops a player at what only the server moves, and then they send no speed. Their body walks on
  * against it at the pace their keys ask for, as their ped does once it gives way.
  */
@@ -511,7 +585,7 @@ void countFrames(const host::PlayerView& player) {
 	frames.at = now;
 }
 
-void updatePlayers() {
+void updatePlayers(float elapsed) {
 	State& s = state();
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	s.watchers.clear();
@@ -528,6 +602,7 @@ void updatePlayers() {
 			s.playerNear.resize(playerid + 1, 1);
 			s.playerThere.resize(playerid + 1, 0);
 			s.playerFrames.resize(playerid + 1);
+			s.playerGaits.resize(playerid + 1);
 		}
 		bool there = !player.bot && player.state != host::PedState::None;
 		if (there) {
@@ -549,6 +624,11 @@ void updatePlayers() {
 		if (!id.IsInvalid() && (s.playerWorlds[playerid] != world || s.playerInteriors[playerid] != interior)) {
 			removePlayer(playerid);
 		}
+		Gait& gait = s.playerGaits[playerid];
+		Vector3 sent = !player.bot ? metresPerSecond(player.velocity) : Vector3(0.0f);
+		if (position != s.playerSeen[playerid] || sent != gait.velocity) {
+			readGait(gait, sent);
+		}
 		if (position != s.playerSeen[playerid]) {
 			double time = std::max(s.now - s.playerSeenAt[playerid], 0.001);
 			bool walked = paceBetween(s.playerSeen[playerid], position, time) > 0.0f;
@@ -561,12 +641,22 @@ void updatePlayers() {
 			createPlayerBody(playerid, position, world, interior);
 			continue;
 		}
-		// open.mp gives the velocity of its NPCs in metres a millisecond, so theirs is by their places.
-		Vector3 pace = !player.bot ? metresPerSecond(player.velocity) : s.now <= s.playerPaceEnds[playerid] ? s.playerPace[playerid] : Vector3(0.0f);
 		double since = s.now - s.playerSeenAt[playerid];
-		bool pushes = livelyNear(position, world, interior, s.playerNear[playerid]) || holds(id);
-		JPH::RVec3 target = carriedPosition(position, pace, since, pushes && !player.bot ? leadOf(playerid) : 0.0f);
+		bool pushes = livelyNear(position, world, interior, s.playerNear[playerid], &gait.nearest) || holds(id);
 		JPH::RVec3 now = bodies.GetPosition(id);
+		JPH::RVec3 target;
+		Vector3 pace;
+		if (player.bot) {
+			// open.mp gives the velocity of its NPCs in metres a millisecond, so theirs is by their places.
+			pace = s.now <= s.playerPaceEnds[playerid] ? s.playerPace[playerid] : Vector3(0.0f);
+			target = carriedPosition(position, pace, since, 0.0f);
+		} else {
+			float ahead = pushes ? leadOf(playerid) : 0.0f;
+			target = toJoltPoint(position + strideOf(gait, float(std::clamp(since, 0.0, SyncLead)) + ahead, pace));
+			JPH::Vec3 change = (pushes ? paceOfMet(gait, now, pace) : JPH::Vec3::sZero()) - gait.met;
+			gait.met += change * std::min(MeetGain * elapsed / std::max(change.Length(), There), 1.0f);
+			target += gait.met * MovesLate;
+		}
 		bool awake = bodies.IsActive(id);
 		if (!pushes) {
 			if (awake) {
@@ -758,7 +848,8 @@ JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since, flo
 float leadOf(int playerid) {
 	float frame = frameOf(playerid);
 	float waits = frame > 0.0f ? ClientFrames * (frame - QuickFrame) : 0.0f;
-	return std::min(host::ping(playerid) + ClientReaction + waits, MostLead);
+	bool walks = playerid >= 0 && playerid < int(state().playerBodies.size()) && !state().playerBodies[playerid].IsInvalid();
+	return std::min(host::ping(playerid) + (walks ? PedReaction : ClientReaction) + waits, MostLead);
 }
 
 float frameOf(int playerid) {
@@ -1122,7 +1213,7 @@ void removePlayer(int playerid) {
 	s.playerInteriors[playerid] = -1;
 }
 
-bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively) {
+bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively, JPH::BodyID* nearest) {
 	State& s = state();
 	if (s.dynamics == 0) {
 		lively = 0;
@@ -1136,9 +1227,22 @@ bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively) {
 	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
 	Context place{ world, interior };
 	s.system->GetBroadPhaseQuery().CollideAABox(box, found, onlyMoving(), {});
-	lively = std::any_of(found.mHits.begin(), found.mHits.end(), [&](const JPH::BodyID& id) {
-		return kindOf(recalledData(id)) == Kind::Object && s.bodyContexts[id.GetIndex()].matches(place);
-	});
+	lively = 0;
+	float closest = std::numeric_limits<float>::max();
+	for (const JPH::BodyID& id : found.mHits) {
+		if (kindOf(recalledData(id)) != Kind::Object || !s.bodyContexts[id.GetIndex()].matches(place)) {
+			continue;
+		}
+		lively = 1;
+		if (nearest == nullptr) {
+			break;
+		}
+		float distance = s.system->GetBodyLockInterfaceNoLock().TryGetBody(id)->GetWorldSpaceBounds().GetSqDistanceTo(centre);
+		if (distance < closest) {
+			closest = distance;
+			*nearest = id;
+		}
+	}
 	return lively != 0;
 }
 
@@ -1170,7 +1274,7 @@ void step(double elapsed) {
 	if (s.lookOut) {
 		s.lookOutDue = s.now + LookOutEvery;
 	}
-	updatePlayers();
+	updatePlayers(delta);
 	updateVehicles(delta);
 	updateActors(delta);
 	if (s.lookOut) {
