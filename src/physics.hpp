@@ -223,8 +223,8 @@ struct Context {
  * `arm` to the place players' moves are of. `pull` and `twist` are what `velocity` and `spin` gain a second,
  * neither known of what was just `struck`, and `halt` how many seconds a body that brakes takes to
  * stand still. One that what it touches speeds up is taken to go on for as long as it had been, `gains`
- * seconds. One that is `held` rolls or slides along a face that looks the way of `under`, and `stays` where it
- * stops unless that is a slope it would roll back on.
+ * seconds. One that only falls by its weight `flies`, one that is `held` rolls or slides along a face that looks
+ * the way of `under`, and `stays` where it stops unless that is a slope it would roll back on.
  */
 struct Motion {
 	JPH::RVec3 middle = JPH::RVec3::sZero();
@@ -238,6 +238,7 @@ struct Motion {
 	float halt = FLT_MAX;
 	float gains = FLT_MAX;
 	bool struck = false;
+	bool flies = false;
 	bool held = false;
 	bool stays = false;
 	JPH::Vec3 under = JPH::Vec3::sZero();
