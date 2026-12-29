@@ -37,7 +37,7 @@
 #include "walkmesh.hpp"
 #include "walkupdates.hpp"
 
-#include "../include/3DAndreas.hpp"
+#include "../interface/3DAndreas.hpp"
 
 namespace JPH {
 class BodyCreationSettings;

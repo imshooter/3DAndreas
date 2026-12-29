@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../include/3DAndreas.hpp"
+#include "../interface/3DAndreas.hpp"
 
 #include <array>
 #include <cstdint>

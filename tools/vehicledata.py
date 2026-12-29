@@ -71,7 +71,7 @@ def main(game, sdk, out):
     with open(out, "w", newline="\n") as file:
         file.write("""#pragma once
 
-#include "../include/3DAndreas.hpp"
+#include "../interface/3DAndreas.hpp"
 
 #include <array>
 #include <cstdint>

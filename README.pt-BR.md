@@ -488,7 +488,7 @@ navbuild world.db navmesh.db --threads 4
 
 ## Outros componentes
 
-Outros componentes do open.mp, não plugins do SA-MP, acessam o 3DAndreas em C++ pelo [`include/3DAndreas.hpp`](include/3DAndreas.hpp), com `components->queryComponent<A3D::IComponent3DAndreas>()`. Eles podem checar linhas de visão, lançar raios para o primeiro acerto ou para todos, achar o chão nas colunas, saber se um ponto está dentro do mapa, ler as propriedades das superfícies e os modelos em movimento, achar caminhadas na malha de navegação, e bater num disco numa cópia de uma mesa de discos para ver o que a tacada faria, como faz o cérebro de sinuca do NPCAI. A página [Outros componentes](https://github.com/imshooter/3DAndreas/wiki/Other-Components-pt-BR) da wiki conta mais.
+Outros componentes do open.mp, não plugins do SA-MP, acessam o 3DAndreas em C++ pelo [`interface/3DAndreas.hpp`](interface/3DAndreas.hpp), com `components->queryComponent<A3D::IComponent3DAndreas>()`. Eles podem checar linhas de visão, lançar raios para o primeiro acerto ou para todos, achar o chão nas colunas, saber se um ponto está dentro do mapa, ler as propriedades das superfícies e os modelos em movimento, achar caminhadas na malha de navegação, e bater num disco numa cópia de uma mesa de discos para ver o que a tacada faria, como faz o cérebro de sinuca do NPCAI. A página [Outros componentes](https://github.com/imshooter/3DAndreas/wiki/Other-Components-pt-BR) da wiki conta mais.
 
 ## Compilação
 

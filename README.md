@@ -488,7 +488,7 @@ navbuild world.db navmesh.db --threads 4
 
 ## Other components
 
-Other open.mp components, not SA-MP plugins, reach 3DAndreas in C++ through [`include/3DAndreas.hpp`](include/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. They can check lines of sight, cast rays for the first hit or for all of them, find the ground from the columns, tell whether a point is inside the map, read surface flags and moving models, find walks on the navigation mesh, and strike a disc on a copy of a disc table to see what the shot would do, as the pool brain of NPCAI does. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
+Other open.mp components, not SA-MP plugins, reach 3DAndreas in C++ through [`interface/3DAndreas.hpp`](interface/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. They can check lines of sight, cast rays for the first hit or for all of them, find the ground from the columns, tell whether a point is inside the map, read surface flags and moving models, find walks on the navigation mesh, and strike a disc on a copy of a disc table to see what the shot would do, as the pool brain of NPCAI does. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
 
 ## Building
 

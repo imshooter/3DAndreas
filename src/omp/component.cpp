@@ -3,7 +3,7 @@
 #include "../core.hpp"
 #include "../physics.hpp"
 
-#include "../../include/3DAndreas.hpp"
+#include "../../interface/3DAndreas.hpp"
 
 using namespace physics;
 
