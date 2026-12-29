@@ -1511,10 +1511,22 @@ void placeOnPivot(const Body& body, Vector3& position, JPH::Quat& rotation) {
 	if (joint == nullptr) {
 		return;
 	}
+	JPH::RVec3 pivot = heldAt(*joint->constraint->GetBody1(), joint->hold);
 	if (joint->kind == JointKind::Hinge) {
 		rotation = turnedAt(*joint, angleOf(*joint));
+	} else {
+		JPH::Vec3 middle = joint->constraint->GetBody2()->GetShape()->GetCenterOfMass();
+		JPH::Vec3 arm = rotation * (middle - joint->offset);
+		if (arm.Length() > body.reach) {
+			rotation = (JPH::Quat::sFromTo(arm, JPH::Vec3(toJoltPoint(position) + rotation * middle - pivot)) * rotation).Normalized();
+		}
 	}
-	position = toPoint(heldAt(*joint->constraint->GetBody1(), joint->hold) - rotation * joint->offset);
+	position = toPoint(pivot - rotation * joint->offset);
+}
+
+JPH::Vec3 spinOnPivot(const Body& body, JPH::Vec3Arg arm, JPH::Vec3Arg velocity, JPH::Vec3Arg spin) {
+	float square = arm.LengthSq();
+	return square > body.reach * body.reach ? (arm.Cross(velocity) + arm * arm.Dot(spin)) / square : JPH::Vec3(spin);
 }
 
 float holderStops(int index) {

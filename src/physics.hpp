@@ -1346,9 +1346,19 @@ JPH::Vec3 pivotVelocity(const Joint& joint);
 
 /**
  * @brief      Put the place and the rotation of a physics object back on what it turns about, if it does. What
- *             bumps into it pulls it off by centimetres and tilts it on its hinge for a step.
+ *             bumps into it pulls it off by centimetres and tilts it on its hinge for a step, or has what
+ *             hangs far under its pivot turn to and fro, while its middle goes on around that.
  */
 void placeOnPivot(const Body& body, Vector3& position, JPH::Quat& rotation);
+
+/**
+ * @brief      The spin of a physics object that hangs on a pivot, by how its middle goes around that.
+ *
+ * @param      arm       The way from the pivot to its middle.
+ * @param      velocity  How fast its middle goes, by the pivot.
+ * @param      spin      The spin it has, of which only the part about its arm is its own.
+ */
+JPH::Vec3 spinOnPivot(const Body& body, JPH::Vec3Arg arm, JPH::Vec3Arg velocity, JPH::Vec3Arg spin);
 
 /**
  * @brief      How many seconds are left until something that holds a body, and that `A3D_MoveObject` moves,

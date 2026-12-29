@@ -461,6 +461,9 @@ Motion readMotion(Body& body, const JPH::Body& real) {
 		motion.middle = origin + motion.turn * joint->offset;
 		motion.centre = motion.turn * (real.GetShape()->GetCenterOfMass() - joint->offset);
 		motion.velocity = pivotVelocity(*joint);
+		if (joint->kind != JointKind::Hinge) {
+			motion.spin = spinOnPivot(body, motion.centre, real.GetLinearVelocity() - motion.velocity, motion.spin);
+		}
 	}
 	motion.arm = JPH::Vec3(origin + motion.turn * body.pivot - motion.middle);
 	readPull(body, real, motion);
