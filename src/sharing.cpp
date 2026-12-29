@@ -50,6 +50,11 @@ constexpr float Apart = 0.1f;
 constexpr float Restless = 0.2f;
 constexpr int MostMoving = 100;
 
+/**
+ * What was just made or woken is as slow as what stands, so it only counts as standing after this many seconds.
+ */
+constexpr float Unsettled = 0.1f;
+
 struct Reaching {
 	int index;
 	JPH::AABox reach;
@@ -80,7 +85,9 @@ struct Room {
 };
 
 bool isMoving(const Body& body) {
-	return state().system->GetBodyInterfaceNoLock().GetLinearVelocity(body.id).Length() > Restless;
+	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
+	bool hangs = body.hinge != InvalidJoint || body.ropes > 0;
+	return bodies.GetLinearVelocity(body.id).Length() > Restless || (!hangs && body.restedFor < Unsettled && bodies.IsActive(body.id));
 }
 
 int movingCarried() {
@@ -239,6 +246,20 @@ Rank rankOf(const Pile& pile) {
 }
 
 /**
+ * Of a rain with too many for all to be carried none is, or the first few would have the clients make all the
+ * others anew as they land on each other.
+ */
+void keepLoose(std::vector<Pile>& piles, const Room& room) {
+	int fresh = std::accumulate(piles.begin(), piles.end(), 0, [](int count, const Pile& pile) { return count + (pile.fresh ? int(pile.bodies.size()) : 0); });
+	if (fresh <= room.moving) {
+		return;
+	}
+	for (Pile& pile : piles) {
+		pile.fresh = false;
+	}
+}
+
+/**
  * Whether some player is about to miss objects for the carriers a streamer shows.
  */
 bool crowded() {
@@ -287,8 +308,9 @@ void sharePiles(const std::vector<int>& fresh) {
 	for (Pile& pile : piles) {
 		pile.fresh = std::all_of(pile.bodies.begin(), pile.bodies.end(), isFresh);
 	}
-	std::sort(piles.begin(), piles.end(), [](const Pile& a, const Pile& b) { return std::make_pair(rankOf(a), a.nearest) < std::make_pair(rankOf(b), b.nearest); });
 	Room room = roomFor(piles, int(given.size()));
+	keepLoose(piles, room);
+	std::sort(piles.begin(), piles.end(), [](const Pile& a, const Pile& b) { return std::make_pair(rankOf(a), a.nearest) < std::make_pair(rankOf(b), b.nearest); });
 	for (const Pile& pile : piles) {
 		bool carried = rankOf(pile) != Rank::None && fits(pile, room);
 		s.carriersShort |= !carried;

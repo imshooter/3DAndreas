@@ -5,7 +5,8 @@
 /**
  * A pile of crates dropped on somebody is at rest soon after, though a body only sleeps where it would stay: one
  * whose middle is past an edge falls, one on a ramp too steep for it slides, and one on a platform goes along.
- * The pile wakes for who is in it as they walk. Towers of crates stand still instead of swaying ever more.
+ * The pile wakes for who is in it as they walk. Towers of crates stand still instead of swaying ever more. While
+ * so many fall none is carried, or the game would slow down.
  */
 
 #define BASE_X (500.0)
@@ -84,8 +85,34 @@ static stock CountSwaying() {
     return swaying;
 }
 
+static stock CountCarried() {
+    new
+        carried
+    ;
+
+    for (new i; i != PILE; ++i) {
+        new
+            vehicleid = INVALID_VEHICLE_ID,
+            parentid = INVALID_OBJECT_ID,
+            playerid = INVALID_PLAYER_ID
+        ;
+
+        GetObjectAttachedData(A3D_GetObjectID(gPile[i]), vehicleid, parentid, playerid);
+        carried += _:(parentid != INVALID_OBJECT_ID);
+    }
+
+    return carried;
+}
+
+forward @Piles_Start();
+public @Piles_Start() {
+    printf("[piles] %i of %i are carried as they start to fall", CountCarried(), PILE);
+    Check(CountCarried() == 0, "of a rain of hundreds none is carried");
+}
+
 forward @Piles_Fall();
 public @Piles_Fall() {
+    Check(CountCarried() == 0, "nor later on the way down");
     printf("[piles] %i of %i are awake as they fall", CountAwake(), PILE);
     Check(CountAwake() == PILE, "what falls is awake");
 }
@@ -159,6 +186,7 @@ public OnGameModeInit() {
     gBuried = NPC_Create("Buried");
     NPC_Spawn(gBuried);
 
+    SetTimer("@Piles_Start", 50, false);
     SetTimer("@Piles_Fall", 700, false);
     SetTimer("@Piles_End", 9000, false);
 
