@@ -11,6 +11,7 @@
 #include <cfloat>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -787,6 +788,11 @@ struct State {
 	 * What sleeps while who shows it off its way is still brought there.
 	 */
 	std::vector<Rest> resting;
+
+	/**
+	 * What sleeps while the server is yet to be told where its object is, as something carries it.
+	 */
+	std::deque<Rest> untold;
 	int dynamics = 0;
 	uint64_t unsorted = 0;
 	uint32_t changes = 0;
@@ -1541,7 +1547,8 @@ void step(double elapsed);
  * covers no distance takes no time on the client.
  *
  * At most `3dandreas.max_updates` moves go out a second, the objects furthest off first, and with more to
- * move each gets longer ones. So does what is far from every player.
+ * move each gets longer ones. So does what is far from every player. Telling the server where something
+ * carried came to rest counts as two of them, and waits while many objects move.
  */
 void syncBodies();
 

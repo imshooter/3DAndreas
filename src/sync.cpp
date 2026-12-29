@@ -970,6 +970,13 @@ void tellRest(const Body& body, Vector3 position, Vector3 rotation) {
 	state().updates += 2;
 }
 
+void earnMoves() {
+	State& s = state();
+	double rate = double(s.settings.maxUpdates);
+	s.budget = std::min(s.budget + rate * std::max(s.now - s.syncedAt, 0.0), rate * BurstTime);
+	s.syncedAt = s.now;
+}
+
 void place(Body& body, Vector3 position, Vector3 rotation) {
 	State& s = state();
 	if (body.sync == Sync::Object) {
@@ -1035,6 +1042,33 @@ Vector3 realPlace(const Body& body, JPH::Quat& turn) {
 	placeOnPivot(body, position, turn);
 	JPH::Vec3 pivot = turn * body.pivot;
 	return position + Vector3(pivot.GetX(), pivot.GetY(), pivot.GetZ());
+}
+
+void tellNextRest() {
+	State& s = state();
+	if (s.untold.empty() || s.budget < 1.0) {
+		return;
+	}
+	Rest rest = s.untold.front();
+	s.untold.pop_front();
+	const Body* body = findBody(rest.phys);
+	if (body == nullptr || body->id != rest.id || body->carrierid < 0 || s.system->GetBodyInterfaceNoLock().IsActive(body->id)) {
+		return;
+	}
+	JPH::Quat turn;
+	Vector3 place = realPlace(*body, turn);
+	tellRest(*body, place, toEuler(turn));
+	s.budget -= 2.0;
+}
+
+/**
+ * With what the moves leave, which players see. While they take everything one goes before them in each step.
+ */
+void tellRests() {
+	State& s = state();
+	while (!s.untold.empty() && s.budget > double(s.settings.maxUpdates) * BurstTime / 2.0) {
+		tellNextRest();
+	}
 }
 
 /**
@@ -1172,10 +1206,9 @@ void syncBodies() {
 	s.system->GetActiveBodies(JPH::EBodyType::RigidBody, active);
 	const JPH::BodyLockInterface& bodies = s.system->GetBodyLockInterfaceNoLock();
 	double step = 1.0 / double(s.settings.rate);
-	double rate = double(s.settings.maxUpdates);
-	s.budget = std::min(s.budget + rate * std::max(s.now - s.syncedAt, 0.0), rate * BurstTime);
-	s.syncedAt = s.now;
-	float load = std::max(float(s.demand / rate), 1.0f);
+	earnMoves();
+	tellNextRest();
+	float load = std::max(float(s.demand / double(s.settings.maxUpdates)), 1.0f);
 	s.demand = 0.0;
 	std::vector<Due> due;
 	for (const JPH::BodyID& id : active) {
@@ -1254,10 +1287,11 @@ void syncRest(Body& body) {
 	if (body.sync == Sync::None || swingsByItself(body)) {
 		return;
 	}
-	JPH::Quat turn;
-	Vector3 rest = realPlace(body, turn);
 	body.every = 0.0f;
-	tellRest(body, rest, toEuler(turn));
+	if (body.carrierid >= 0) {
+		s.untold.push_back({ slotOf(body), body.id });
+		tellRests();
+	}
 	if ((body.shown.gathers && s.now < body.nextAt) || comeToRest(body)) {
 		s.resting.push_back({ slotOf(body), body.id });
 	}
@@ -1265,6 +1299,8 @@ void syncRest(Body& body) {
 
 void finishRests() {
 	State& s = state();
+	earnMoves();
+	tellRests();
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	s.resting.erase(std::remove_if(s.resting.begin(), s.resting.end(), [&](const Rest& rest) {
 		Body* body = findBody(rest.phys);
