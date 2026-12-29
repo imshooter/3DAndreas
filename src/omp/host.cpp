@@ -30,6 +30,8 @@ constexpr int CreateObjectRPC = 44;
 constexpr int ShowGangZoneRPC = 108;
 constexpr int HideGangZoneRPC = 120;
 constexpr int StopObjectRPC = 122;
+constexpr int DrunkLevelRPC = 35;
+constexpr int StatsPacket = 205;
 
 /**
  * What a client id of a square holds in the gang zone data of the player: no gang zone of the server
@@ -56,6 +58,77 @@ PedState pedState(PlayerState state) {
 	}
 }
 
+/**
+ * The level that counts frames goes back to 0 on the server as soon as the client told it. Once a script sets
+ * one, that is left alone until it is over.
+ */
+class DrunkLevels final : SingleNetworkInEventHandler, SingleNetworkOutEventHandler {
+public:
+	void watch(bool watches) {
+		for (INetwork* network : omp::server().core->getNetworks()) {
+			if (watches) {
+				network->getPerPacketInEventDispatcher().addEventHandler(this, StatsPacket, EventPriority_Lowest);
+				network->getPerRPCOutEventDispatcher().addEventHandler(this, DrunkLevelRPC, EventPriority_Highest);
+			} else {
+				network->getPerPacketInEventDispatcher().removeEventHandler(this, StatsPacket);
+				network->getPerRPCOutEventDispatcher().removeEventHandler(this, DrunkLevelRPC);
+			}
+		}
+	}
+
+	void forget(int playerid) {
+		levels_[size_t(playerid)] = {};
+	}
+
+	void fill(const IPlayer& player, PlayerView& view) const {
+		const Level& level = levels_[size_t(view.id)];
+		view.counts = level.counts;
+		view.drunkLevel = level.counts ? level.told : player.getDrunkLevel();
+	}
+
+	void set(IPlayer& player, int level) {
+		player.setDrunkLevel(level);
+		levels_[size_t(player.getID())].counts = true;
+		hide(player);
+	}
+
+	bool onReceive(IPlayer& player, NetworkBitStream&) override {
+		Level& level = levels_[size_t(player.getID())];
+		if (level.counts) {
+			level.told = player.getDrunkLevel();
+			hide(player);
+		}
+		return true;
+	}
+
+	bool onSend(IPlayer* player, NetworkBitStream&) override {
+		if (hides_) {
+			return false;
+		}
+		if (player != nullptr) {
+			levels_[size_t(player->getID())].counts = false;
+		}
+		return true;
+	}
+
+private:
+	struct Level {
+		int told = 0;
+		bool counts = false;
+	};
+
+	std::array<Level, PLAYER_POOL_SIZE> levels_{};
+	bool hides_ = false;
+
+	void hide(IPlayer& player) {
+		hides_ = true;
+		player.setDrunkLevel(0);
+		hides_ = false;
+	}
+};
+
+DrunkLevels drunkLevels;
+
 void fill(IPlayer& player, PlayerView& view) {
 	view.id = player.getID();
 	view.state = pedState(player.getState());
@@ -64,7 +137,7 @@ void fill(IPlayer& player, PlayerView& view) {
 	view.velocity = player.getVelocity();
 	view.world = player.getVirtualWorld();
 	view.interior = int(player.getInterior());
-	view.drunkLevel = player.getDrunkLevel();
+	drunkLevels.fill(player, view);
 }
 
 void fill(IVehicle& vehicle, VehicleView& view, bool motion) {
@@ -274,7 +347,7 @@ void setDrunkLevel(int playerid, int level) {
 	omp::Server& s = omp::server();
 	IPlayer* player = s.players == nullptr ? nullptr : s.players->get(playerid);
 	if (player != nullptr) {
-		player->setDrunkLevel(level);
+		drunkLevels.set(*player, level);
 	}
 }
 
@@ -579,6 +652,18 @@ bool customModelFile(int modelid, std::string& path) {
 	StringView folder = s.core->getConfig().getString("artwork.models_path");
 	path = folder.empty() ? std::string(dff.data(), dff.size()) : std::string(folder.data(), folder.size()) + "/" + std::string(dff.data(), dff.size());
 	return true;
+}
+
+}
+
+namespace physics::omp {
+
+void watchDrunkLevels(bool watches) {
+	host::drunkLevels.watch(watches);
+}
+
+void forgetDrunkLevel(int playerid) {
+	host::drunkLevels.forget(playerid);
 }
 
 }

@@ -417,7 +417,7 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
     "draw_distance": 0.0,
     "max_updates": 1000,
     "carriers": 400,
-    "count_frames": false,
+    "count_frames": true,
     "floor": -100.0,
     "vehicles": true,
     "extra_bodies": 20000,
@@ -442,7 +442,7 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
 | `draw_distance` | Distancia de dibujo de los objetos que crea el componente. `0.0` usa la del juego. |
 | `max_updates` | Máximo de movimientos de objetos enviados a los jugadores por segundo. Cada jugador confirma cada uno, y open.mp permite 3.000 confirmaciones por segundo por defecto. |
 | `carriers` | Cuántos objetos como máximo se mueven por medio de uno invisible, en open.mp, para que el juego no los lance por su cuenta, como hace con las cajas. Cada uno ocupa un objeto más, global o del streamer, y si hay más que estos, primero van los que están cerca de los jugadores. |
-| `count_frames` | Si el componente mide los FPS de cada jugador, manteniendo su nivel de ebriedad entre `0` y `2000`, para mostrar los objetos rápidos en el lugar correcto en cada pantalla. No hace falta si un script ya mide los FPS así. |
+| `count_frames` | Si el componente mide los FPS de cada jugador, manteniendo su nivel de ebriedad entre `0` y `2000`, para mostrar los objetos rápidos en el lugar correcto en cada pantalla. En open.mp los scripts no ven ese nivel. En SA-MP sí, por eso allí está desactivado por defecto. |
 | `floor` | Altura por debajo de la cual se detiene un objeto que cae. |
 | `vehicles` | Si los vehículos participan en el mundo físico y en las consultas. |
 | `extra_bodies` | Cuántos objetos con colisión caben además de los del mapa del juego, de `1000` a `1000000`: los objetos de los scripts, los jugadores, los vehículos y los actores. Pasado el límite, los nuevos se quedan sin colisión y el log avisa una vez. |

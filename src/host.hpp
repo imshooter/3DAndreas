@@ -29,7 +29,8 @@ enum class PedState : uint8_t {
 };
 
 /**
- * A player or bot. `velocity` is in the units of the game.
+ * A player or bot. `velocity` is in the units of the game. `counts` is whether the drunk level is there only
+ * to count frames, which scripts do not see.
  */
 struct PlayerView {
 	int id = -1;
@@ -40,6 +41,7 @@ struct PlayerView {
 	int world = 0;
 	int interior = 0;
 	int drunkLevel = 0;
+	bool counts = false;
 };
 
 /**
@@ -104,7 +106,8 @@ struct KeysView {
 bool keys(int playerid, KeysView& view);
 
 /**
- * Set how drunk a player is. Up to 2000 their game shows nothing of it.
+ * Set how drunk a player is, to count their frames. Up to 2000 their game shows nothing of it, and with open.mp
+ * scripts find none of it.
  */
 void setDrunkLevel(int playerid, int level);
 

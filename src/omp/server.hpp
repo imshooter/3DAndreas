@@ -24,4 +24,10 @@ struct Server {
 
 Server& server();
 
+/**
+ * Tells the drunk level that counts frames apart from the one a script sets.
+ */
+void watchDrunkLevels(bool watches);
+void forgetDrunkLevel(int playerid);
+
 }

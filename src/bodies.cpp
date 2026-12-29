@@ -135,10 +135,11 @@ constexpr float ShortestFrame = 0.003f;
 constexpr float LongestFrame = 0.1f;
 
 /**
- * The highest drunk level the game shows nothing of, and after how many seconds it is set again when the game
- * still tells of none.
+ * The highest drunk level the game shows nothing of, under which one that only counts frames is raised to it
+ * again, and how many seconds the game gets to tell of a level that was set.
  */
 constexpr int SoberLevel = 2000;
+constexpr int LowLevel = 500;
 constexpr double RaiseEvery = 2.0;
 
 /**
@@ -582,7 +583,7 @@ void leanOn(const host::PlayerView& player, const JPH::BodyID& id, JPH::RVec3Arg
 void countFrames(const host::PlayerView& player) {
 	double now = state().now;
 	Frames& frames = state().playerFrames[size_t(player.id)];
-	if (state().settings.countFrames && player.drunkLevel == 0 && now >= frames.raiseAt) {
+	if (state().settings.countFrames && player.drunkLevel <= (player.counts ? LowLevel : 0) && now >= frames.raiseAt) {
 		host::setDrunkLevel(player.id, SoberLevel);
 		frames.raiseAt = now + RaiseEvery;
 	}
@@ -591,6 +592,9 @@ void countFrames(const host::PlayerView& player) {
 		return;
 	}
 	frames.level = player.drunkLevel;
+	if (gone < 0) {
+		frames.raiseAt = now + RaiseEvery;
+	}
 	if (gone < 0 || player.drunkLevel == 0) {
 		frames.at = -1.0;
 		return;

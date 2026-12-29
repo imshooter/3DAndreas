@@ -82,7 +82,7 @@ public:
 			config.setInt("3dandreas.carriers", 400);
 		}
 		if (defaults || config.getType("3dandreas.count_frames") == ConfigOptionType_None) {
-			config.setBool("3dandreas.count_frames", false);
+			config.setBool("3dandreas.count_frames", true);
 		}
 		if (defaults || config.getType("3dandreas.vehicles") == ConfigOptionType_None) {
 			config.setBool("3dandreas.vehicles", true);
@@ -134,7 +134,7 @@ public:
 			settings.carriers = *carriers;
 		}
 		bool* countFrames = config.getBool("3dandreas.count_frames");
-		settings.countFrames = countFrames != nullptr && *countFrames;
+		settings.countFrames = countFrames == nullptr || *countFrames;
 		bool* vehicles = config.getBool("3dandreas.vehicles");
 		settings.vehicles = vehicles == nullptr || *vehicles;
 		int* extraBodies = config.getInt("3dandreas.extra_bodies");
@@ -171,6 +171,13 @@ public:
 		s.customModels = components->queryComponent<ICustomModelsComponent>();
 	}
 
+	/**
+	 * The networks are there only once every component is loaded.
+	 */
+	void onReady() override {
+		omp::watchDrunkLevels(true);
+	}
+
 	void onAmxLoad(IPawnScript& script) override {
 		scriptLoaded(script.GetAMX());
 	}
@@ -188,6 +195,7 @@ public:
 
 	void onPlayerDisconnect(IPlayer& player, PeerDisconnectReason reason) override {
 		playerLeft(player.getID());
+		omp::forgetDrunkLevel(player.getID());
 	}
 
 	/**
@@ -257,6 +265,7 @@ public:
 		omp::Server& s = omp::server();
 		if (s.core != nullptr) {
 			s.core->getEventDispatcher().removeEventHandler(this);
+			omp::watchDrunkLevels(false);
 			s.players->getPlayerConnectDispatcher().removeEventHandler(this);
 			s.players->getPlayerShotDispatcher().removeEventHandler(this);
 		}
