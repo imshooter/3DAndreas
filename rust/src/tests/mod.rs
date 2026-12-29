@@ -1,5 +1,4 @@
 use crate::discs::{self, Disc, Kind, Pocket, Rules, Step, Table, Wall};
-use crate::trial;
 
 const RULES: Rules = Rules { rolling: 0.05, damping: 0.3, stop: 0.01, tick: 0.1 };
 const RADIUS: f32 = 0.04;
@@ -82,23 +81,4 @@ fn a_run_stops_writing_at_its_steps() {
     let (steps, _) = strike(&[], &[], &mut discs, 3.0, 0.0, 12);
 
     assert!(steps.len() <= 12 + 3);
-}
-
-#[test]
-fn a_trial_tells_the_first_touch_the_fall_and_the_clearance() {
-    let walls = [Wall { from_x: 1.0, from_y: -1.0, to_x: 1.0, to_y: 1.0, bounce: 0.8, keep: 0.95 }];
-    let pockets = [Pocket { x: 1.2, y: 0.0, radius: 0.05 }, Pocket { x: 0.95, y: 0.0, radius: 0.05 }];
-    let start = [disc(0.0, 0.0), disc(0.5, 0.0), disc(0.25, 0.2)];
-    let mut discs = start;
-    let (steps, ending) = strike(&walls, &pockets, &mut discs, 2.5, 0.0, 1024);
-    let mut fallen = [0; 3];
-    let mut clearance = [0.0; 3];
-    let read = trial::read(&steps, &start, &pockets, 0, ending.time, &mut fallen, &mut clearance);
-
-    assert_eq!(read.first_touch, 1);
-    assert_eq!(read.first_fallen, 1);
-    assert_eq!(fallen, [-1, 1, -1]);
-    assert_eq!(clearance[0], -1.0);
-    assert!((clearance[2] - (0.2 - 2.0 * RADIUS)).abs() < 1e-4, "the third disc stood 0.2 beside the path");
-    assert!(read.nearest_pocket > 0.0);
 }

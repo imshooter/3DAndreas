@@ -209,7 +209,7 @@ cell AMX_NATIVE_CALL A3D_GetVehiclePartPosition(AMX* amx, const cell* params) {
 }
 
 cell AMX_NATIVE_CALL A3D_GetVehicleRestHeight(AMX* amx, const cell* params) {
-	const A3D::VehicleTraits* traits = vehicleTraits(params[1]);
+	const VehicleTraits* traits = vehicleTraits(params[1]);
 	float height = traits != nullptr ? traits->height : 0.0f;
 	return amx_ftoc(height);
 }
@@ -229,7 +229,7 @@ cell AMX_NATIVE_CALL A3D_FitVehicle(AMX* amx, const cell* params) {
 		writeCell(amx, params[10], cell(fit));
 		return cell(fit == Fit::Fits);
 	};
-	const A3D::VehicleTraits* traits = vehicleTraits(model);
+	const VehicleTraits* traits = vehicleTraits(model);
 	JPH::ShapeRefC shape = traits != nullptr ? vehicleShape(model) : nullptr;
 	if (shape == nullptr) {
 		return answer(Fit::NotLand);

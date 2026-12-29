@@ -66,11 +66,6 @@ std::vector<DiscTable> tables;
 std::vector<int> freeTables;
 
 /**
- * Steps a trial may take, enough for a break of sixteen discs to settle.
- */
-constexpr size_t TrialSteps = 8192;
-
-/**
  * Steps a run may keep, two megabytes of them.
  */
 constexpr int MostSteps = 65536;
@@ -99,7 +94,6 @@ struct DiscRules {
 static_assert(sizeof(DiscWall) == 24 && sizeof(DiscPocket) == 12 && sizeof(Disc) == 20 && sizeof(DiscStep) == 32, "the disc records match the Rust core");
 
 extern "C" size_t a3d_run_discs(DiscRules rules, const DiscWall* walls, size_t wallCount, const DiscPocket* pockets, size_t pocketCount, Disc* discs, size_t discCount, size_t cue, float speedX, float speedY, float limit, size_t most, DiscStep* steps, size_t capacity);
-extern "C" void a3d_try_discs(DiscRules rules, const DiscWall* walls, size_t wallCount, const DiscPocket* pockets, size_t pocketCount, Disc* discs, size_t discCount, size_t cue, float speedX, float speedY, float limit, size_t most, int* fallen, float* clearance, A3D::DiscTrial* trial);
 
 DiscRules rulesOf(const DiscTable& table) {
 	return { table.rolling, table.damping, table.stop, table.tick };
@@ -288,46 +282,6 @@ void forgetDiscs(AMX* amx) {
 void stopDiscs() {
 	tables.clear();
 	freeTables.clear();
-}
-
-bool tryDiscs(int id, int disc, float speedX, float speedY, float limit, int count, A3D::DiscPlace* places, int* fallen, float* clearance, A3D::DiscTrial& trial) {
-	DiscTable* table = findTable(id);
-	if (table == nullptr || count != int(table->discs.size()) || disc < 0 || disc >= count || !places[disc].live || !finite(speedX) || !finite(speedY) || !finite(limit) || limit <= 0.0f) {
-		return false;
-	}
-	std::vector<Disc> discs = table->discs;
-	for (int i = 0; i != count; ++i) {
-		discs[size_t(i)].x = places[i].x;
-		discs[size_t(i)].y = places[i].y;
-		discs[size_t(i)].live = places[i].live;
-	}
-	a3d_try_discs(rulesOf(*table), table->walls.data(), table->walls.size(), table->pockets.data(), table->pockets.size(), discs.data(), discs.size(), size_t(disc), speedX, speedY, limit, TrialSteps, fallen, clearance, &trial);
-	for (int i = 0; i != count; ++i) {
-		places[i] = { discs[size_t(i)].x, discs[size_t(i)].y, discs[size_t(i)].live };
-	}
-	return true;
-}
-
-int discPockets(int id, A3D::DiscCircle* pockets, int size) {
-	DiscTable* table = findTable(id);
-	if (table == nullptr) {
-		return 0;
-	}
-	int count = std::min(size, int(table->pockets.size()));
-	for (int i = 0; i != count; ++i) {
-		pockets[i] = { table->pockets[size_t(i)].x, table->pockets[size_t(i)].y, table->pockets[size_t(i)].radius };
-	}
-	return count;
-}
-
-bool discCircle(int id, int disc, A3D::DiscCircle& circle) {
-	DiscTable* table = findTable(id);
-	Disc* found = table != nullptr ? findDisc(*table, disc) : nullptr;
-	if (found == nullptr) {
-		return false;
-	}
-	circle = { found->x, found->y, found->radius };
-	return true;
 }
 
 }

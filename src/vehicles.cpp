@@ -125,7 +125,7 @@ void knockBack(const Loose& loose, JPH::RVec3Arg place, JPH::Vec3Arg velocity) {
 
 }
 
-const A3D::VehicleTraits* vehicleTraits(int modelid) {
+const VehicleTraits* vehicleTraits(int modelid) {
 	int index = modelid - 400;
 	return index >= 0 && index < int(VehicleTraitsTable.size()) && VehicleTraitsTable[size_t(index)].height > 0.0f ? &VehicleTraitsTable[size_t(index)] : nullptr;
 }

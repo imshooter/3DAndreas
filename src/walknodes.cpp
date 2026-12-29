@@ -29,6 +29,15 @@ struct WalkNodes {
 	std::vector<uint32_t> cells;
 };
 
+/**
+ * What a link crosses, in the order of `A3D_CROSSING` in 3DAndreas.inc.
+ */
+enum class Crossing : int {
+	None,
+	Road,
+	Lights
+};
+
 WalkNodes& walkNodes() {
 	static WalkNodes instance;
 	return instance;
@@ -46,26 +55,65 @@ bool validNode(cell node) {
 	return node >= 0 && node < cell(walkNodes().graph.nodes.size());
 }
 
+Crossing crossingOf(const PathLink& link) {
+	return (link.flags & PathLights) != 0 ? Crossing::Lights : (link.flags & PathCrossing) != 0 ? Crossing::Road : Crossing::None;
+}
+
+int nearestWalkNode(Vector3 point, float reach) {
+	const WalkNodes& nodes = walkNodes();
+
+	if (nodes.columns == 0 || !finite(point) || !(reach > 0.0f)) {
+		return -1;
+	}
+
+	int best = -1;
+	float bestSquared = reach * reach;
+
+	for (int row = rowOf(nodes, point.y - reach); row <= rowOf(nodes, point.y + reach); ++row) {
+		for (int column = columnOf(nodes, point.x - reach); column <= columnOf(nodes, point.x + reach); ++column) {
+			size_t cellIndex = size_t(row) * size_t(nodes.columns) + size_t(column);
+
+			for (uint32_t i = nodes.first[cellIndex]; i != nodes.first[cellIndex + 1]; ++i) {
+				const PathNode& node = nodes.graph.nodes[nodes.cells[i]];
+				float dx = node.x - point.x;
+				float dy = node.y - point.y;
+				float dz = (node.z - point.z) * 2.0f;
+				float squared = dx * dx + dy * dy + dz * dz;
+
+				if (squared < bestSquared) {
+					bestSquared = squared;
+					best = int(nodes.cells[i]);
+				}
+			}
+		}
+	}
+
+	return best;
+}
+
 cell AMX_NATIVE_CALL A3D_FindWalkNode(AMX* amx, const cell* params) {
 	return nearestWalkNode(Vector3(readFloat(params, 1), readFloat(params, 2), readFloat(params, 3)), optionalFloat(params, 4, 50.0f));
 }
 
 cell AMX_NATIVE_CALL A3D_GetWalkNode(AMX* amx, const cell* params) {
-	Vector3 position;
-	float width = 0.0f;
-	int links = walkNodeOf(int(params[1]), position, width, nullptr, 0);
+	const PathGraph& graph = walkNodes().graph;
 
-	if (links < 0) {
+	if (!validNode(params[1])) {
 		return -1;
 	}
 
-	writeVector(amx, params, 2, position);
+	size_t node = size_t(params[1]);
+	const PathNode& found = graph.nodes[node];
+
+	writeVector(amx, params, 2, Vector3(found.x, found.y, found.z));
 
 	if (params[0] >= cell(5 * sizeof(cell))) {
+		float width = float(found.width) * WidthUnit;
+
 		writeCell(amx, params[5], amx_ftoc(width));
 	}
 
-	return links;
+	return cell(graph.first[node + 1] - graph.first[node]);
 }
 
 cell AMX_NATIVE_CALL A3D_GetWalkNodeLink(AMX* amx, const cell* params) {
@@ -84,7 +132,7 @@ cell AMX_NATIVE_CALL A3D_GetWalkNodeLink(AMX* amx, const cell* params) {
 	const PathLink& link = graph.links[graph.first[node] + uint32_t(params[2])];
 
 	if (params[0] >= cell(3 * sizeof(cell))) {
-		writeCell(amx, params[3], (link.flags & PathLights) != 0 ? A3D::CrossingLights : (link.flags & PathCrossing) != 0 ? A3D::CrossingRoad : A3D::CrossingNone);
+		writeCell(amx, params[3], int(crossingOf(link)));
 	}
 
 	return cell(link.target);
@@ -147,62 +195,6 @@ void loadWalkNodes(const PathGraph& walks) {
 
 void stopWalkNodes() {
 	walkNodes() = WalkNodes();
-}
-
-int nearestWalkNode(Vector3 point, float reach) {
-	const WalkNodes& nodes = walkNodes();
-
-	if (nodes.columns == 0 || !finite(point) || !(reach > 0.0f)) {
-		return -1;
-	}
-
-	int best = -1;
-	float bestSquared = reach * reach;
-
-	for (int row = rowOf(nodes, point.y - reach); row <= rowOf(nodes, point.y + reach); ++row) {
-		for (int column = columnOf(nodes, point.x - reach); column <= columnOf(nodes, point.x + reach); ++column) {
-			size_t cellIndex = size_t(row) * size_t(nodes.columns) + size_t(column);
-
-			for (uint32_t i = nodes.first[cellIndex]; i != nodes.first[cellIndex + 1]; ++i) {
-				const PathNode& node = nodes.graph.nodes[nodes.cells[i]];
-				float dx = node.x - point.x;
-				float dy = node.y - point.y;
-				float dz = (node.z - point.z) * 2.0f;
-				float squared = dx * dx + dy * dy + dz * dz;
-
-				if (squared < bestSquared) {
-					bestSquared = squared;
-					best = int(nodes.cells[i]);
-				}
-			}
-		}
-	}
-
-	return best;
-}
-
-int walkNodeOf(int node, Vector3& position, float& width, A3D::WalkLink* links, int size) {
-	const PathGraph& graph = walkNodes().graph;
-
-	if (!validNode(node)) {
-		return -1;
-	}
-
-	const PathNode& found = graph.nodes[size_t(node)];
-	uint32_t first = graph.first[size_t(node)];
-	int count = int(graph.first[size_t(node) + 1] - first);
-
-	position = Vector3(found.x, found.y, found.z);
-	width = float(found.width) * WidthUnit;
-
-	for (int i = 0; i < std::min(count, size); ++i) {
-		const PathLink& link = graph.links[first + uint32_t(i)];
-
-		links[i].node = int(link.target);
-		links[i].crossing = (link.flags & PathLights) != 0 ? A3D::CrossingLights : (link.flags & PathCrossing) != 0 ? A3D::CrossingRoad : A3D::CrossingNone;
-	}
-
-	return count;
 }
 
 void registerWalkNodeNatives(AMX* amx) {

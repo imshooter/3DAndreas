@@ -37,8 +37,6 @@
 #include "walkmesh.hpp"
 #include "walkupdates.hpp"
 
-#include "../interface/3DAndreas.hpp"
-
 namespace JPH {
 class BodyCreationSettings;
 }
@@ -1843,16 +1841,6 @@ bool blocked(Vector3 from, Vector3 to, int world, uint32_t flags, int interior =
 std::vector<QueryHit> castRayAll(Vector3 from, Vector3 to, int world, uint32_t flags, int interior, bool normal, int size);
 
 /**
- * @brief      Where a body is and how it moves, as `getBody` of the C++ interface.
- */
-bool bodyState(int index, A3D::BodyState& body);
-
-/**
- * @brief      The surfaces that reach into a box, as `findSurfaces` of the C++ interface.
- */
-int surfacesWithin(Vector3 low, Vector3 high, int world, uint32_t flags, int interior, A3D::Surface* surfaces, int size);
-
-/**
  * @brief      Whether a point lies inside the collision of the map, and how deep under its top.
  */
 bool insideMap(Vector3 point, int world, int interior, float& depth);
@@ -1931,30 +1919,30 @@ void loadWalkNodes(const PathGraph& walks);
 void stopWalkNodes();
 
 /**
- * @brief      The nearest node of the paths of pedestrians, as `findWalkNode` of the C++ interface.
- */
-int nearestWalkNode(Vector3 point, float reach);
-
-/**
- * @brief      A node of the paths of pedestrians, as `getWalkNode` of the C++ interface.
- */
-int walkNodeOf(int node, Vector3& position, float& width, A3D::WalkLink* links, int size);
-
-/**
  * @brief      Register the natives that read the paths of pedestrians node by node.
  */
 void registerWalkNodeNatives(AMX* amx);
 
 /**
- * @brief      The line a vehicle drives on the lanes of the roads, as `findRoadPath` of the C++
- *             interface gives it.
+ * @brief      How a land vehicle stands and drives, from the handling of the game.
  */
-int roadPath(Vector3 from, Vector3 to, int type, float heading, int lane, A3D::RoadPoint* points, int size);
+struct VehicleTraits {
+	/** How far its position is over level ground when it stands still. */
+	float height = 0.0f;
+	/** The speed its gears end at, in metres a second. */
+	float topSpeed = 0.0f;
+	/** `fEngineAcceleration` of handling.cfg. */
+	float acceleration = 0.0f;
+	/** `fBrakeDeceleration` of handling.cfg. */
+	float braking = 0.0f;
+	/** How far its front wheels turn, in degrees. */
+	float steeringLock = 0.0f;
+};
 
 /**
  * @brief      How a land vehicle stands and drives, or `nullptr` for another model.
  */
-const A3D::VehicleTraits* vehicleTraits(int modelid);
+const VehicleTraits* vehicleTraits(int modelid);
 
 /**
  * @brief      The shape of a vehicle model: the convex hull of its collision in the game, or the box of
@@ -2014,21 +2002,6 @@ void forgetDiscs(AMX* amx);
  * @brief      Destroy every table of discs.
  */
 void stopDiscs();
-
-/**
- * @brief      Strike a disc on a copy of a disc table: see `tryDiscTable` of the C++ interface.
- */
-bool tryDiscs(int id, int disc, float speedX, float speedY, float limit, int count, A3D::DiscPlace* places, int* fallen, float* clearance, A3D::DiscTrial& trial);
-
-/**
- * @brief      The pockets of a disc table, at most `size`.
- */
-int discPockets(int id, A3D::DiscCircle* pockets, int size);
-
-/**
- * @brief      Where a disc of a disc table stands and its radius.
- */
-bool discCircle(int id, int disc, A3D::DiscCircle& circle);
 
 float readFloat(const cell* params, int index);
 

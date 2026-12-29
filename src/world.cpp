@@ -20,6 +20,8 @@
 #include <cstring>
 #include <thread>
 
+#include <gtaquat.hpp>
+
 namespace physics {
 
 namespace {
@@ -41,6 +43,11 @@ constexpr float MinimumHalfExtent = 0.005f;
 constexpr uint64_t WorthSorting = 2'000'000;
 constexpr size_t MaxMeshMaterials = 32;
 constexpr unsigned MaxBuildThreads = 16;
+
+/**
+ * The flag of glass in `A3D_MATERIAL` of 3DAndreas.inc.
+ */
+constexpr uint32_t MaterialGlass = 1u << 8;
 
 class BroadPhaseLayers final : public JPH::BroadPhaseLayerInterface {
 public:
@@ -688,7 +695,7 @@ void glazePanes() {
 	}
 	uint8_t pane = uint8_t(glass - s.surfaces.begin());
 	auto glaze = [pane](uint8_t& material) {
-		if ((materialFlags(material) & A3D::MaterialGlass) == 0) {
+		if ((materialFlags(material) & MaterialGlass) == 0) {
 			material = pane;
 		}
 	};

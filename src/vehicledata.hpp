@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../interface/3DAndreas.hpp"
+#include "physics.hpp"
 
 #include <array>
 #include <cstdint>
@@ -11,7 +11,7 @@ namespace physics {
  * How each land vehicle stands and drives, from model 400 on, written by tools/vehicledata.py. A model
  * that is not a land vehicle has no height.
  */
-constexpr std::array<A3D::VehicleTraits, 212> VehicleTraitsTable = { {
+constexpr std::array<VehicleTraits, 212> VehicleTraitsTable = { {
 	{ 1.092f, 44.4f, 25.0f, 6.20f, 35.0f },
 	{ 0.790f, 44.4f, 15.0f, 8.00f, 30.0f },
 	{ 0.849f, 55.6f, 28.0f, 11.00f, 30.0f },

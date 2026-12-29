@@ -71,7 +71,7 @@ def main(game, sdk, out):
     with open(out, "w", newline="\n") as file:
         file.write("""#pragma once
 
-#include "../interface/3DAndreas.hpp"
+#include "physics.hpp"
 
 #include <array>
 #include <cstdint>
@@ -82,7 +82,7 @@ namespace physics {
  * How each land vehicle stands and drives, from model 400 on, written by tools/vehicledata.py. A model
  * that is not a land vehicle has no height.
  */
-constexpr std::array<A3D::VehicleTraits, 212> VehicleTraitsTable = { {
+constexpr std::array<VehicleTraits, 212> VehicleTraitsTable = { {
 %s
 } };
 

@@ -3,8 +3,6 @@
 #include "../core.hpp"
 #include "../physics.hpp"
 
-#include "../../interface/3DAndreas.hpp"
-
 using namespace physics;
 
 namespace {
@@ -42,9 +40,9 @@ int pelletsOf(uint8_t weapon) {
 
 }
 
-class PhysicsComponent final : public A3D::IComponent3DAndreas, public PawnEventHandler, public CoreEventHandler, public PlayerConnectEventHandler, public PlayerShotEventHandler, public PoolEventHandler<IVehicle>, public PoolEventHandler<IActor>, public PoolEventHandler<IObject> {
+class PhysicsComponent final : public IComponent, public PawnEventHandler, public CoreEventHandler, public PlayerConnectEventHandler, public PlayerShotEventHandler, public PoolEventHandler<IVehicle>, public PoolEventHandler<IActor>, public PoolEventHandler<IObject> {
 public:
-	PROVIDE_UID(0x7a3c91e45d2b8f16);
+	PROVIDE_UID(0x3d5c0e8a92b7f461);
 
 	StringView componentName() const override {
 		return "3DAndreas";
@@ -245,134 +243,6 @@ public:
 		if (component == s.pawn) {
 			s.pawn = nullptr;
 		}
-	}
-
-	bool isLineOfSight(Vector3 from, Vector3 to, int world, uint32_t flags) override {
-		if (state().system == nullptr) {
-			return true;
-		}
-		return !blocked(from, to, world, flags);
-	}
-
-	bool castRay(Vector3 from, Vector3 to, int world, uint32_t flags, A3D::RayHit& hit) override {
-		QueryHit found;
-		if (state().system == nullptr || !physics::castRay(from, to, world, flags, true, found)) {
-			return false;
-		}
-		hit.point = toPoint(found.point);
-		hit.normal = Vector3(found.normal.GetX(), found.normal.GetY(), found.normal.GetZ());
-		hit.type = int(found.type);
-		hit.id = found.id;
-		hit.material = found.material;
-		return true;
-	}
-
-	bool findGround(Vector3 point, float depth, int world, uint32_t flags, float& z) override {
-		return state().system != nullptr && physics::findGround(point, depth, world, flags, -1, z);
-	}
-
-	int findWalkPath(Vector3 from, Vector3 to, Vector3* points, int size, bool partial) override {
-		State& s = state();
-		std::vector<RoutePoint> corners;
-		float length = 0.0f;
-		if (points == nullptr || size <= 0 || !s.walkMesh.ready() || !s.walkMesh.path({ from.x, from.y, from.z }, { to.x, to.y, to.z }, corners, length, partial)) {
-			return 0;
-		}
-		int count = std::min(int(corners.size()), size);
-		for (int index = 0; index != count; ++index) {
-			points[index] = Vector3(corners[size_t(index)].x, corners[size_t(index)].y, corners[size_t(index)].z);
-		}
-		return count;
-	}
-
-	int castRayAll(Vector3 from, Vector3 to, int world, int interior, uint32_t flags, A3D::RayHit* hits, int size) override {
-		if (hits == nullptr) {
-			return 0;
-		}
-		std::vector<QueryHit> found = physics::castRayAll(from, to, world, flags, interior, true, size);
-		for (size_t index = 0; index != found.size(); ++index) {
-			const QueryHit& hit = found[index];
-			hits[index].point = toPoint(hit.point);
-			hits[index].normal = Vector3(hit.normal.GetX(), hit.normal.GetY(), hit.normal.GetZ());
-			hits[index].type = int(hit.type);
-			hits[index].id = hit.id;
-			hits[index].material = hit.material;
-		}
-		return int(found.size());
-	}
-
-	uint32_t getMaterialFlags(int material) override {
-		return materialFlags(material);
-	}
-
-	bool hasModelPhysics(int model) override {
-		return modelMoves(model);
-	}
-
-	bool isPointInsideMap(Vector3 point, int world, int interior, float& depth) override {
-		return insideMap(point, world, interior, depth);
-	}
-
-	bool tryDiscTable(int table, int disc, float speedX, float speedY, float limit, int count, A3D::DiscPlace* places, int* fallen, float* clearance, A3D::DiscTrial& trial) override {
-		return physics::tryDiscs(table, disc, speedX, speedY, limit, count, places, fallen, clearance, trial);
-	}
-
-	int getDiscPockets(int table, A3D::DiscCircle* pockets, int size) override {
-		return physics::discPockets(table, pockets, size);
-	}
-
-	bool getDisc(int table, int disc, A3D::DiscCircle& circle) override {
-		return physics::discCircle(table, disc, circle);
-	}
-
-	bool isLineOfSightIn(Vector3 from, Vector3 to, int world, int interior, uint32_t flags, uint32_t through) override {
-		return state().system == nullptr || !blocked(from, to, world, flags, interior, through);
-	}
-
-	bool castRayIn(Vector3 from, Vector3 to, int world, int interior, uint32_t flags, uint32_t through, A3D::RayHit& hit) override {
-		QueryHit found;
-		if (state().system == nullptr || !physics::castRay(from, to, world, flags, true, found, interior, through)) {
-			return false;
-		}
-		hit.point = toPoint(found.point);
-		hit.normal = Vector3(found.normal.GetX(), found.normal.GetY(), found.normal.GetZ());
-		hit.type = int(found.type);
-		hit.id = found.id;
-		hit.material = found.material;
-		return true;
-	}
-
-	bool findGroundIn(Vector3 point, float depth, int world, int interior, uint32_t flags, float& z) override {
-		return state().system != nullptr && physics::findGround(point, depth, world, flags, interior, z);
-	}
-
-	int findRoadPath(Vector3 from, Vector3 to, A3D::Road type, float heading, int lane, A3D::RoadPoint* points, int size) override {
-		return roadPath(from, to, int(type), heading, lane, points, size);
-	}
-
-	bool getVehicleTraits(int model, A3D::VehicleTraits& traits) override {
-		const A3D::VehicleTraits* found = vehicleTraits(model);
-		if (found == nullptr) {
-			return false;
-		}
-		traits = *found;
-		return true;
-	}
-
-	int findWalkNode(Vector3 point, float reach) override {
-		return nearestWalkNode(point, reach);
-	}
-
-	int getWalkNode(int node, Vector3& position, float& width, A3D::WalkLink* links, int size) override {
-		return walkNodeOf(node, position, width, links, size);
-	}
-
-	bool getBody(int id, A3D::BodyState& body) override {
-		return bodyState(id, body);
-	}
-
-	int findSurfaces(Vector3 low, Vector3 high, int world, int interior, uint32_t flags, A3D::Surface* surfaces, int size) override {
-		return surfacesWithin(low, high, world, flags, interior, surfaces, size);
 	}
 
 	void reset() override {
