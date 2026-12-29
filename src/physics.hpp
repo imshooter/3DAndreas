@@ -766,8 +766,6 @@ struct State {
 	std::vector<Body> bodies;
 	std::vector<int> freeBodies;
 	std::vector<int> accelerated;
-	std::vector<int> rolling;
-	std::vector<int> floating;
 	std::vector<int> travelling;
 	/**
 	 * The joints that wait for their holder, wind or turn, the ones that may break, how many hinges hold
@@ -1178,6 +1176,22 @@ bool destroyBody(int index);
  * @brief      The body of an index, or `nullptr` when the index holds none.
  */
 Body* findBody(int index);
+
+/**
+ * @brief      Call `each` with every physics object that is awake and its body in Jolt.
+ */
+template <typename Each>
+void eachAwake(Each each) {
+	State& s = state();
+	const JPH::BodyLockInterface& bodies = s.system->GetBodyLockInterfaceNoLock();
+	const JPH::BodyID* active = s.system->GetActiveBodiesUnsafe(JPH::EBodyType::RigidBody);
+	for (JPH::uint i = 0, count = s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody); i != count; ++i) {
+		JPH::Body& real = *bodies.TryGetBody(active[i]);
+		if (kindOf(real.GetUserData()) == Kind::Object) {
+			each(s.bodies[size_t(indexOf(real.GetUserData()))], real);
+		}
+	}
+}
 
 /**
  * @brief      The index of a body.

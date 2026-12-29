@@ -240,62 +240,41 @@ bool underWater(Vector3 point, float& level, int world) {
 }
 
 void setBuoyancy(int index, float buoyancy, float drag) {
-	State& s = state();
 	Body* body = findBody(index);
 	if (body == nullptr) {
 		return;
 	}
 	body->buoyancy = std::min(buoyancy, LargestFactor);
 	body->drag = drag;
-	s.floating.erase(std::remove(s.floating.begin(), s.floating.end(), index), s.floating.end());
-	if (buoyancy > 0.0f) {
-		s.floating.push_back(index);
-	}
 }
 
 void applyBuoyancy(float elapsed) {
 	State& s = state();
-	if (s.floating.empty() || s.waterCells.empty()) {
+	if (s.waterCells.empty()) {
 		return;
 	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	JPH::Vec3 gravity = s.system->GetGravity();
-	for (int index : s.floating) {
-		Body* body = findBody(index);
-		if (body == nullptr || !bodies.IsActive(body->id)) {
-			continue;
+	eachAwake([elapsed, gravity](Body& body, JPH::Body& real) {
+		if (body.buoyancy <= 0.0f) {
+			return;
 		}
-		JPH::RVec3 centre;
-		float bottom;
-		{
-			JPH::BodyLockRead lock(s.system->GetBodyLockInterface(), body->id);
-			if (!lock.Succeeded()) {
-				continue;
-			}
-			centre = lock.GetBody().GetCenterOfMassPosition();
-			bottom = lock.GetBody().GetWorldSpaceBounds().mMin.GetZ();
-		}
+		JPH::RVec3 centre = real.GetCenterOfMassPosition();
 		Vector3 point(float(centre.GetX()), float(centre.GetY()), float(centre.GetZ()));
 		float level;
-		if (!waterLevel(point.x, point.y, level) || level < bottom) {
-			continue;
+		if (!waterLevel(point.x, point.y, level) || level < real.GetWorldSpaceBounds().mMin.GetZ()) {
+			return;
 		}
-		if (level > point.z && mapBetween(Vector3(point.x, point.y, level), point, body->world)) {
-			continue;
+		if (level > point.z && mapBetween(Vector3(point.x, point.y, level), point, body.world)) {
+			return;
 		}
-		JPH::BodyLockWrite lock(s.system->GetBodyLockInterface(), body->id);
-		if (!lock.Succeeded()) {
-			continue;
+		if (!real.ApplyBuoyancyImpulse(JPH::RVec3(point.x, point.y, level), JPH::Vec3::sAxisZ(), body.buoyancy, LinearDrag, AngularDrag, JPH::Vec3::sZero(), gravity, elapsed)) {
+			return;
 		}
-		JPH::Body& floating = lock.GetBody();
-		if (!floating.ApplyBuoyancyImpulse(JPH::RVec3(point.x, point.y, level), JPH::Vec3::sAxisZ(), body->buoyancy, LinearDrag, AngularDrag, JPH::Vec3::sZero(), gravity, elapsed)) {
-			continue;
-		}
-		body->restedFor = 0.0f;
-		float keep = std::max(1.0f - body->drag * elapsed, 0.0f);
-		floating.SetLinearVelocityClamped(floating.GetLinearVelocity() * keep);
-		floating.SetAngularVelocityClamped(floating.GetAngularVelocity() * keep);
-	}
+		body.restedFor = 0.0f;
+		float keep = std::max(1.0f - body.drag * elapsed, 0.0f);
+		real.SetLinearVelocityClamped(real.GetLinearVelocity() * keep);
+		real.SetAngularVelocityClamped(real.GetAngularVelocity() * keep);
+	});
 }
 
 }

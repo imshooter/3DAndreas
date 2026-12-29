@@ -796,29 +796,21 @@ void settlePiles(float elapsed) {
 }
 
 void applyRollingFriction(float elapsed) {
-	State& s = state();
-	if (s.rolling.empty()) {
-		return;
-	}
-	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
-	for (int index : s.rolling) {
-		const Body* body = findBody(index);
-		if (body == nullptr || !bodies.IsActive(body->id)) {
-			continue;
+	eachAwake([elapsed](Body& body, JPH::Body& real) {
+		if (body.rollingFriction <= 0.0f) {
+			return;
 		}
-		const JPH::BodyID& id = body->id;
-		JPH::Vec3 linear;
-		JPH::Vec3 angular;
-		bodies.GetLinearAndAngularVelocity(id, linear, angular);
+		JPH::Vec3 linear = real.GetLinearVelocity();
 		float flat = std::sqrt(linear.GetX() * linear.GetX() + linear.GetY() * linear.GetY());
 		if (flat <= 0.0f) {
-			continue;
+			return;
 		}
-		float scale = std::max(flat - body->rollingFriction * elapsed, 0.0f) / flat;
+		float scale = std::max(flat - body.rollingFriction * elapsed, 0.0f) / flat;
 		linear.SetX(linear.GetX() * scale);
 		linear.SetY(linear.GetY() * scale);
-		bodies.SetLinearAndAngularVelocity(id, linear, angular * scale);
-	}
+		real.SetLinearVelocityClamped(linear);
+		real.SetAngularVelocityClamped(real.GetAngularVelocity() * scale);
+	});
 }
 
 void applyTravel(float elapsed) {
@@ -1156,9 +1148,6 @@ int createBody(AMX* owner, const JPH::Shape* shape, int modelid, Vector3 positio
 		body.rollingFriction = model->rollingFriction.value_or(0.0f);
 		body.syncError = model->syncError.value_or(body.syncError);
 	}
-	if (body.rollingFriction > 0.0f) {
-		s.rolling.push_back(index);
-	}
 	if (kind == Kind::Static) {
 		wakeAround(id);
 		s.walkUpdates.bodyChanged(index);
@@ -1193,8 +1182,6 @@ bool destroyBody(int index) {
 	s.dynamics -= body->kind == Kind::Object;
 	*body = Body();
 	s.accelerated.erase(std::remove(s.accelerated.begin(), s.accelerated.end(), index), s.accelerated.end());
-	s.rolling.erase(std::remove(s.rolling.begin(), s.rolling.end(), index), s.rolling.end());
-	s.floating.erase(std::remove(s.floating.begin(), s.floating.end(), index), s.floating.end());
 	s.travelling.erase(std::remove(s.travelling.begin(), s.travelling.end(), index), s.travelling.end());
 	s.freeBodies.push_back(index);
 	return true;
