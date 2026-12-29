@@ -572,6 +572,7 @@ Os scripts em [`tests`](tests) rodam como script principal, imprimem o que confe
 | [`barriers.pwn`](tests/barriers.pwn) | Uma cancela que desce sobre alguém e um portão que gira contra a pessoa param onde encostam, mesmo perto da dobradiça, e fecham quando o caminho fica livre. |
 | [`carriers.pwn`](tests/carriers.pwn) | O que o jogo arremessaria sozinho anda com um objeto invisível desde que é criado, até o limite de `carriers`, seja o que for que bata nele. |
 | [`piles.pwn`](tests/piles.pwn) | 300 caixotes jogados em cima de alguém param em poucos segundos e voltam a se mexer quando a pessoa anda, enquanto um além da beirada ainda cai, um numa rampa íngreme desliza e um numa plataforma lenta vai junto. |
+| [`standing.pwn`](tests/standing.pwn) | O que é jogado em alguém parado para ao encostar nele, seja leve ou pesado, e não termina dentro dele. |
 | [`seams.pwn`](tests/seams.pwn) | Caixas e bolas passam pelas emendas do chão e por um degrau de dois centímetros, e param num meio-fio e numa parede. |
 | [`updates.pwn`](tests/updates.pwn) | 500 caixas que param juntas: nenhum segundo passa de `max_updates`, e o servidor tem cada uma onde ela parou. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: uma plataforma que sobe com um caixote em cima, chega, gira e para, e uma zona movida sobre um caixote parado. |

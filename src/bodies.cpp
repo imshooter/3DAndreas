@@ -38,6 +38,12 @@ constexpr float PlayerMass = 70.0f;
 constexpr float PushedMass = 10.0f;
 
 /**
+ * A ped who goes at an object by less than `StandingSpeed` metres a second, or slower than it comes, does
+ * not push it. The game has them stay where they are, so there it stops.
+ */
+constexpr float StandingSpeed = 0.5f;
+
+/**
  * The body of a player stands where the player is, to `PlayerSlack` metres, and goes as fast, so it pushes
  * no harder. One who stands still has it sleep, so a pile they are in may rest. What hangs on it goes along
  * when it is put more than `PlayerLeap` metres away.
@@ -373,8 +379,8 @@ private:
 				settings.mIsSensor = true;
 				return;
 			}
-			weigh(first, second, settings.mInvMassScale2, settings.mInvInertiaScale2);
-			weigh(second, first, settings.mInvMassScale1, settings.mInvInertiaScale1);
+			weigh(first, second, manifold.mWorldSpaceNormal, settings.mInvMassScale1, settings.mInvMassScale2, settings.mInvInertiaScale2);
+			weigh(second, first, -manifold.mWorldSpaceNormal, settings.mInvMassScale2, settings.mInvMassScale1, settings.mInvInertiaScale1);
 			// What rolls would jam between a rough leg and the ground.
 			if (isRound(first.GetShape()) || isRound(second.GetShape())) {
 				settings.mCombinedFriction = 0.0f;
@@ -398,8 +404,17 @@ private:
 		}
 	}
 
-	static void weigh(const JPH::Body& pusher, const JPH::Body& object, float& mass, float& inertia) {
-		if (kindOf(pusher.GetUserData()) != Kind::Player || kindOf(object.GetUserData()) != Kind::Object) {
+	/**
+	 * Gives a ped and an object the masses of the game, `way` being the one from the ped to the object.
+	 */
+	static void weigh(const JPH::Body& ped, const JPH::Body& object, JPH::Vec3Arg way, float& pedMass, float& mass, float& inertia) {
+		if (kindOf(ped.GetUserData()) != Kind::Player || kindOf(object.GetUserData()) != Kind::Object) {
+			return;
+		}
+		float goes = way.Dot(ped.GetLinearVelocity());
+		bool pushes = goes > std::max(StandingSpeed, -way.Dot(object.GetLinearVelocity()));
+		if (!pushes) {
+			pedMass = 0.0f;
 			return;
 		}
 		const Joint* joint = hingeUnder(object.GetID());
@@ -530,7 +545,8 @@ Vector3 strideOf(const Gait& gait, float seconds, Vector3& velocity) {
 }
 
 /**
- * The velocity of the object a player may meet next, without what takes it away from them.
+ * The velocity of the object a player may meet next, without what takes it away from them, or to them where
+ * it is what comes.
  */
 JPH::Vec3 paceOfMet(const Gait& gait, JPH::RVec3Arg place, Vector3 pace) {
 	const JPH::Body* body = state().system->GetBodyLockInterfaceNoLock().TryGetBody(gait.nearest);
@@ -542,7 +558,9 @@ JPH::Vec3 paceOfMet(const Gait& gait, JPH::RVec3Arg place, Vector3 pace) {
 	velocity.SetZ(0.0f);
 	way.SetZ(0.0f);
 	way = way.NormalizedOr(JPH::Vec3::sZero());
-	return velocity - way * std::max((velocity - JPH::Vec3(pace.x, pace.y, 0.0f)).Dot(way), 0.0f);
+	float goes = JPH::Vec3(pace.x, pace.y, 0.0f).Dot(way);
+	float along = velocity.Dot(way);
+	return velocity - way * (along < -std::max(goes, StandingSpeed) ? along : std::max(along - goes, 0.0f));
 }
 
 /**
