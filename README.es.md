@@ -413,7 +413,7 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
     "collision_speed": 1.0,
     "bounce_speed": 0.1,
     "contact_distance": 0.02,
-    "contact_cache": false,
+    "contact_cache": true,
     "draw_distance": 0.0,
     "max_updates": 1000,
     "carriers": 400,
@@ -438,7 +438,7 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
 | `collision_speed` | Impacto más lento, en metros por segundo, que llama a `A3D_OnCollided`. |
 | `bounce_speed` | Impacto más lento, en metros por segundo, que produce rebote. |
 | `contact_distance` | Distancia en metros a la que dos cuerpos empiezan a mantener un contacto. |
-| `contact_cache` | Si dos cuerpos que apenas se movieron conservan los contactos del paso anterior en lugar de buscarlos de nuevo. Ahorra tiempo en pilas de cuerpos en reposo, pero un cuerpo que rueda a menos de 1 mm por paso rueda sobre un contacto viejo: sigue rodando y se hunde en lo que tiene debajo. |
+| `contact_cache` | Si dos cuerpos que apenas se movieron conservan los contactos que tenían en lugar de buscarlos de nuevo en cada paso. Así las torres y las pilas llegan a quedarse quietas, cuando sin esto se balancean durante mucho tiempo. Lo que rueda, como una pelota, siempre busca sus contactos de nuevo y se detiene donde debe. |
 | `draw_distance` | Distancia de dibujo de los objetos que crea el componente. `0.0` usa la del juego. |
 | `max_updates` | Máximo de movimientos de objetos enviados a los jugadores por segundo. Cada jugador confirma cada uno, y open.mp permite 3.000 confirmaciones por segundo por defecto. |
 | `carriers` | Cuántos objetos como máximo se mueven por medio de uno invisible, en open.mp, para que el juego no los lance por su cuenta, como hace con las cajas. Cada uno ocupa un objeto más, global o del streamer, y si hay más que estos, primero van los que están cerca de los jugadores. |
@@ -571,7 +571,7 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`joints.pwn`](tests/joints.pwn) | Puertas, bisagras y cuerdas: una puerta frente a la regla del juego, una barra y una carga frente a la oscilación calculada en papel, límites, bloqueos, motores, cabrestantes, lo que se rompe y lo que aguanta, y lo que cuelga de objetos, vehículos y jugadores. |
 | [`barriers.pwn`](tests/barriers.pwn) | Una barrera que baja sobre alguien y un portón que gira contra él se detienen donde lo tocan, también cerca de la bisagra, y se cierran cuando el camino queda libre. |
 | [`carriers.pwn`](tests/carriers.pwn) | Lo que el juego lanzaría por su cuenta va con un objeto invisible desde que se crea, hasta `carriers` de ellos, choque lo que choque con él. |
-| [`piles.pwn`](tests/piles.pwn) | 300 cajas que caen sobre alguien quedan quietas en pocos segundos y vuelven a moverse cuando esa persona camina, mientras que una caja pasada del borde sigue cayendo, una en una rampa empinada se desliza y una en una plataforma lenta va con ella. |
+| [`piles.pwn`](tests/piles.pwn) | 300 cajas que caen sobre alguien quedan quietas en pocos segundos y vuelven a moverse cuando esa persona camina, mientras que una caja pasada del borde sigue cayendo, una en una rampa empinada se desliza y una en una plataforma lenta va con ella. Las torres altas de cajas se quedan quietas. |
 | [`standing.pwn`](tests/standing.pwn) | Lo que se lanza contra alguien que está quieto se detiene al tocarlo, sea ligero o pesado, y no acaba dentro de esa persona. |
 | [`seams.pwn`](tests/seams.pwn) | Las cajas y las bolas siguen sobre las juntas del suelo y sobre un escalón de dos centímetros, y se detienen en un bordillo y en una pared. |
 | [`updates.pwn`](tests/updates.pwn) | 500 cajas que se detienen juntas: ningún segundo pasa de `max_updates`, y el servidor tiene cada una donde reposa. |

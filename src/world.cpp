@@ -40,6 +40,12 @@ const JPH::BroadPhaseLayer MovingBroadPhase(1);
 const JPH::BroadPhaseLayer MapBroadPhase(2);
 
 constexpr float MinimumHalfExtent = 0.005f;
+
+/**
+ * Two bodies keep the contacts they had until one goes a millimetre or turns `SameTurn` radians from the other.
+ * Found again each step, they come out elsewhere each time, which has a tower sway more and more.
+ */
+constexpr float SameTurn = 0.009f;
 constexpr uint64_t WorthSorting = 2'000'000;
 constexpr size_t MaxMeshMaterials = 32;
 constexpr unsigned MaxBuildThreads = 16;
@@ -663,6 +669,7 @@ void startWorld(int maxBodies) {
 	settings.mMinVelocityForRestitution = s.settings.bounceSpeed;
 	settings.mSpeculativeContactDistance = s.settings.contactDistance;
 	settings.mUseBodyPairContactCache = s.settings.contactCache;
+	settings.mBodyPairCacheCosMaxDeltaRotationDiv2 = std::cos(0.5f * SameTurn);
 	s.system->SetPhysicsSettings(settings);
 	s.system->SetCombineRestitution(multiplyBounce);
 }

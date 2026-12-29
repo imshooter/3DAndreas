@@ -5,7 +5,7 @@
 /**
  * A pile of crates dropped on somebody is at rest soon after, though a body only sleeps where it would stay: one
  * whose middle is past an edge falls, one on a ramp too steep for it slides, and one on a platform goes along.
- * The pile wakes for who is in it as they walk.
+ * The pile wakes for who is in it as they walk. Towers of crates stand still instead of swaying ever more.
  */
 
 #define BASE_X (500.0)
@@ -14,9 +14,13 @@
 #define PILE (300)
 #define RAMP (35.0)
 #define PACE (0.1)
+#define TOWER (12)
+#define TOWERS (25)
+#define SIDE (5)
 
 static
     Physic:gPile[PILE],
+    Physic:gTowers[TOWERS * TOWER],
     Physic:gEdge,
     Physic:gRamp,
     Physic:gRider,
@@ -68,6 +72,18 @@ static stock Float:HeightOf(Physic:physicid) {
     return z;
 }
 
+static stock CountSwaying() {
+    new
+        swaying
+    ;
+
+    for (new i; i != sizeof (gTowers); ++i) {
+        swaying += _:A3D_IsMoving(gTowers[i]);
+    }
+
+    return swaying;
+}
+
 forward @Piles_Fall();
 public @Piles_Fall() {
     printf("[piles] %i of %i are awake as they fall", CountAwake(), PILE);
@@ -89,6 +105,9 @@ public @Piles_End() {
 
     printf("[piles] %i of %i are awake once they fell", awake, PILE);
     Check(awake == 0, "a pile comes to rest");
+    printf("[piles] %i of %i in towers are awake, and the last is at %.2f", CountSwaying(), sizeof (gTowers), HeightOf(gTowers[sizeof (gTowers) - 1]) - BASE_Z);
+    Check(CountSwaying() == 0, "towers come to rest");
+    Check(HeightOf(gTowers[sizeof (gTowers) - 1]) > BASE_Z + 7.0, "towers stay up");
     Check(HeightOf(gEdge) < BASE_Z - 5.0, "a crate with its middle past the edge falls");
     Check(HeightOf(gRamp) < BASE_Z - 5.0, "one on a steep ramp slides");
     A3D_GetPosition(gPlatform, platform, y, z);
@@ -119,6 +138,12 @@ public OnGameModeInit() {
 
     for (new i; i != PILE; ++i) {
         gPile[i] = A3D_CreateObject(1220, BASE_X + Chance(-5.0, 5.0), BASE_Y + Chance(-5.0, 5.0), BASE_Z + Chance(6.0, 16.0), 0.0, 0.0, Chance(0.0, 360.0), 10.0);
+    }
+
+    A3D_CreateStaticBox(20.0, 20.0, 1.0, BASE_X, BASE_Y + 200.0, BASE_Z - 0.5);
+
+    for (new i; i != sizeof (gTowers); ++i) {
+        gTowers[i] = A3D_CreateObject(1220, BASE_X + float(i % SIDE), BASE_Y + 200.0 + float(i / SIDE % SIDE), BASE_Z + 1.0 + float(i / TOWERS));
     }
 
     A3D_CreateStaticBox(2.0, 2.0, 1.0, BASE_X, BASE_Y + 50.0, BASE_Z);

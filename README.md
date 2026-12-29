@@ -413,7 +413,7 @@ Every setting is optional. These are the defaults:
     "collision_speed": 1.0,
     "bounce_speed": 0.1,
     "contact_distance": 0.02,
-    "contact_cache": false,
+    "contact_cache": true,
     "draw_distance": 0.0,
     "max_updates": 1000,
     "carriers": 400,
@@ -438,7 +438,7 @@ Every setting is optional. These are the defaults:
 | `collision_speed` | Slowest impact in metres a second that calls `A3D_OnCollided`. |
 | `bounce_speed` | Slowest impact in metres a second that bounces. |
 | `contact_distance` | Distance in metres at which two bodies start to keep a contact. |
-| `contact_cache` | Whether two bodies that barely moved keep the contacts of the last step instead of finding them again. It saves time on piles of resting bodies, but a body that rolls slower than about 1 mm a step rolls on a stale contact, which keeps it rolling and sinks it into what it rolls on. |
+| `contact_cache` | Whether two bodies that barely moved keep the contacts they had instead of finding them again each step. That lets towers and piles come to rest, which sway for a long time without it. What rolls, such as a ball, always has its contacts found again, so it stops where it should. |
 | `draw_distance` | Draw distance of the objects the component creates. `0.0` takes the default of the game. |
 | `max_updates` | Most moves of objects sent to the players in a second. Every player acknowledges each one, and open.mp allows 3,000 acknowledgements a second by default. |
 | `carriers` | How many objects at most are moved through an invisible one, on open.mp, so that the game does not throw them on its own, as it does with crates. Each one takes up one more object, global or of the streamer, and with more of them than this the ones near players come first. |
@@ -571,7 +571,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`joints.pwn`](tests/joints.pwn) | Doors, hinges and ropes: a door against the rule of the game, a bar and a load against the swing worked out on paper, limits, locks, motors, winches, what breaks and what holds, and what hangs on objects, vehicles and players. |
 | [`barriers.pwn`](tests/barriers.pwn) | A barrier that comes down on somebody and a gate that turns against them stop where they touch, near the hinge too, and close once the way is clear. |
 | [`carriers.pwn`](tests/carriers.pwn) | What the game would throw by itself goes with an invisible object from when it is made, up to `carriers` of them, whatever runs into it. |
-| [`piles.pwn`](tests/piles.pwn) | 300 crates dropped on somebody are at rest within seconds and wake as they walk, while a crate past an edge still falls, one on a steep ramp slides and one on a slow platform goes along. |
+| [`piles.pwn`](tests/piles.pwn) | 300 crates dropped on somebody are at rest within seconds and wake as they walk, while a crate past an edge still falls, one on a steep ramp slides and one on a slow platform goes along. Tall towers of crates stand still. |
 | [`standing.pwn`](tests/standing.pwn) | What is thrown at somebody who stands still stops at them, light or heavy, and does not end up in them. |
 | [`seams.pwn`](tests/seams.pwn) | Crates and balls go on over the seams of the ground and over a step of two centimetres, and stop at a kerb and a wall. |
 | [`updates.pwn`](tests/updates.pwn) | 500 crates that come to rest together: no second takes more than `max_updates`, and the server has each where it rests. |

@@ -73,7 +73,7 @@ public:
 		defaultNumber(config, defaults, "3dandreas.bounce_speed", 0.1f);
 		defaultNumber(config, defaults, "3dandreas.contact_distance", 0.02f);
 		if (defaults || config.getType("3dandreas.contact_cache") == ConfigOptionType_None) {
-			config.setBool("3dandreas.contact_cache", false);
+			config.setBool("3dandreas.contact_cache", true);
 		}
 		defaultNumber(config, defaults, "3dandreas.draw_distance", 0.0f);
 		defaultNumber(config, defaults, "3dandreas.floor", -100.0f);
@@ -125,7 +125,7 @@ public:
 		settings.bounceSpeed = readNumber(config, "3dandreas.bounce_speed", 0.1f);
 		settings.contactDistance = readNumber(config, "3dandreas.contact_distance", 0.02f);
 		bool* contactCache = config.getBool("3dandreas.contact_cache");
-		settings.contactCache = contactCache != nullptr && *contactCache;
+		settings.contactCache = contactCache == nullptr || *contactCache;
 		settings.drawDistance = readNumber(config, "3dandreas.draw_distance", 0.0f);
 		settings.floor = readNumber(config, "3dandreas.floor", -100.0f);
 		settings.maxUpdates = readNumber(config, "3dandreas.max_updates", 1000.0f);

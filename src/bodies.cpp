@@ -462,18 +462,22 @@ public:
 };
 
 /**
- * Keeps the momentum of what spins, not its axis: a plank tumbles, and a tyre stays up while it rolls.
+ * Keeps the momentum of what spins, not its axis: a plank tumbles, and a tyre stays up while it rolls. What is
+ * round is at another point of itself each step, so the contacts of the last one are of no use to it.
  */
 class Tumbling final : public JPH::PhysicsStepListener {
 public:
 	void OnStep(const JPH::PhysicsStepListenerContext& context) override {
-		const JPH::PhysicsSystem& system = *context.mPhysicsSystem;
+		JPH::PhysicsSystem& system = *context.mPhysicsSystem;
 		const JPH::BodyLockInterface& locks = system.GetBodyLockInterfaceNoLock();
 		const bool hinges = state().hinges != 0;
 		const JPH::BodyID* active = system.GetActiveBodiesUnsafe(JPH::EBodyType::RigidBody);
 		for (const JPH::BodyID* id = active; id != active + system.GetNumActiveBodies(JPH::EBodyType::RigidBody); ++id) {
 			JPH::Body* body = locks.TryGetBody(*id);
 			float speed = body->GetAngularVelocity().Length();
+			if (body->IsDynamic() && isRound(body->GetShape())) {
+				system.GetBodyInterfaceNoLock().InvalidateContactCache(*id);
+			}
 			if (!body->IsDynamic() || speed < LazySpin || (hinges && hingeUnder(*id) != nullptr)) {
 				continue;
 			}
