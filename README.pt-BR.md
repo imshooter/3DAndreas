@@ -241,24 +241,24 @@ Uma caminhada do All Saints ao County General vai da porta de um hospital até a
 
 ## Custo no servidor
 
-Cada cenário do [`tests/stress.pwn`](tests/stress.pwn) rodou por um minuto no 3DAndreas 0.9.3 com as configurações padrão, num mesmo computador. O tempo é o que a [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats-pt-BR) informa na thread do servidor, como fatia de um núcleo, e os bots andam entre os objetos:
+Cada cenário do [`tests/stress.pwn`](tests/stress.pwn) rodou por um minuto no 3DAndreas 0.9.4 com as configurações padrão, num mesmo computador. O tempo é o que a [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats-pt-BR) informa na thread do servidor, como fatia de um núcleo, e os bots andam entre os objetos:
 
 | Cenário | Fatia de um núcleo | Atualizações enviadas |
 | --- | --- | --- |
 | Uma mesa de sinuca, uma tacada a cada seis segundos | 0,55% | 26 por segundo |
-| Oito mesas de sinuca, uma tacada em cada uma a cada seis segundos | 1,47% | 222 por segundo |
-| Ondas de 100 objetos arremessados a cada dez segundos, 50 bots | 0,66% | 171 por segundo |
-| 500 caixas numa arena, 50 chutadas a cada dois segundos | 1,86% | 616 por segundo |
-| O mesmo com 50 bots andando entre elas | 3,24% | 978 por segundo |
-| As 500 caixas paradas | 0,03% | nenhuma |
+| Oito mesas de sinuca, uma tacada em cada uma a cada seis segundos | 1,27% | 258 por segundo |
+| Ondas de 100 objetos arremessados a cada dez segundos, 50 bots | 0,67% | 224 por segundo |
+| 500 caixas numa arena, 50 chutadas a cada dois segundos | 1,82% | 577 por segundo |
+| O mesmo com 50 bots andando entre elas | 2,99% | 958 por segundo |
+| As 500 caixas paradas | 0,06% | nenhuma |
 
 ![O custo acompanha o que se move](docs/bench/motion.svg)
 
-Caixas paradas custam 0,04% de um núcleo ou menos, sejam 100 ou 2.000. O plugin do SA-MP lê o que o servidor guarda pelas natives dele: com 1.000 veículos estacionados e 200 atores, o [`tests/servers.pwn`](tests/servers.pwn) levou 8,8 ms por segundo lá, contra 6,3 ms no open.mp. O que custa é o que se move: 50 bots andando entre 2.000 caixas mantêm mais caixas em movimento do que 50 chutes a cada dois segundos.
+Caixas paradas custam 0,06% de um núcleo ou menos, sejam 100 ou 2.000. O plugin do SA-MP lê o que o servidor guarda pelas natives dele: com 1.000 veículos estacionados e 200 atores, o [`tests/servers.pwn`](tests/servers.pwn) levou 8,8 ms por segundo lá, contra 6,3 ms no open.mp. O que custa é o que se move: 50 bots andando entre 2.000 caixas mantêm mais caixas em movimento do que 50 chutes a cada dois segundos.
 
 ![Os jogadores nunca recebem mais que max_updates](docs/bench/updates.svg)
 
-O servidor roda um tick a cada 5 ms. Em todas as execuções, um tick em cada mil levou de 6 a 8 ms, e o maior intervalo ficou entre 7 e 23 ms, sem crescer com o número de objetos. A memória acompanha o mapa, não os objetos: 2.000 caixas somam uns 10 MB a um servidor de 172 MB.
+O servidor roda um tick a cada 5 ms. Em todas as execuções, um tick em cada mil levou de 6 a 9 ms, e o maior intervalo ficou entre 7 e 9 ms. A memória acompanha o mapa, não os objetos: 2.000 caixas somam uns 10 MB a um servidor de 172 MB.
 
 Os números mudam cerca de um quinto de uma sessão para outra no mesmo computador, então compare execuções feitas uma depois da outra. A página [Desempenho](https://github.com/imshooter/3DAndreas/wiki/Performance-pt-BR) da wiki tem o tempo de cada consulta.
 
@@ -573,6 +573,9 @@ Os scripts em [`tests`](tests) rodam como script principal, imprimem o que confe
 | [`spin.pwn`](tests/spin.pwn) | O giro e a velocidade que um empurrão num ponto e uma explosão dão pela inércia de uma caixa, a rapidez com que uma bola pequena rola, uma tábua que dá cambalhotas, a massa dos objetos e que nenhum movimento gira um objeto ao contrário. |
 | [`shots.pwn`](tests/shots.pwn) | O que um bot acerta a tiros: os objetos que o jogo joga longe por conta própria voltam para os corpos deles uma vez só, e o que o script empurrou ou o jogo não move não recebe nada. Uma porta balança no servidor como nas telas. |
 | [`joints.pwn`](tests/joints.pwn) | Portas, dobradiças e cordas: uma porta contra a regra do jogo, uma barra e uma carga contra o balanço calculado no papel, limites, trancas, motores, guinchos, o que quebra e o que aguenta, e o que fica pendurado em objetos, veículos e jogadores. |
+| [`carriers.pwn`](tests/carriers.pwn) | O que o jogo arremessaria sozinho anda com um objeto invisível desde que é criado, até o limite de `carriers`, seja o que for que bata nele. |
+| [`seams.pwn`](tests/seams.pwn) | Caixas e bolas passam pelas emendas do chão e por um degrau de dois centímetros, e param num meio-fio e numa parede. |
+| [`updates.pwn`](tests/updates.pwn) | 500 caixas que param juntas: nenhum segundo passa de `max_updates`, e o servidor tem cada uma onde ela parou. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: uma plataforma que sobe com um caixote em cima, chega, gira e para, e uma zona movida sobre um caixote parado. |
 | [`cargo.pwn`](tests/cargo.pwn) | O que um script faz com veículos e atores ao lado de objetos físicos: a carga cai quando some o que a segura, nenhum carro colocado, girado ou dirigido arremessa o que toca, e nada é prensado através do chão nem de uma parede. |
 | [`lively.pwn`](tests/lively.pwn) | Os corpos dos jogadores, dormindo longe dos objetos físicos e acordados perto deles: raios encontram um bot que anda, e ele empurra uma caixa. |

@@ -1,5 +1,5 @@
 {
-    "machine": "One computer, open.mp 1.6.7, ColAndreas 1.5, MapAndreas 1.2.1, 3DAndreas 0.9.3, and 0.8.6 for the queries, the accuracy and the start",
+    "machine": "One computer, open.mp 1.6.7, ColAndreas 1.5, MapAndreas 1.2.1, 3DAndreas 0.9.4 for the physics, 0.9.3 for the two servers, and 0.8.6 for the queries, the accuracy and the start",
     "queries": {
         "title": "Time of one query",
         "subtitle": "Microseconds per call over the whole map, median of three runs of tests/versus.pwn. Shorter is faster.",
@@ -125,33 +125,33 @@
                 "name": "50 kicked every two seconds",
                 "label": "Kicked",
                 "values": [
-                    1.181,
-                    1.454,
-                    1.862,
-                    2.851,
-                    4.039
+                    1.164,
+                    1.413,
+                    1.823,
+                    2.437,
+                    3.608
                 ]
             },
             {
                 "name": "50 bots walking among them",
                 "label": "Bots walking",
                 "values": [
-                    1.094,
-                    1.57,
-                    2.567,
-                    4.186,
-                    12.795
+                    1.139,
+                    1.624,
+                    2.556,
+                    4.525,
+                    11.763
                 ]
             },
             {
                 "name": "left alone",
                 "label": "At rest",
                 "values": [
-                    0.039,
-                    0.037,
-                    0.033,
-                    0.033,
-                    0.032
+                    0.05,
+                    0.056,
+                    0.055,
+                    0.057,
+                    0.052
                 ]
             }
         ]
@@ -172,22 +172,22 @@
                 "name": "50 kicked every two seconds",
                 "label": "Kicked",
                 "values": [
-                    318,
-                    457,
-                    616,
-                    667,
-                    626
+                    394,
+                    503,
+                    577,
+                    556,
+                    446
                 ]
             },
             {
                 "name": "50 bots walking among them",
                 "label": "Bots walking",
                 "values": [
-                    55,
-                    193,
-                    684,
-                    1000,
-                    1000
+                    90,
+                    252,
+                    594,
+                    987,
+                    999
                 ]
             }
         ],

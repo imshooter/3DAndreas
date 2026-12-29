@@ -241,24 +241,24 @@ A walk from All Saints to County General goes from the door of one hospital to t
 
 ## Cost on the server
 
-Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAndreas 0.9.3 with its default settings, on one computer. The time is what [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats) reports on the thread of the server, as a share of one core, and the bots walk among the objects:
+Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAndreas 0.9.4 with its default settings, on one computer. The time is what [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats) reports on the thread of the server, as a share of one core, and the bots walk among the objects:
 
 | Scenario | Share of one core | Updates sent |
 | --- | --- | --- |
 | A pool table, a shot every six seconds | 0.55% | 26 a second |
-| Eight pool tables, a shot on each every six seconds | 1.47% | 222 a second |
-| Waves of 100 objects thrown every ten seconds, 50 bots | 0.66% | 171 a second |
-| 500 boxes in an arena, 50 kicked every two seconds | 1.86% | 616 a second |
-| The same with 50 bots walking among them | 3.24% | 978 a second |
-| The 500 boxes left alone | 0.03% | none |
+| Eight pool tables, a shot on each every six seconds | 1.27% | 258 a second |
+| Waves of 100 objects thrown every ten seconds, 50 bots | 0.67% | 224 a second |
+| 500 boxes in an arena, 50 kicked every two seconds | 1.82% | 577 a second |
+| The same with 50 bots walking among them | 2.99% | 958 a second |
+| The 500 boxes left alone | 0.06% | none |
 
 ![The cost follows what moves](docs/bench/motion.svg)
 
-Boxes left alone cost 0.04% of one core or less, whether there are 100 or 2,000 of them. The plugin of SA-MP reads what the server holds through its natives: with 1,000 parked vehicles and 200 actors [`tests/servers.pwn`](tests/servers.pwn) took 8.8 ms a second there, against 6.3 ms on open.mp. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
+Boxes left alone cost 0.06% of one core or less, whether there are 100 or 2,000 of them. The plugin of SA-MP reads what the server holds through its natives: with 1,000 parked vehicles and 200 actors [`tests/servers.pwn`](tests/servers.pwn) took 8.8 ms a second there, against 6.3 ms on open.mp. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
 
 ![Players never get more than max_updates](docs/bench/updates.svg)
 
-The server runs a tick every 5 ms. In every run one tick in a thousand took 6 to 8 ms, and the longest gap stayed between 7 and 23 ms, with no trend as objects grow. Memory follows the map, not the objects: 2,000 boxes add about 10 MB to a server of 172 MB.
+The server runs a tick every 5 ms. In every run one tick in a thousand took 6 to 9 ms, and the longest gap stayed between 7 and 9 ms. Memory follows the map, not the objects: 2,000 boxes add about 10 MB to a server of 172 MB.
 
 The numbers change by about a fifth from one session to another on the same computer, so compare runs made one after the other. The [Performance](https://github.com/imshooter/3DAndreas/wiki/Performance) page of the wiki has the time of each query.
 
@@ -573,6 +573,9 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`spin.pwn`](tests/spin.pwn) | The spin and the speed a push at a point and an explosion give by the inertia of a box, how fast a small ball rolls, a plank that tumbles, the mass of objects, and that no move turns an object the wrong way round. |
 | [`shots.pwn`](tests/shots.pwn) | What a bot shoots: the objects the game throws by itself go back to their bodies once, and what the script pushed or the game leaves alone gets nothing. A door swings in the server as on the screens. |
 | [`joints.pwn`](tests/joints.pwn) | Doors, hinges and ropes: a door against the rule of the game, a bar and a load against the swing worked out on paper, limits, locks, motors, winches, what breaks and what holds, and what hangs on objects, vehicles and players. |
+| [`carriers.pwn`](tests/carriers.pwn) | What the game would throw by itself goes with an invisible object from when it is made, up to `carriers` of them, whatever runs into it. |
+| [`seams.pwn`](tests/seams.pwn) | Crates and balls go on over the seams of the ground and over a step of two centimetres, and stop at a kerb and a wall. |
+| [`updates.pwn`](tests/updates.pwn) | 500 crates that come to rest together: no second takes more than `max_updates`, and the server has each where it rests. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: a platform that rises with a crate on it, arrives, turns, stops, and a zone moved over a resting crate. |
 | [`cargo.pwn`](tests/cargo.pwn) | What a script does to vehicles and actors beside physics objects: a load falls when what holds it goes, no car put, turned or driven throws what it touches, and nothing is pressed through the ground or a wall. |
 | [`lively.pwn`](tests/lively.pwn) | The bodies of players, asleep far from physics objects and awake near them: rays meet a bot that walks, and it pushes a box. |
