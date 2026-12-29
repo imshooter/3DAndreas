@@ -569,6 +569,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`spin.pwn`](tests/spin.pwn) | The spin and the speed a push at a point and an explosion give by the inertia of a box, how fast a small ball rolls, a plank that tumbles, the mass of objects, and that no move turns an object the wrong way round. |
 | [`shots.pwn`](tests/shots.pwn) | What a bot shoots: the objects the game throws by itself go back to their bodies once, and what the script pushed or the game leaves alone gets nothing. A door swings in the server as on the screens. |
 | [`joints.pwn`](tests/joints.pwn) | Doors, hinges and ropes: a door against the rule of the game, a bar and a load against the swing worked out on paper, limits, locks, motors, winches, what breaks and what holds, and what hangs on objects, vehicles and players. |
+| [`barriers.pwn`](tests/barriers.pwn) | A barrier that comes down on somebody and a gate that turns against them stop where they touch, near the hinge too, and close once the way is clear. |
 | [`carriers.pwn`](tests/carriers.pwn) | What the game would throw by itself goes with an invisible object from when it is made, up to `carriers` of them, whatever runs into it. |
 | [`seams.pwn`](tests/seams.pwn) | Crates and balls go on over the seams of the ground and over a step of two centimetres, and stop at a kerb and a wall. |
 | [`updates.pwn`](tests/updates.pwn) | 500 crates that come to rest together: no second takes more than `max_updates`, and the server has each where it rests. |

@@ -440,7 +440,8 @@ struct Unhung {
  * `driven` by what only the server knows.
  *
  * A rope is `length` metres long, and one of no length is a pivot. What is `moving` is on its way to
- * `target` at `speed`, in radians or metres, and a rope gets longer at `pace` now.
+ * `target` at `speed`, in radians or metres, and a rope gets longer at `pace` now. Somebody or a vehicle has
+ * `stopped` it on its way.
  */
 struct Joint {
 	bool used = false;
@@ -476,6 +477,7 @@ struct Joint {
 	bool swings = false;
 	bool driven = false;
 	bool moving = false;
+	bool stopped = false;
 	Unhung unhung;
 	JPH::Vec3 eased = JPH::Vec3::sZero();
 	float length = 0.0f;

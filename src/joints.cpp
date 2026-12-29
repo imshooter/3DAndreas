@@ -108,6 +108,13 @@ constexpr float LookEvery = 0.1f;
 constexpr float Graze = 0.04f;
 constexpr float Touches = 0.02f;
 
+/**
+ * What a script turns stops where it touches somebody or a vehicle. These do not give, so near the hinge the solver
+ * would take hundreds of rounds to stop it, and the game would show it go through a player. One who is in it by less
+ * than `PlayerIn` metres stops it too.
+ */
+constexpr float PlayerIn = 0.35f;
+
 constexpr float FullTurn = 2.0f * JPH::JPH_PI;
 
 JPH::Body& bodyOf(const JPH::BodyID& id) {
@@ -528,35 +535,46 @@ float pushOn(const Joint& joint, float turn) {
 }
 
 /**
- * When what turns about a hinge at `spin` is stopped by what it is in after `seconds`, and whether it is in
- * anything that `stands` there.
+ * When what turns about a hinge at `spin` is stopped by what it is in after `seconds`, whether by somebody or a
+ * vehicle that a script turns it against, who are `firm`, and whether it is in anything that `stands` there.
  */
 class Halt final : public JPH::CollideShapeCollector {
 public:
-	Halt(JPH::RVec3Arg pivot, JPH::Vec3Arg spin, float seconds) : reached(seconds), pivot_(pivot), spin_(spin), seconds_(seconds) {}
+	Halt(JPH::RVec3Arg pivot, JPH::Vec3Arg spin, float seconds, bool turned) : reached(seconds), pivot_(pivot), spin_(spin), seconds_(seconds), turned_(turned) {}
 
 	void AddHit(const JPH::CollideShapeResult& hit) override {
-		if (hit.mPenetrationDepth <= Graze) {
+		Kind kind = kindOf(recalledData(hit.mBodyID2));
+		bool holds = turned_ && (kind == Kind::Player || kind == Kind::Vehicle || kind == Kind::Actor);
+		if (!holds && hit.mPenetrationDepth <= Graze) {
 			return;
 		}
 		const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
 		stands |= bodies.GetMotionType(hit.mBodyID2) == JPH::EMotionType::Static;
 		JPH::Vec3 into = hit.mPenetrationAxis.Normalized();
-		float pace = into.Dot(spin_.Cross(hit.mContactPointOn1));
+		JPH::Vec3 way = spin_.Cross(hit.mContactPointOn1);
+		float pace = into.Dot(way);
 		float before = hit.mPenetrationDepth - pace * seconds_;
 		float closes = pace - into.Dot(bodies.GetPointVelocity(hit.mBodyID2, pivot_ + hit.mContactPointOn1));
-		if (closes > 0.0f && pace * seconds_ > Touches && before < Graze) {
-			reached = std::min(reached, std::max(-before, 0.0f) / closes);
+		bool meets = holds ? pace > RubsCosine * way.Length() : pace * seconds_ > Touches;
+		if (closes <= 0.0f || !meets || before >= (holds && kind == Kind::Player ? PlayerIn : Graze)) {
+			return;
+		}
+		float seconds = std::max(-before, 0.0f) / closes;
+		if (seconds < reached) {
+			reached = seconds;
+			firm = holds;
 		}
 	}
 
 	float reached;
+	bool firm = false;
 	bool stands = false;
 
 private:
 	JPH::RVec3 pivot_;
 	JPH::Vec3 spin_;
 	float seconds_;
+	bool turned_;
 };
 
 /**
@@ -583,8 +601,9 @@ private:
  * How many of the `seconds` a hinge that turns at `turn` may go on for, until something is in the way of its object.
  * Where what stands still was not before, only what moves is looked for again.
  */
-float turnsFor(const Body& body, Joint& joint, const Axle& axle, float turn, float seconds, uint32_t meets) {
+float turnsFor(const Body& body, Joint& joint, const Axle& axle, float turn, float seconds, bool& firm) {
 	const State& s = state();
+	firm = false;
 	float goes = std::abs(turn) * seconds * (body.reach + body.lever);
 	float angle = angleOf(joint);
 	if (joint.clearAt != s.changes || !s.travelling.empty() || !axle.holder.IsStatic() || angle < joint.clearFrom || angle > joint.clearTo) {
@@ -605,15 +624,16 @@ float turnsFor(const Body& body, Joint& joint, const Axle& axle, float turn, flo
 	static const JPH::BroadPhaseLayerFilter everything;
 	JPH::Quat rotation = turnedAt(joint, angle);
 	JPH::Vec3 centre = rotation * (axle.body.GetShape()->GetCenterOfMass() - joint.offset);
-	QueryFilter filter(body.world, body.collisions & meets, body.interior, body.id, joint.holderBody);
+	QueryFilter filter(body.world, body.collisions, body.interior, body.id, joint.holderBody);
 	for (int look = 1; look <= looks; ++look) {
 		float at = seconds * float(look) / float(looks);
 		float to = angle + turn * at;
 		bool clear = to >= joint.clearFrom && to <= joint.clearTo;
 		JPH::Quat turned = JPH::Quat::sRotation(axle.axis, turn * at);
-		Halt halt(axle.pivot, axle.axis * turn, at);
+		Halt halt(axle.pivot, axle.axis * turn, at, joint.moving);
 		s.system->GetNarrowPhaseQueryNoLock().CollideShape(axle.body.GetShape(), JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(turned * rotation, axle.pivot + turned * centre), {}, axle.pivot, halt, clear ? onlyMoving() : everything, {}, filter);
 		if (halt.reached < at) {
+			firm = halt.firm;
 			return halt.reached;
 		}
 		if (!clear) {
@@ -626,15 +646,31 @@ float turnsFor(const Body& body, Joint& joint, const Axle& axle, float turn, flo
 
 /**
  * How fast a hinge that turns at `turn` may do so for a step, so that what is thin and fast gets no farther than
- * where it touches what is in its way. It meets that with all of its speed in the step after.
+ * where it touches what is in its way. It meets what the solver moves with all of its speed in the step after. On
+ * what is firm it hardly pushes, until that is gone.
  */
 float easedTo(const Body& body, Joint& joint, const Axle& axle, float turn, float step) {
 	float goes = std::abs(turn) * step * (body.reach + body.lever);
-	if (goes < Graze) {
+	joint.eases = 0.0f;
+	if (goes < Graze && !joint.moving) {
 		return turn;
 	}
-	float share = turnsFor(body, joint, axle, turn, step, CollideAll) / step;
-	return share * goes < Touches ? turn : share * turn;
+	bool firm;
+	float share = turnsFor(body, joint, axle, turn, step, firm) / step;
+	if (firm) {
+		joint.push = std::max(0.5f * joint.push, PressPull);
+	} else if (joint.stopped) {
+		joint.push = TurnPull;
+	}
+	joint.stopped = firm;
+	if (firm) {
+		return share * turn;
+	}
+	if (share * goes < Touches) {
+		return turn;
+	}
+	joint.eases = turn - share * turn;
+	return share * turn;
 }
 
 /**
@@ -652,7 +688,6 @@ void turnHinge(Joint& joint, Axle& axle, float step, JPH::Vec3Arg gravity) {
 	joint.push = pushOn(joint, turn);
 	float whole = nextTurn(joint, angle, turn, joint.rebound, step);
 	float next = easedTo(*findBody(joint.phys), joint, axle, whole, step);
-	joint.eases = whole - next;
 	hinge.SetNumVelocityStepsOverride(0);
 	hinge.SetNumPositionStepsOverride(0);
 	joint.asked = joint.moving && joint.eases == 0.0f ? next : 0.0f;
@@ -1082,6 +1117,7 @@ cell AMX_NATIVE_CALL A3D_TurnHinge(AMX* amx, const cell* params) {
 	joint->speed = speed;
 	joint->push = TurnPull;
 	joint->asked = 0.0f;
+	joint->stopped = false;
 	joint->rebound = 0.0f;
 	joint->locked = true;
 	joint->held = true;
@@ -1553,7 +1589,8 @@ bool foreseeHinge(const Body& body, float sag, float& seconds, JPH::Vec3& spin, 
 		}
 	}
 	spin = axle.axis * (reached / time);
-	seconds = turnsFor(body, *joint, axle, reached / time, time, ~CollidePlayers);
+	bool firm;
+	seconds = turnsFor(body, *joint, axle, reached / time, time, firm);
 	stops |= seconds < time;
 	return true;
 }

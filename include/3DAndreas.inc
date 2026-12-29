@@ -999,8 +999,8 @@ native Float:A3D_GetHingeAngle(Joint:jointid);
 /**
  * @brief      Turn a hinge to an angle and hold it there, as a motor does.
  *
- * It is as strong as it takes to turn the object. Players and light objects are pushed out of the way, and
- * a wall or a vehicle stops it until the way is clear. `A3D_OnMoved` is called when it arrives, and
+ * It is as strong as it takes to turn the object. Light objects are pushed out of the way, and a player, a
+ * vehicle or a wall stops it until the way is clear. `A3D_OnMoved` is called when it arrives, and
  * `A3D_LockHinge` lets go of it with `false`.
  *
  * @param      jointid   Hinge to turn.
