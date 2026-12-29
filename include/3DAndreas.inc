@@ -103,6 +103,8 @@
 
 #define INVALID_PHYSIC_ID               (Physic:-1)
 #define INVALID_JOINT_ID                (Joint:-1)
+#define INVALID_ROUTE_ID                (Route:-1)
+#define INVALID_DISC_TABLE_ID           (DiscTable:-1)
 
 enum A3D_HIT {
     A3D_HIT_MAP,
@@ -193,10 +195,6 @@ enum A3D_FIT {
     A3D_FIT_WATER,
     A3D_FIT_TAKEN
 };
-
-#define INVALID_ROUTE_ID                (Route:-1)
-
-#define INVALID_DISC_TABLE_ID           (DiscTable:-1)
 
 enum A3D_DISC_STEP {
     A3D_DISC_STEP_MOVE,
