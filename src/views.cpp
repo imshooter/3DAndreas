@@ -16,7 +16,8 @@ namespace {
  * the players, stands aside, and for `FreeTime` seconds after that. What is farther from it in `Glance`
  * seconds, by `PartingSpeed` metres a second, is out of its way. What it rammed stays carried for the next
  * hits of `RamTime` seconds. Who shows a body off its way sees it leap as it stands aside, so that waits
- * until they do not or it is pressing: `Pressing` seconds before a hit of `BumpSpeed` metres a second.
+ * until they do not or it is pressing: `Pressing` seconds before a hit of `BumpSpeed` metres a second. Who is
+ * on foot may touch the copy, which the game then moves by itself, so theirs waits no longer than `LingerTime`.
  */
 constexpr float Berth = 0.5f;
 constexpr float Approach = 0.6f;
@@ -26,6 +27,7 @@ constexpr float Pressing = 0.35f;
 constexpr float BumpSpeed = 1.5f;
 constexpr double FreeTime = 0.6;
 constexpr double RamTime = 2.0;
+constexpr double LingerTime = 0.3;
 
 /**
  * The game takes what is carried for a wall, which hurts a player it comes at faster than `HarmSpeed` metres
@@ -261,6 +263,11 @@ void giveBack(StandIn& standIn) {
 	}
 }
 
+bool lingers(const StandIn& standIn) {
+	State& s = state();
+	return s.now >= standIn.until + LingerTime && !s.playerBodies[size_t(standIn.playerid)].IsInvalid();
+}
+
 bool shownInPlace(const StandIn& standIn) {
 	return mostOff(shownTo(*findBody(standIn.phys), standIn.playerid)) < Alike;
 }
@@ -268,7 +275,7 @@ bool shownInPlace(const StandIn& standIn) {
 void updateStandIns() {
 	State& s = state();
 	for (auto at = s.standIns.begin(); at != s.standIns.end();) {
-		bool over = s.now >= at->until && (at->stage != Stage::Stands || shownInPlace(*at));
+		bool over = s.now >= at->until && (at->stage != Stage::Stands || shownInPlace(*at) || lingers(*at));
 		if (over && at->stage == Stage::Leaves) {
 			host::destroyCopies(at->playerid, at->objectids);
 			at = s.standIns.erase(at);
@@ -612,7 +619,8 @@ void spare() {
 			JPH::Vec3 from(middle - bodies.GetCenterOfMassPosition(id));
 			JPH::Vec3 way = (ped.GetClosestPoint(from) - from).NormalizedOr(JPH::Vec3::sZero());
 			JPH::Vec3 comes = velocity - bodies.GetLinearVelocity(id);
-			if (way.Dot(velocity) <= HarmSpeed || !nears(ped, from, comes, body.reach + Berth)) {
+			bool touches = s.system->WereBodiesInContact(body.id, id);
+			if (touches || way.Dot(velocity) <= HarmSpeed || !nears(ped, from, comes, body.reach + Berth)) {
 				continue;
 			}
 			bool pressing = presses(ped, from, comes, body.reach);
