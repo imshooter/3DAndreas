@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <initializer_list>
+#include <optional>
 
 namespace physics::omp {
 
@@ -24,6 +26,7 @@ namespace {
 constexpr int SetObjectPositionRPC = 45;
 constexpr int SetObjectRotationRPC = 46;
 constexpr int MoveObjectRPC = 99;
+constexpr int CreateObjectRPC = 44;
 constexpr int ShowGangZoneRPC = 108;
 constexpr int HideGangZoneRPC = 120;
 constexpr int StopObjectRPC = 122;
@@ -149,7 +152,36 @@ IPlayerObjectData* objectsOf(int playerid) {
 	return player != nullptr ? queryExtension<IPlayerObjectData>(*player) : nullptr;
 }
 
-IPlayerObject* copyOf(IPlayerObjectData& own, IObject& object, Vector3 position) {
+/**
+ * As long as it is there, the server keeps these messages to itself.
+ */
+class Silence final : SingleNetworkOutEventHandler {
+public:
+	Silence(std::initializer_list<int> rpcs) : rpcs_(rpcs) {
+		for (INetwork* network : omp::server().core->getNetworks()) {
+			for (int rpc : rpcs_) {
+				network->getPerRPCOutEventDispatcher().addEventHandler(this, rpc, EventPriority_Highest);
+			}
+		}
+	}
+
+	~Silence() {
+		for (INetwork* network : omp::server().core->getNetworks()) {
+			for (int rpc : rpcs_) {
+				network->getPerRPCOutEventDispatcher().removeEventHandler(this, rpc);
+			}
+		}
+	}
+
+	bool onSend(IPlayer*, NetworkBitStream&) override {
+		return false;
+	}
+
+private:
+	std::vector<int> rpcs_;
+};
+
+IPlayerObject* copyOf(IPlayerObjectData& own, IBaseObject& object, Vector3 position) {
 	IPlayerObject* copy = own.create(object.getModel(), position, Vector3(0.0f), object.getDrawDistance());
 	if (copy == nullptr) {
 		return nullptr;
@@ -330,9 +362,16 @@ bool actor(int actorid, ActorView& view) {
 void readActors() {
 }
 
-int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance) {
+int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance, bool told) {
 	omp::Server& s = omp::server();
-	IObject* object = s.objects == nullptr ? nullptr : s.objects->create(modelid, position, rotation, drawDistance);
+	if (s.objects == nullptr) {
+		return -1;
+	}
+	std::optional<Silence> silence;
+	if (!told) {
+		silence.emplace(std::initializer_list<int>{ CreateObjectRPC });
+	}
+	IObject* object = s.objects->create(modelid, position, rotation, drawDistance);
 	return object == nullptr ? -1 : object->getID();
 }
 
@@ -407,8 +446,11 @@ void attachObject(int objectid, int carrierid, Vector3 offset) {
 void detachObject(int objectid, Vector3 position, Vector3 rotation) {
 	IObject* object = objectOf(objectid);
 	if (object != nullptr) {
-		object->setPosition(position);
-		object->setRotation(GTAQuat(rotation));
+		{
+			Silence silence{ SetObjectPositionRPC, SetObjectRotationRPC };
+			object->setPosition(position);
+			object->setRotation(GTAQuat(rotation));
+		}
 		object->resetAttachment();
 	}
 }
@@ -433,20 +475,27 @@ void tellMove(const Audience& audience, int objectid, Vector3 from, Vector3 targ
 	tell(audience, MoveObjectRPC, Message<42>(objectid).add(from).add(target).add(speed).add(rotation));
 }
 
-std::vector<int> withAttached(int objectid) {
+std::vector<int> withAttached(int objectid, int playerid) {
 	std::vector<int> objectids = { objectid };
-	for (size_t at = 0; at != objectids.size(); ++at) {
-		for (IObject* object : *omp::server().objects) {
-			const ObjectAttachmentData& tie = object->getAttachmentData();
-			if (tie.type == ObjectAttachmentData::Type::Object && tie.ID == objectids[at]) {
-				objectids.push_back(object->getID());
+	auto gather = [&](auto& pool) {
+		for (size_t at = 0; at != objectids.size(); ++at) {
+			for (IBaseObject* object : pool) {
+				const ObjectAttachmentData& tie = object->getAttachmentData();
+				if (tie.type == ObjectAttachmentData::Type::Object && tie.ID == objectids[at]) {
+					objectids.push_back(object->getID());
+				}
 			}
 		}
+	};
+	if (playerid < 0) {
+		gather(*omp::server().objects);
+	} else if (IPlayerObjectData* own = objectsOf(playerid)) {
+		gather(*own);
 	}
 	return objectids;
 }
 
-std::vector<int> copyObjects(int playerid, const std::vector<int>& objectids, Vector3 position) {
+std::vector<int> copyObjects(int playerid, const std::vector<int>& objectids, bool theirs, Vector3 position) {
 	std::vector<int> copies;
 	IPlayerObjectData* own = objectsOf(playerid);
 	if (own == nullptr) {
@@ -454,7 +503,7 @@ std::vector<int> copyObjects(int playerid, const std::vector<int>& objectids, Ve
 	}
 	std::vector<IPlayerObject*> made(objectids.size(), nullptr);
 	for (size_t at = 0; at != objectids.size(); ++at) {
-		IObject* object = objectOf(objectids[at]);
+		IBaseObject* object = theirs ? static_cast<IBaseObject*>(own->get(objectids[at])) : objectOf(objectids[at]);
 		made[at] = object != nullptr ? copyOf(*own, *object, position) : nullptr;
 		if (made[at] == nullptr && at == 0) {
 			break;

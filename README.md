@@ -441,7 +441,7 @@ Every setting is optional. These are the defaults:
 | `contact_cache` | Whether two bodies that barely moved keep the contacts of the last step instead of finding them again. It saves time on piles of resting bodies, but a body that rolls slower than about 1 mm a step rolls on a stale contact, which keeps it rolling and sinks it into what it rolls on. |
 | `draw_distance` | Draw distance of the objects the component creates. `0.0` takes the default of the game. |
 | `max_updates` | Most moves of objects sent to the players in a second. Every player acknowledges each one, and open.mp allows 3,000 acknowledgements a second by default. |
-| `carriers` | How many objects at most are moved through an invisible one, on open.mp, so that the game does not throw them on its own, as it does with crates. Each one takes up one more global object, and with more of them than this the ones near players come first. |
+| `carriers` | How many objects at most are moved through an invisible one, on open.mp, so that the game does not throw them on its own, as it does with crates. Each one takes up one more object, global or of the streamer, and with more of them than this the ones near players come first. |
 | `count_frames` | Whether the component measures the FPS of each player, by keeping their drunk level between `0` and `2000`, to show fast objects in the right place on each screen. It is not needed when a script already measures the FPS that way. |
 | `floor` | Height under which a falling object is stopped. |
 | `vehicles` | Whether vehicles take part in the physics world and in the queries. |
@@ -531,7 +531,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`optimization.pwn`](tests/optimization.pwn) | The time of long and random water rays, sphere sweeps and dense overlaps, with checksums to compare two builds. |
 | [`rolling-optimization.pwn`](tests/rolling-optimization.pwn) | The time of a thousand active bodies, and rolling friction turned on, off and on a reused body. |
 | [`features.pwn`](tests/features.pwn) | Zones, rolling friction, planar motion, gravity, acceleration, collision flags, cylinders and areas. |
-| [`streamer.pwn`](tests/streamer.pwn) | A box shown by a streamer object. Needs the streamer plugin. |
+| [`streamer.pwn`](tests/streamer.pwn) | What the streamer shows goes as a global object does: a crate, a box and a sphere as they are made, sent to another world, destroyed or given another object. Needs the streamer plugin. |
 | [`queries.pwn`](tests/queries.pwn) | Rays, ground, sight, sweeps, overlaps, worlds, bots and vehicles in shapes, and the cost of each native. |
 | [`through.pwn`](tests/through.pwn) | Sight and rays that pass surfaces by their flags, such as fences and glass. |
 | [`vehicles.pwn`](tests/vehicles.pwn) | Vehicles in the physics world, explosions and the target of a player. |

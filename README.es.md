@@ -441,7 +441,7 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
 | `contact_cache` | Si dos cuerpos que apenas se movieron conservan los contactos del paso anterior en lugar de buscarlos de nuevo. Ahorra tiempo en pilas de cuerpos en reposo, pero un cuerpo que rueda a menos de 1 mm por paso rueda sobre un contacto viejo: sigue rodando y se hunde en lo que tiene debajo. |
 | `draw_distance` | Distancia de dibujo de los objetos que crea el componente. `0.0` usa la del juego. |
 | `max_updates` | Máximo de movimientos de objetos enviados a los jugadores por segundo. Cada jugador confirma cada uno, y open.mp permite 3.000 confirmaciones por segundo por defecto. |
-| `carriers` | Cuántos objetos como máximo se mueven por medio de uno invisible, en open.mp, para que el juego no los lance por su cuenta, como hace con las cajas. Cada uno ocupa un objeto global más, y si hay más que estos, primero van los que están cerca de los jugadores. |
+| `carriers` | Cuántos objetos como máximo se mueven por medio de uno invisible, en open.mp, para que el juego no los lance por su cuenta, como hace con las cajas. Cada uno ocupa un objeto más, global o del streamer, y si hay más que estos, primero van los que están cerca de los jugadores. |
 | `count_frames` | Si el componente mide los FPS de cada jugador, manteniendo su nivel de ebriedad entre `0` y `2000`, para mostrar los objetos rápidos en el lugar correcto en cada pantalla. No hace falta si un script ya mide los FPS así. |
 | `floor` | Altura por debajo de la cual se detiene un objeto que cae. |
 | `vehicles` | Si los vehículos participan en el mundo físico y en las consultas. |
@@ -531,7 +531,7 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`optimization.pwn`](tests/optimization.pwn) | El tiempo de rayos largos y aleatorios sobre el agua, barridos de esfera y solapamientos densos, con sumas de verificación para comparar dos compilaciones. |
 | [`rolling-optimization.pwn`](tests/rolling-optimization.pwn) | El tiempo de mil cuerpos activos, y la fricción de rodadura activada, desactivada y en un cuerpo reutilizado. |
 | [`features.pwn`](tests/features.pwn) | Zonas, fricción de rodadura, movimiento en un plano, gravedad, aceleración, filtros de colisión, cilindros y áreas. |
-| [`streamer.pwn`](tests/streamer.pwn) | Una caja mostrada con un objeto del streamer. Necesita el plugin streamer. |
+| [`streamer.pwn`](tests/streamer.pwn) | Lo que muestra el streamer se mueve como un objeto global: una caja, un cubo y una esfera al crearlos, al pasar a otro mundo, al destruirlos o al cambiar de objeto. Necesita el plugin streamer. |
 | [`queries.pwn`](tests/queries.pwn) | Rayos, suelo, visión, barridos, solapamientos, mundos, bots y vehículos dentro de formas, y el costo de cada native. |
 | [`through.pwn`](tests/through.pwn) | Visión y rayos que atraviesan superficies según sus flags, como cercas y vidrio. |
 | [`vehicles.pwn`](tests/vehicles.pwn) | Vehículos en el mundo físico, explosiones y el objetivo de un jugador. |

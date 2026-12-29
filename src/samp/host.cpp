@@ -462,7 +462,7 @@ void readActors() {
 	samp::readActors();
 }
 
-int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance) {
+int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance, bool) {
 	cell objectid = call(Native::CreateObject, { modelid, toCell(position.x), toCell(position.y), toCell(position.z), toCell(rotation.x), toCell(rotation.y), toCell(rotation.z), toCell(drawDistance) });
 	if (objectid <= 0 || objectid == samp::InvalidObject) {
 		return -1;
@@ -536,11 +536,11 @@ void tellTurn(const Audience&, int, Vector3) {
 void tellMove(const Audience&, int, Vector3, Vector3, Vector3, float) {
 }
 
-std::vector<int> withAttached(int) {
+std::vector<int> withAttached(int, int) {
 	return {};
 }
 
-std::vector<int> copyObjects(int, const std::vector<int>&, Vector3) {
+std::vector<int> copyObjects(int, const std::vector<int>&, bool, Vector3) {
 	return {};
 }
 

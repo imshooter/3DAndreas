@@ -370,6 +370,7 @@ cell AMX_NATIVE_CALL A3D_SetWorld(AMX* amx, const cell* params) {
 	body->world = params[2];
 	loosenJoints(body->id);
 	regroupBody(*body);
+	state().movedAway.push_back(int(params[1]));
 	if (body->kind == Kind::Object) {
 		bodies().ActivateBody(body->id);
 	}
@@ -389,6 +390,7 @@ cell AMX_NATIVE_CALL A3D_SetInterior(AMX* amx, const cell* params) {
 	body->interior = params[2];
 	loosenJoints(body->id);
 	regroupBody(*body);
+	state().movedAway.push_back(int(params[1]));
 	if (body->kind == Kind::Object) {
 		bodies().ActivateBody(body->id);
 	}
@@ -568,9 +570,9 @@ cell AMX_NATIVE_CALL A3D_AttachDynamicObject(AMX* amx, const cell* params) {
 		return false;
 	}
 	hideBody(*body);
-	body->sync = Sync::Script;
-	body->objectid = params[2];
+	showStreamed(*body, params[2]);
 	syncTeleport(*body);
+	regrip(*body);
 	return true;
 }
 

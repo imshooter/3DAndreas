@@ -624,7 +624,8 @@ native A3D_COLLIDE:A3D_GetCollisions(Physic:physicid);
 native bool:A3D_SetCollisionSpeed(Physic:physicid, Float:speed);
 
 /**
- * @brief      Move a physics object, a static object or a zone to another virtual world.
+ * @brief      Move a physics object, a static object or a zone to another virtual world. A streamer
+ *             object shown with it keeps its own world.
  *
  * @param      physicid  Physics object to move.
  * @param      worldid   Virtual world, or `-1` for every world.
@@ -853,7 +854,9 @@ native A3D_GetObjectID(Physic:physicid);
 /**
  * @brief      Show a moving physics object with a streamer object instead of a global object.
  *
- * The global object is destroyed, and the component moves the streamer object from then on.
+ * The global object is destroyed, and the component moves the streamer object from then on. What the
+ * game would move by itself goes where an invisible streamer object does, which is shown to whom
+ * `objectid` was as it was attached or as `A3D_SetWorld` or `A3D_SetInterior` was called last.
  *
  * @param      physicid  Physics object to show.
  * @param      objectid  Streamer object that follows it.
@@ -3182,6 +3185,114 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
 
         SetDynamicObjectPos(objectid, x, y, z);
         SetDynamicObjectRot(objectid, rx, ry, rz);
+
+        return 1;
+    }
+
+    forward @A3D_GetDynamicObjectModel(STREAMER_TAG_OBJECT:objectid);
+    public @A3D_GetDynamicObjectModel(STREAMER_TAG_OBJECT:objectid) {
+        return Streamer_GetIntData(STREAMER_TYPE_OBJECT, objectid, E_STREAMER_MODEL_ID);
+    }
+
+    forward @A3D_GetDynamicObjectID(playerid, STREAMER_TAG_OBJECT:objectid);
+    public @A3D_GetDynamicObjectID(playerid, STREAMER_TAG_OBJECT:objectid) {
+        return Streamer_GetItemInternalID(playerid, STREAMER_TYPE_OBJECT, objectid);
+    }
+
+    forward @A3D_GetDynamicObjectLimit(playerid);
+    public @A3D_GetDynamicObjectLimit(playerid) {
+        return Streamer_GetVisibleItems(STREAMER_TYPE_OBJECT, playerid);
+    }
+
+    forward @A3D_CountDynamicObjects(playerid);
+    public @A3D_CountDynamicObjects(playerid) {
+        return Streamer_CountVisibleItems(playerid, STREAMER_TYPE_OBJECT);
+    }
+
+    /**
+     * Makes what the dynamic object of a body will be attached to, shown to whom that is and before it.
+     */
+    forward @A3D_MakeDynamicCarrier(STREAMER_TAG_OBJECT:objectid, modelid, Float:x, Float:y, Float:z, Float:rx, Float:ry, Float:rz);
+    public @A3D_MakeDynamicCarrier(STREAMER_TAG_OBJECT:objectid, modelid, Float:x, Float:y, Float:z, Float:rx, Float:ry, Float:rz) {
+        static const
+            lists[] = { E_STREAMER_WORLD_ID, E_STREAMER_INTERIOR_ID, E_STREAMER_PLAYER_ID, E_STREAMER_AREA_ID }
+        ;
+
+        static
+            values[MAX_PLAYERS]
+        ;
+
+        if (!IsValidDynamicObject(objectid)) {
+            return 0;
+        }
+
+        new
+            Float:distance
+        ;
+
+        Streamer_GetFloatData(STREAMER_TYPE_OBJECT, objectid, E_STREAMER_STREAM_DISTANCE, distance);
+
+        new const
+            STREAMER_TAG_OBJECT:carrierid = CreateDynamicObject(modelid, x, y, z, rx, ry, rz, .streamdistance = distance, .priority = Streamer_GetIntData(STREAMER_TYPE_OBJECT, objectid, E_STREAMER_PRIORITY) + 1)
+        ;
+
+        for (new i; i != sizeof (lists); ++i) {
+            new const
+                length = Streamer_GetArrayDataLength(STREAMER_TYPE_OBJECT, objectid, lists[i])
+            ;
+
+            if (length > 0) {
+                Streamer_GetArrayData(STREAMER_TYPE_OBJECT, objectid, lists[i], values);
+                Streamer_SetArrayData(STREAMER_TYPE_OBJECT, carrierid, lists[i], values, min(length, sizeof (values)));
+            }
+        }
+
+        return _:carrierid;
+    }
+
+    /**
+     * Attaches the dynamic object of a body to its carrier. The streamer leaves an object where it is for who
+     * does not see what it is attached to, so whoever sees it gets the carrier first, or it is destroyed. The
+     * ids of players are below `players`.
+     */
+    forward @A3D_CarryDynamicObject(STREAMER_TAG_OBJECT:objectid, STREAMER_TAG_OBJECT:carrierid, Float:offsetX, Float:offsetY, Float:offsetZ, players);
+    public @A3D_CarryDynamicObject(STREAMER_TAG_OBJECT:objectid, STREAMER_TAG_OBJECT:carrierid, Float:offsetX, Float:offsetY, Float:offsetZ, players) {
+        for (new i; i < players; ++i) {
+            if (!IsPlayerConnected(i) || !Streamer_IsItemVisible(i, STREAMER_TYPE_OBJECT, objectid) || Streamer_IsItemVisible(i, STREAMER_TYPE_OBJECT, carrierid)) {
+                continue;
+            }
+
+            Streamer_Update(i, STREAMER_TYPE_OBJECT);
+
+            if (Streamer_IsItemVisible(i, STREAMER_TYPE_OBJECT, objectid) && !Streamer_IsItemVisible(i, STREAMER_TYPE_OBJECT, carrierid)) {
+                DestroyDynamicObject(carrierid);
+
+                return 0;
+            }
+        }
+
+        if (IsDynamicObjectMoving(objectid)) {
+            StopDynamicObject(objectid);
+        }
+
+        AttachDynamicObjectToObject(objectid, _:carrierid, offsetX, offsetY, offsetZ, 0.0, 0.0, 0.0);
+
+        return 1;
+    }
+
+    forward @A3D_LetGoDynamicObject(STREAMER_TAG_OBJECT:objectid, STREAMER_TAG_OBJECT:carrierid, Float:x, Float:y, Float:z, Float:rx, Float:ry, Float:rz);
+    public @A3D_LetGoDynamicObject(STREAMER_TAG_OBJECT:objectid, STREAMER_TAG_OBJECT:carrierid, Float:x, Float:y, Float:z, Float:rx, Float:ry, Float:rz) {
+        if (IsValidDynamicObject(objectid)) {
+            if (IsDynamicObjectMoving(objectid)) {
+                StopDynamicObject(objectid);
+            }
+
+            SetDynamicObjectPos(objectid, x, y, z);
+            SetDynamicObjectRot(objectid, rx, ry, rz);
+            Streamer_SetIntData(STREAMER_TYPE_OBJECT, objectid, E_STREAMER_ATTACHED_OBJECT, INVALID_STREAMER_ID);
+        }
+
+        DestroyDynamicObject(carrierid);
 
         return 1;
     }

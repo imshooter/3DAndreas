@@ -922,7 +922,7 @@ JPH::ShapeRefC pedShape() {
 	return s.playerShape;
 }
 
-bool callPublic(Script& script, const char* name, const std::vector<cell>& arguments) {
+bool callPublic(Script& script, const char* name, const std::vector<cell>& arguments, cell* answer) {
 	int index = -1;
 	if (script.amx == nullptr || amxapi::findPublic(script.amx, name, &index) != AMX_ERR_NONE) {
 		return false;
@@ -930,8 +930,11 @@ bool callPublic(Script& script, const char* name, const std::vector<cell>& argum
 	for (auto argument = arguments.rbegin(); argument != arguments.rend(); ++argument) {
 		amxapi::push(script.amx, *argument);
 	}
-	cell result;
+	cell result = 0;
 	amxapi::exec(script.amx, &result, index);
+	if (answer != nullptr) {
+		*answer = result;
+	}
 	return true;
 }
 
@@ -1277,6 +1280,7 @@ void step(double elapsed) {
 		s.lookOutDue = s.now + LookOutEvery;
 	}
 	updatePlayers(delta);
+	moveCarriers();
 	shareCarriers();
 	updateVehicles(delta);
 	updateActors(delta);

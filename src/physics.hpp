@@ -185,13 +185,19 @@ constexpr int ExtraSlots = 8;
 constexpr cell ExtraKeyFlag = 0x40000000;
 
 /**
- * @brief      How the object that players see follows a body.
+ * @brief      How the object that players see follows a body: as a global one, or as one of a streamer, which a
+ *             script moves.
  */
 enum class Sync {
 	None,
 	Object,
 	Script
 };
+
+/**
+ * @brief      The bit of an object that makes it one of a streamer, which has another id for each player.
+ */
+constexpr int StreamedObject = 1 << 30;
 
 /**
  * @brief      How fast something goes and turns, in metres and in radians a second.
@@ -329,7 +335,8 @@ struct StandIn {
 /**
  * @brief      A body created by a script: a moving object, a static object or a zone.
  *
- * `objectid` is the object players see. One with a `carrierid` goes where that object does, which they do
+ * `objectid` is the object players see, of `shownModel`, and one that is `split` may be shown to some of them in
+ * another way than to the rest. One with a `carrierid` goes where that object does, which they do
  * not see and that the moves are of, and `pivot` is the place of the body it is at, in the axes of the body.
  * One that was rammed stays carried for who drives it on, until `heldUntil`. The objects of one that is
  * `adrift` are where its last moves took them for the players, but not for the server.
@@ -362,6 +369,8 @@ struct Body {
 	float rollingFriction = 0.0f;
 	float collisionSpeed = 1.0f;
 	Sync sync = Sync::None;
+	bool split = false;
+	int shownModel = -1;
 	int objectid = -1;
 	int carrierid = -1;
 	JPH::Vec3 pivot = JPH::Vec3::sZero();
@@ -771,13 +780,18 @@ struct State {
 	std::vector<int> struckDoors;
 	/**
 	 * The body each global object shows or carries, the bodies that have a carrier, whether some that want
-	 * one do not and when that is looked at again, and the objects of bodies whose other one something else
+	 * one do not and when that is looked at again, also of those a streamer shows, the bodies that want one
+	 * since the last step, of whose objects no player was told, those that went to another world or interior,
+	 * whose carrier follows their object there, and the objects of bodies whose other one something else
 	 * destroyed.
 	 */
 	std::vector<int> objectBodies;
 	std::vector<int> carriedBodies;
 	bool carriersShort = false;
 	double carriersDue = 0.0;
+	double streamedAfter = 0.0;
+	std::vector<int> freshBodies;
+	std::vector<int> movedAway;
 	std::vector<int> strays;
 	/**
 	 * The copies players have of carried objects, who touched what in the last step, and the bodies that
@@ -1640,9 +1654,37 @@ void hideBody(Body& body);
 void regrip(Body& body);
 
 /**
- * @brief      While there are fewer carriers than bodies that want one, have them carry what is near a player.
+ * @brief      Whether the object of a body is only shown well as it goes along with a carrier.
+ */
+bool wantsCarrier(const Body& body);
+
+/**
+ * @brief      Give bodies that have none a carrier.
+ */
+void carry(const std::vector<int>& indices);
+
+/**
+ * @brief      Take the carrier of a body, whose object stands by itself then. Also of one that has none, which
+ *             the clients make anew.
+ */
+void letGo(Body& body);
+
+/**
+ * @brief      Whether there are carriers enough for these too, without a look at which are piles.
+ */
+bool plentyFor(const std::vector<int>& fresh);
+
+/**
+ * @brief      Give new bodies a carrier, all of a pile or none, and tell the players of them. While there are fewer
+ *             carriers than bodies that want one, have them carry what is near a player.
  */
 void shareCarriers();
+
+/**
+ * @brief      Show the carriers a streamer has to whom the objects of bodies that went to another world are
+ *             shown now. It waits for the next step because the script may move the object after the body.
+ */
+void moveCarriers();
 
 /**
  * @brief      The object of a body that its moves are of.
@@ -1759,11 +1801,62 @@ void reshowBodies();
  * @param      script     Script to call.
  * @param      name       Name of the public.
  * @param      arguments  Arguments in the order the public takes them.
+ * @param      answer     Set to what the public returned.
  *
  * @return     - `true` the public was called
  *             - `false` the script has no such public
  */
-bool callPublic(Script& script, const char* name, const std::vector<cell>& arguments);
+bool callPublic(Script& script, const char* name, const std::vector<cell>& arguments, cell* answer = nullptr);
+
+/**
+ * @brief      Show a body with an object of a streamer from now on. It is only `split` for a script with the publics
+ *             that takes.
+ */
+void showStreamed(Body& body, int objectid);
+
+/**
+ * @brief      The id a player has an object of a body under.
+ *
+ * @return     - the object itself when it is no `StreamedObject`
+ *             - `-1` the streamer does not show it to them
+ */
+int idFor(const Body& body, int objectid, int playerid);
+
+/**
+ * @brief      How many objects the streamer that shows a body shows a player at most, and how many more now.
+ */
+struct StreamRoom {
+	int most;
+	int left;
+};
+
+StreamRoom roomOfStreamer(const Body& body, int playerid);
+
+/**
+ * @brief      Make a carrier for the object of a body, shown to whom that is.
+ *
+ * @return     - the carrier
+ *             - `-1` the object is gone
+ */
+int makeStreamedCarrier(const Body& body, int modelid, Vector3 position, Vector3 rotation);
+
+/**
+ * @brief      Have the object of a body go where its carrier does, `offset` from it.
+ *
+ * @return     - `true` it does
+ *             - `false` somebody who sees the object does not get the carrier, which is destroyed
+ */
+bool carryStreamed(const Body& body, Vector3 offset);
+
+/**
+ * @brief      Have the object of a body stand by itself at a place, and destroy its carrier.
+ */
+void letGoStreamed(const Body& body, Vector3 position, Vector3 rotation);
+
+/**
+ * @brief      Move an object of a body, or put it at a place at once with a speed of `0.0`.
+ */
+void moveStreamed(const Body& body, int objectid, Vector3 position, float speed, Vector3 rotation, float ahead);
 
 /**
  * @brief      The record of the script that created a body, or `nullptr` when it is gone.

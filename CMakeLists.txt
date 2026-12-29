@@ -98,6 +98,8 @@ add_library(3DAndreasCore STATIC
     src/screen.cpp
     src/sync.cpp
     src/vehicles.cpp
+    src/sharing.cpp
+    src/streamed.cpp
     src/views.cpp
     src/walkmesh.cpp
     src/walknodes.cpp

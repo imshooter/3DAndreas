@@ -16,19 +16,14 @@ constexpr float ImmovableMass = 99998.0f;
 constexpr int CarrierModel = 19300;
 
 /**
+ * A streamer that did not show a carrier to somebody is not asked for another for so many seconds.
+ */
+constexpr double StreamedRetry = 5.0;
+
+/**
  * From how many metres away something that turns shows that it does so behind its place.
  */
 constexpr float Aside = 0.1f;
-
-/**
- * While carriers are short, every `ShareEvery` seconds what is within `CarriedWithin` metres of a player gets
- * one of those farther than `SparedBeyond` from everybody. The clients miss an object for a frame as it gets or
- * loses one, which nobody sees from there. `RoomForOthers` objects of each player are left to the scripts.
- */
-constexpr double ShareEvery = 0.5;
-constexpr float CarriedWithin = 80.0f;
-constexpr float SparedBeyond = 120.0f;
-constexpr int RoomForOthers = 100;
 
 void own(int objectid, int index) {
 	State& s = state();
@@ -69,54 +64,12 @@ bool turnsAside(const Body& body) {
 	return aside.Length() > Aside;
 }
 
-bool wantsCarrier(const Body& body) {
-	const State& s = state();
-	const Joint* hinge = findJoint(body.hinge);
-	if (s.settings.carriers <= 0 || !host::tellsApart() || (hinge != nullptr && hinge->swings)) {
-		return false;
-	}
-	return gameMoves(body.modelid) ? s.settings.vehicles : turnsAside(body);
-}
-
-bool someoneWithin(const Body& body, float distance) {
-	const std::vector<Watcher>& watchers = state().watchers;
-	return std::any_of(watchers.begin(), watchers.end(), [&](const Watcher& watcher) { return glm::distance(watcher.position, placeNow(body.shown)) < distance; });
-}
-
 /**
  * Where `point` of the object of a body is as it is shown now, which is not quite where the body is.
  */
 Vector3 shownPoint(const Body& body, JPH::Vec3Arg point) {
 	JPH::Vec3 apart = turnNow(body.shown) * (point - body.pivot);
 	return placeNow(body.shown) + Vector3(apart.GetX(), apart.GetY(), apart.GetZ());
-}
-
-void carry(Body& body) {
-	State& s = state();
-	if (body.carrierid < 0 && (int(s.carriedBodies.size()) >= s.settings.carriers || host::objectRoom() <= RoomForOthers)) {
-		s.carriersShort = true;
-		return;
-	}
-	uniteViews(body);
-	JPH::Vec3 pivot = placeOfMoves(body);
-	Vector3 place = shownPoint(body, pivot);
-	Vector3 rotation = anglesOf(body.shown, turnNow(body.shown));
-	if (body.carrierid < 0) {
-		int carrierid = host::createObject(CarrierModel, place, rotation, 0.0f);
-		if (carrierid < 0) {
-			return;
-		}
-		body.carrierid = carrierid;
-		own(carrierid, slotOf(body));
-		s.carriedBodies.push_back(slotOf(body));
-	} else {
-		host::stopObject(body.carrierid);
-		host::placeObject(body.carrierid, place, rotation);
-	}
-	host::attachObject(body.objectid, body.carrierid, Vector3(-pivot.GetX(), -pivot.GetY(), -pivot.GetZ()));
-	body.pivot = pivot;
-	body.adrift = false;
-	restShown(body, place, rotation);
 }
 
 void dropCarrier(Body& body) {
@@ -127,49 +80,105 @@ void dropCarrier(Body& body) {
 	}
 	body.carrierid = -1;
 	s.carriedBodies.erase(std::remove(s.carriedBodies.begin(), s.carriedBodies.end(), slotOf(body)), s.carriedBodies.end());
-	disown(carrierid);
-	host::destroyObject(carrierid);
+	if (body.sync != Sync::Script) {
+		disown(carrierid);
+		host::destroyObject(carrierid);
+	}
 	body.pivot = JPH::Vec3::sZero();
+}
+
+/**
+ * Makes the carrier of a body, where its moves are of.
+ */
+bool makeCarrier(Body& body) {
+	uniteViews(body);
+	Vector3 place = shownPoint(body, placeOfMoves(body));
+	Vector3 rotation = anglesOf(body.shown, turnNow(body.shown));
+	bool streamed = body.sync == Sync::Script;
+	int carrierid = streamed ? makeStreamedCarrier(body, CarrierModel, place, rotation) : host::createObject(CarrierModel, place, rotation, 0.0f);
+	if (carrierid < 0) {
+		return false;
+	}
+	body.carrierid = carrierid;
+	state().carriedBodies.push_back(slotOf(body));
+	if (!streamed) {
+		own(carrierid, slotOf(body));
+	}
+	return true;
+}
+
+/**
+ * Has a body go along with the carrier just made for it.
+ */
+void takeAlong(Body& body) {
+	State& s = state();
+	JPH::Vec3 pivot = placeOfMoves(body);
+	Vector3 place = shownPoint(body, pivot);
+	Vector3 rotation = anglesOf(body.shown, turnNow(body.shown));
+	Vector3 offset(-pivot.GetX(), -pivot.GetY(), -pivot.GetZ());
+	if (body.sync == Sync::Object) {
+		host::attachObject(body.objectid, body.carrierid, offset);
+	} else if (!carryStreamed(body, offset)) {
+		dropCarrier(body);
+		s.streamedAfter = s.now + StreamedRetry;
+		s.carriersShort = true;
+		return;
+	}
+	body.pivot = pivot;
+	body.adrift = false;
+	restShown(body, place, rotation);
+}
+
+/**
+ * Has the moves of a carried body be of another place of it.
+ */
+void moveCarrier(Body& body) {
+	if (body.sync == Sync::Script) {
+		letGo(body);
+		carry({ slotOf(body) });
+		return;
+	}
+	uniteViews(body);
+	host::stopObject(body.carrierid);
+	host::placeObject(body.carrierid, shownPoint(body, placeOfMoves(body)), anglesOf(body.shown, turnNow(body.shown)));
+	takeAlong(body);
+}
+
+}
+
+bool wantsCarrier(const Body& body) {
+	const State& s = state();
+	const Joint* hinge = findJoint(body.hinge);
+	if (s.settings.carriers <= 0 || !body.split || (hinge != nullptr && hinge->swings)) {
+		return false;
+	}
+	return gameMoves(body.shownModel) ? s.settings.vehicles : turnsAside(body);
 }
 
 void letGo(Body& body) {
 	uniteViews(body);
 	Vector3 place = shownPoint(body, JPH::Vec3::sZero());
 	Vector3 rotation = anglesOf(body.shown, turnNow(body.shown));
-	host::detachObject(body.objectid, place, rotation);
+	if (body.sync == Sync::Script) {
+		letGoStreamed(body, place, rotation);
+	} else {
+		host::detachObject(body.objectid, place, rotation);
+	}
 	dropCarrier(body);
 	body.adrift = false;
 	restShown(body, place, rotation);
 }
 
-}
-
-void shareCarriers() {
+void carry(const std::vector<int>& indices) {
 	State& s = state();
-	if (!s.carriersShort || s.now < s.carriersDue || s.watchers.empty()) {
-		return;
-	}
-	s.carriersDue = s.now + ShareEvery;
-	s.carriersShort = false;
-	std::vector<int> spare;
-	for (int index : s.carriedBodies) {
-		if (gameMoves(s.bodies[size_t(index)].modelid) && !someoneWithin(s.bodies[size_t(index)], SparedBeyond)) {
-			spare.push_back(index);
+	std::vector<int> made;
+	for (int index : indices) {
+		if (makeCarrier(s.bodies[size_t(index)])) {
+			made.push_back(index);
 		}
 	}
-	for (Body& body : s.bodies) {
-		if (!body.used || body.sync != Sync::Object || body.carrierid >= 0 || !wantsCarrier(body)) {
-			continue;
-		}
-		if (someoneWithin(body, CarriedWithin)) {
-			carry(body);
-			if (body.carrierid < 0 && !spare.empty()) {
-				letGo(s.bodies[size_t(spare.back())]);
-				spare.pop_back();
-				carry(body);
-			}
-		}
-		s.carriersShort |= body.carrierid < 0;
+	for (int index : made) {
+		takeAlong(s.bodies[size_t(index)]);
 	}
 }
 
@@ -187,18 +196,27 @@ void showBody(int index) {
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	Vector3 position = toPoint(bodies.GetPosition(body->id));
 	Vector3 rotation = toEuler(bodies.GetRotation(body->id));
-	int objectid = host::createObject(body->modelid, position, rotation, s.settings.drawDistance);
+	body->shownModel = body->modelid;
+	body->sync = Sync::Object;
+	body->split = host::tellsApart();
+	bool waits = wantsCarrier(*body);
+	int objectid = host::createObject(body->modelid, position, rotation, s.settings.drawDistance, !waits);
 	if (objectid < 0) {
+		body->sync = Sync::None;
 		return;
 	}
 	restShown(*body, position, rotation);
 	own(objectid, index);
 	body->objectid = objectid;
-	body->sync = Sync::Object;
-	regrip(*body);
+	if (waits) {
+		s.freshBodies.push_back(index);
+	}
 }
 
 void hideBody(Body& body) {
+	if (body.sync == Sync::Script && body.carrierid >= 0) {
+		letGo(body);
+	}
 	if (body.sync != Sync::Object) {
 		return;
 	}
@@ -213,15 +231,22 @@ void hideBody(Body& body) {
 }
 
 void regrip(Body& body) {
-	if (body.sync != Sync::Object) {
+	if (body.sync == Sync::None) {
 		return;
 	}
 	if (!wantsCarrier(body)) {
 		if (body.carrierid >= 0) {
 			letGo(body);
 		}
-	} else if (body.carrierid < 0 || !placeOfMoves(body).IsClose(body.pivot)) {
-		carry(body);
+	} else if (body.carrierid >= 0 && !placeOfMoves(body).IsClose(body.pivot)) {
+		moveCarrier(body);
+	} else if (body.carrierid < 0) {
+		std::vector<int> one{ slotOf(body) };
+		if (gameMoves(body.shownModel) || !plentyFor(one)) {
+			state().freshBodies.push_back(one.front());
+		} else {
+			carry(one);
+		}
 	}
 }
 

@@ -19,6 +19,7 @@
 #define THROWN (12.0)
 #define BOT_AWAY (8.0)
 #define REACH (4.986)
+#define ROW (60)
 
 enum {
     LANE_REST,
@@ -34,6 +35,8 @@ enum {
 
 static
     Physic:gBody[LANES],
+    Physic:gCrates[512],
+    gFilled,
     gBots[LANES],
     gCars[LANES],
     Joint:gRope,
@@ -155,37 +158,41 @@ static stock CheckRest() {
     Check(!IsValidObject(carrierid), "which goes with it");
 }
 
+/**
+ * More crates than may be carried, a row a second, as they have no carrier while too many move.
+ */
+forward @Carriers_Fill();
+public @Carriers_Fill() {
+    for (new i; i != ROW && gFilled != GetConsoleVarAsInt("3dandreas.carriers") + 5; ++i, ++gFilled) {
+        gCrates[gFilled] = A3D_CreateObject(1220, LaneX(gFilled % ROW), BASE_Y + 100.0 + float(gFilled / ROW) * 5.0, BASE_Z + 0.33);
+    }
+}
+
 static stock CheckLimit() {
     new const
         limit = GetConsoleVarAsInt("3dandreas.carriers")
     ;
 
     new
-        Physic:crates[512],
         carried
     ;
 
-    for (new i; i != limit + 5; ++i) {
-        crates[i] = A3D_CreateObject(1220, LaneX(i % 40), BASE_Y + 100.0 + float(i / 40) * 5.0, BASE_Z + 50.0);
-        carried += IsCarried(crates[i]) ? 1 : 0;
+    for (new i; i != gFilled; ++i) {
+        carried += _:IsCarried(gCrates[i]);
     }
 
     for (new i; i != LANES; ++i) {
-        carried += A3D_IsValidObject(gBody[i]) && IsCarried(gBody[i]) ? 1 : 0;
+        carried += _:(A3D_IsValidObject(gBody[i]) && IsCarried(gBody[i]));
     }
 
-    printf("[carriers] %i are carried at once, and %i may be", carried, limit);
-    Check(carried == limit, "no more are carried at once than may be");
-
-    for (new i; i != limit + 5; ++i) {
-        A3D_DestroyObject(crates[i]);
-    }
+    printf("[carriers] %i of %i are carried at once, and %i may be", carried, gFilled, limit);
+    Check(gFilled == limit + 5 && carried == limit, "no more are carried at once than may be");
 }
 
 forward @Carriers_Start();
 public @Carriers_Start() {
     CheckRest();
-    CheckLimit();
+    SetTimer("@Carriers_Fill", 1000, true);
     Check(floatabs(A3D_GetMass(gBody[LANE_BIN]) - 200.0) < 0.1, "a bin weighs what the game says");
     Check(IsCarried(gBody[LANE_BIN]), "a bin that only the game would move is carried");
     Check(IsCarried(gBody[LANE_LOAD]), "a container that hangs from its top is");
@@ -254,6 +261,7 @@ static stock CheckPlace(lane, const what[]) {
 
 forward @Carriers_End();
 public @Carriers_End() {
+    CheckLimit();
     Check(gLetGo == 0, "what is carried stays so, whatever comes at it");
     Check(GetWay(LANE_THROWN) < BOT_AWAY, "a ball that flies at someone comes back from them");
     CheckPlace(LANE_CRATE, "the crate the car came at");
@@ -289,6 +297,7 @@ public OnNPCDestroy(npcid) {
 
 public OnGameModeInit() {
     A3D_CreateStaticBox(float(LANES) * LANE + 20.0, 120.0, 1.0, LaneX(LANES / 2), BASE_Y, BASE_Z - 0.5);
+    A3D_CreateStaticBox(float(ROW) * LANE + 20.0, 60.0, 1.0, LaneX(ROW / 2), BASE_Y + 120.0, BASE_Z - 0.5);
 
     for (new i; i != LANES; ++i) {
         gBody[i] = INVALID_PHYSIC_ID;

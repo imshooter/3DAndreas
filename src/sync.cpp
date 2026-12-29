@@ -949,14 +949,6 @@ float nudged(float client, float target) {
 	return client + (client > target ? -Nudge : Nudge);
 }
 
-void callMover(Body& body, Vector3 position, float speed, Vector3 rotation, float ahead) {
-	Script* script = ownerOf(body);
-	if (script == nullptr) {
-		return;
-	}
-	callPublic(*script, "@A3D_MoveDynamicObject", { cell(body.objectid), amx_ftoc(position.x), amx_ftoc(position.y), amx_ftoc(position.z), amx_ftoc(speed), amx_ftoc(rotation.x), amx_ftoc(rotation.y), amx_ftoc(rotation.z), amx_ftoc(ahead) });
-}
-
 /**
  * The server leaves what a carrier takes along where it was, so it is told where that rests, for scripts to
  * find it there.
@@ -966,7 +958,12 @@ void tellRest(const Body& body, Vector3 position, Vector3 rotation) {
 		return;
 	}
 	JPH::Vec3 pivot = toJolt(rotation) * body.pivot;
-	host::placeObject(body.objectid, position - Vector3(pivot.GetX(), pivot.GetY(), pivot.GetZ()), rotation);
+	position -= Vector3(pivot.GetX(), pivot.GetY(), pivot.GetZ());
+	if (body.sync == Sync::Script) {
+		moveStreamed(body, body.objectid, position, 0.0f, rotation, 0.0f);
+	} else {
+		host::placeObject(body.objectid, position, rotation);
+	}
 	state().updates += 2;
 }
 
@@ -994,8 +991,11 @@ void place(Body& body, Vector3 position, Vector3 rotation) {
 		s.updates += 2;
 		tellRest(body, position, rotation);
 	} else if (body.sync == Sync::Script) {
-		callMover(body, position, 0.0f, rotation, 0.0f);
+		uniteViews(body);
+		moveStreamed(body, moverOf(body), position, 0.0f, rotation, 0.0f);
+		body.adrift = false;
 		++s.updates;
+		tellRest(body, position, rotation);
 	}
 	restShown(body, position, rotation);
 }
@@ -1192,10 +1192,8 @@ void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg 
 	} else if (!next.placed) {
 		next.unsure = shown.gathers ? behind : shown.unsure + hurries * glm::distance(shown.from, next.from);
 	}
-	if (body.sync == Sync::Object) {
+	if (body.sync != Sync::None) {
 		tellMove(body, shown, told);
-	} else if (body.sync == Sync::Script) {
-		callMover(body, target, told.toldSpeed(frameOfAll(body)), next.rotation, told.ahead);
 	}
 	shown = next;
 }
@@ -1341,7 +1339,7 @@ void shootObject(int objectid, const Bullet& bullet) {
 	}
 	int index = s.objectBodies[size_t(objectid)];
 	const Body* body = findBody(index);
-	if (body != nullptr && gameThrows(body->modelid)) {
+	if (body != nullptr && gameThrows(body->shownModel)) {
 		rememberShot(index, *body);
 		shootDoor(*body, bullet);
 	}

@@ -149,12 +149,14 @@ bool actor(int actorid, ActorView& view);
 void readActors();
 
 /**
- * A global object, which every player sees.
+ * A global object, which every player sees. They are not told of one that is `told` later, as it is attached
+ * or detached.
  *
  * @return     - the object
  *             - `-1` none could be made
  */
-int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance);
+int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance, bool told = true);
+
 /**
  * How many more objects the game of the player who has most of them can show.
  */
@@ -199,16 +201,18 @@ void tellTurn(const Audience& audience, int objectid, Vector3 rotation);
 void tellMove(const Audience& audience, int objectid, Vector3 from, Vector3 target, Vector3 rotation, float speed);
 
 /**
- * A global object and all that is attached to it, each one after what it is attached to.
+ * An object and all that is attached to it, each one after what it is attached to. It is a global one, or one that
+ * only a player has.
  */
-std::vector<int> withAttached(int objectid);
+std::vector<int> withAttached(int objectid, int playerid = -1);
 
 /**
- * Give one player copies of an object `withAttached`, the first of which stands by itself at a place.
+ * Give one player copies of an object `withAttached`, global or `theirs`, the first of which stands by itself at
+ * a place.
  *
  * @return     the objects of the player in the same order, or nothing when the first could not be made
  */
-std::vector<int> copyObjects(int playerid, const std::vector<int>& objectids, Vector3 position);
+std::vector<int> copyObjects(int playerid, const std::vector<int>& objectids, bool theirs, Vector3 position);
 void destroyCopies(int playerid, const std::vector<int>& copies);
 
 /**
