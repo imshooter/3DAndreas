@@ -51,8 +51,8 @@ A bot playing pool against a player on a table 3DAndreas works out, and physics 
 - **Physics objects.** Spheres, boxes and objects shaped like a model fall, roll, bounce, float and push each other. Players see them as objects the component moves, at most `max_updates` times a second in all, so even a rain of hundreds of objects never floods a client. Static objects and zones make walls, tables and goals. `A3D_MoveObject` moves them the way `MoveObject` moves an object and carries what rests on them, for gates and lifts. A script pushes an object through its centre or at any point, which turns it as a shot at its corner would, sets and reads its spin, and reads its mass. Each object keeps eight numbers for scripts, and more under keys of their own, so several scripts tell their objects apart without sharing slots.
 - **Model settings.** `models.json` gives the shape, mass, friction, bounce and more to 203 models, from balls to weapons, so `A3D_CreateObject(1946, x, y, z)` makes a basketball that bounces like one. Every other model gets a mass from its volume, and a friction and a bounce from what its collision is made of.
 - **World queries.** Rays give the point, the normal, the model and the surface of the game they hit. Rays can also return every hit, and there are lines of sight, ground heights, sphere sweeps and the overlaps of a sphere, a box or a model. The ground height comes from columns of the map in about a microsecond, as exact as a ray. `A3D_FitVehicle` tells whether a vehicle fits at a place before it is made, and the height at which it neither drops nor sinks.
-- **Doors and hinges.** `A3D_CreateDoor` hangs a door as the game hangs its own: it opens to both sides when a player, a vehicle or a shot pushes it, and closes by itself. `A3D_CreateHinge` hangs an object about any axis within limits, for gates, barriers, lids and drawbridges. A hinge locks, pulls itself shut, and turns to an angle by a motor, which pushes players aside and stops at a car in its way. `A3D_SetJointStrength` gives the force that tears it off.
-- **Ropes.** `A3D_CreateRope` hangs an object from a point of the map, another object, a vehicle, a player or an actor, for cranes, lamps, winches and what a helicopter carries. A rope is wound up or let out at the speed a script gives, and breaks when the load asks for more than it holds.
+- **Doors and hinges.** `A3D_CreateDoor` creates a door that works like the ones in the game: it swings both ways when a player, a vehicle or a shot pushes it, and closes by itself. `A3D_CreateHinge` makes an object turn on any axis within limits, for gates, barriers, lids and drawbridges. A hinge can lock, close by itself, and turn to an angle with a motor, which pushes players aside and stops when a car is in its way. `A3D_SetJointStrength` sets the force that tears it off.
+- **Ropes.** `A3D_CreateRope` ties an object to a point of the map, another object, a vehicle, a player or an actor, for cranes, lamps, winches and loads under a helicopter. The rope is wound in or let out at the speed the script chooses, and breaks when the load pulls harder than it can hold.
 - **Items on the ground.** An item rests on what the game draws of it, on a floor, a table or a slope, as [the pictures below](#items-on-the-ground) show.
 - **Worlds and interiors.** Bodies and queries belong to a virtual world and an interior, so two houses built in the same interior never touch. Players and vehicles follow their own. The map keeps the interior of each of its pieces, and the pieces the game shows in every interior, its area 13, count in each. `A3D_SetInterior` moves a body to another interior. The `interiorid` of every native is optional and `-1` means every interior, so older scripts work as before.
 - **Players, vehicles and actors.** Players on foot and actors are capsules, and vehicles take the shape of their collision in the game, the bonnet lower than the roof, and move with them, so objects bounce off them and queries find them. A player pushes a pile of crates the way a person would, without throwing them. Searches in a sphere or a cone can require a line of sight, and the camera of a player tells what they look at.
@@ -273,7 +273,7 @@ The README of that branch tells how it was measured and what held Rapier back.
 ## Installation
 
 > [!WARNING]
-> `x86` and `x64` are about your **server**, not your Windows or Linux. SA-MP and the server on the releases page of open.mp are `x86`, even on a 64 bit system. Take an `x64` zip only if you run the 64 bit server of open.mp.
+> `x86` and `x64` refer to your **server**, not to your Windows or Linux. SA-MP and the server on the releases page of open.mp are `x86`, even on a 64 bit system. Download an `x64` zip only if you run the 64 bit server of open.mp.
 >
 > With the wrong file the server opens without the component and your gamemode does not run. The log says `Function not registered:` and the name of an `A3D_` function on open.mp or `Run time error 19` on SA-MP, and above it:
 > - open.mp on Windows: `Failed to load component: %1 is not a valid Win32 application.`
@@ -297,8 +297,8 @@ The plugin has every native and callback of the component, from the same code. S
 - Players, vehicles and actors are read once a tick, and an object of 3DAndreas a script destroyed is noticed within a quarter of a second.
 - A vehicle no client synced yet turns by the angle it was made with, since the server keeps no rotation for it, and an empty vehicle stays in the interior of the last player who sat in it.
 - The GPS line uses global gang zones, each square one of the 1,024 of the server, shown to that player alone.
-- On open.mp only, an object a bullet knocks away on the screens of the players goes back to its body, and a door of the game a bullet opens also opens in the server. The plugin hears of no shot.
-- SA-MP 0.3.7 has no custom models, and the C++ interface is open.mp's.
+- On open.mp only, an object that a bullet knocks out of place on the screens of the players goes back to where the physics has it, and a game door opened by a bullet also opens on the server. The plugin is not told about shots.
+- SA-MP 0.3.7 has no custom models.
 
 ## Usage
 
@@ -432,7 +432,7 @@ Every setting is optional. These are the defaults:
 | `navmesh` | Navigation mesh, relative to the server. Without the file, walks keep to the paths of the game. |
 | `threads` | Worker threads of the simulation, which also build the map when the server starts. `0` does both on the thread of the server. |
 | `rate` | Simulation steps a second, at least `10`. |
-| `gravity` | How strongly objects fall until a script tells otherwise, in metres per second squared. In the game people and objects fall at `20.0`. |
+| `gravity` | The gravity of the world, in metres per second squared, unless a script changes it for an object. In the game people and objects fall at `20.0`. |
 | `sync_error` | How far in metres the object players see may stray from its body, or its far end turn away, before a new move is sent. |
 | `sync_horizon` | How many seconds ahead each move sent to the players aims. |
 | `collision_speed` | Slowest impact in metres a second that calls `A3D_OnCollided`. |
@@ -441,12 +441,12 @@ Every setting is optional. These are the defaults:
 | `contact_cache` | Whether two bodies that barely moved keep the contacts of the last step instead of finding them again. It saves time on piles of resting bodies, but a body that rolls slower than about 1 mm a step rolls on a stale contact, which keeps it rolling and sinks it into what it rolls on. |
 | `draw_distance` | Draw distance of the objects the component creates. `0.0` takes the default of the game. |
 | `max_updates` | Most moves of objects sent to the players in a second. Every player acknowledges each one, and open.mp allows 3,000 acknowledgements a second by default. |
-| `carriers` | Most objects that go with an invisible one, on open.mp, so the game leaves alone what it would throw by itself, such as crates. Each takes one more global object. |
-| `count_frames` | Whether the component counts the frames of each player, by keeping their drunk level between `0` and `2000`, to show what is fast where it is on each screen. A script that counts them that way is enough. |
+| `carriers` | How many objects at most are moved through an invisible one, on open.mp, so that the game does not throw them on its own, as it does with crates. Each one takes up one more global object. |
+| `count_frames` | Whether the component measures the FPS of each player, by keeping their drunk level between `0` and `2000`, to show fast objects in the right place on each screen. It is not needed when a script already measures the FPS that way. |
 | `floor` | Height under which a falling object is stopped. |
 | `vehicles` | Whether vehicles take part in the physics world and in the queries. |
-| `extra_bodies` | Room for the bodies of scripts, players, vehicles and actors besides the map objects, from `1000` to `1000000`. When it is full, a new body is not created and the log says so once. |
-| `update_walk_mesh` | Whether the navigation mesh follows the static bodies scripts create, move and destroy and the map objects they remove, outside interiors and in virtual world `0` or every world. The parts a change touches are built again in the background about a second later. They let through what the game does, steps of up to half a metre and slopes of up to 60°, and take narrower gaps and smaller floors than the mesh of the map, for what players build. After a start with 5,000 objects it is done in half a minute with 2 `threads` and takes some 50 MB more, and with 37,000 in three minutes and 130 MB. |
+| `extra_bodies` | How many objects with collision fit besides those of the map of the game, from `1000` to `1000000`: the objects of the scripts, the players, the vehicles and the actors. Past the limit, new ones have no collision and the log warns once. |
+| `update_walk_mesh` | Whether the navigation mesh updates when a script creates, moves or destroys a static object, or removes an object of the map. It covers virtual world `0` and what is in every world, outside interiors. Each change is ready in about a second, in the background. The limits are those of the game, steps of up to half a metre and slopes of up to 60°, and narrower gaps and smaller floors count than in the mesh of the map. When the server starts, 5,000 objects take half a minute with 2 `threads` and some 50 MB more memory, and 37,000 take three minutes and 130 MB. |
 
 On SA-MP the same keys go in `scriptfiles/3dandreas/config.cfg`, one to a line, as `threads 2`. The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
 
@@ -485,10 +485,6 @@ Custom models added with `AddSimpleModel` are not in the database. Each one coll
 ```
 navbuild world.db navmesh.db --threads 4
 ```
-
-## Other components
-
-Other open.mp components, not SA-MP plugins, reach 3DAndreas in C++ through [`interface/3DAndreas.hpp`](interface/3DAndreas.hpp), with `components->queryComponent<A3D::IComponent3DAndreas>()`. They can check lines of sight, cast rays for the first hit or for all of them, find the ground from the columns, tell whether a point is inside the map, read surface flags and moving models, find walks on the navigation mesh, and strike a disc on a copy of a disc table to see what the shot would do, as the pool brain of NPCAI does. The [Other components](https://github.com/imshooter/3DAndreas/wiki/Other-Components) page of the wiki tells more.
 
 ## Building
 
@@ -589,7 +585,7 @@ On Windows, `run-interiors.ps1` runs the interior tests in a new server in a tem
 ./tests/run-interiors.ps1 -ServerRoot C:/path/to/server -Library C:/path/to/build/Release/3DAndreas.dll
 ```
 
-`-ContactCache` runs them with the contact cache on. `-Test water`, `-Test wake` and `-Test finite` run those tests, `-Test restart -Side restart-side` runs the restart test with its side script, and `-Test interiors-legacy -LegacyInclude` runs the old natives against a server that still holds the include of 0.7.2. Water decides what is under it in the world of the query and in every interior, so a pool high in a building does not flood the street under its floor. The C++ interface checks every interior, except `castRayAll` and `isPointInsideMap`, which take one.
+`-ContactCache` runs them with the contact cache on. `-Test water`, `-Test wake` and `-Test finite` run those tests, `-Test restart -Side restart-side` runs the restart test with its side script, and `-Test interiors-legacy -LegacyInclude` runs the old natives against a server that still holds the include of 0.7.2. Water decides what is under it in the world of the query and in every interior, so a pool high in a building does not flood the street under its floor.
 
 From Git Bash, [`run.sh`](tests/run.sh) runs any test the same way, with the models folder of the server for `custom.pwn`, `DB=` for another `world.db` and `NAVMESH=1` to copy the `navmesh.db` of the server, and [`compare.sh`](tests/compare.sh) runs tests on the installed and the fresh build and shows where their output differs:
 
@@ -614,7 +610,7 @@ FILTERSCRIPTS=a3dfs SAMP=... WORLD=... PAWNCC=... tests/run-samp.sh reload
 - [@memononen](https://github.com/memononen) and the contributors of [Recast and Detour](https://github.com/recastnavigation/recastnavigation), which build the navigation mesh and find walks on it.
 - [@d-3fault](https://github.com/d-3fault) for the first Linux build of the component and its workflow.
 - [@NimaBastani](https://github.com/NimaBastani) for asking for SA-MP 0.3.7, which brought the plugin.
-- [@PerseweratywneImponderabilia](https://github.com/PerseweratywneImponderabilia) for the room for more bodies and a navigation mesh that follows static bodies and removed buildings.
+- [@PerseweratywneImponderabilia](https://github.com/PerseweratywneImponderabilia) for raising the limit of objects with collision and for a navigation mesh that updates with static objects and removed buildings.
 
 ## License
 

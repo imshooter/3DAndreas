@@ -51,8 +51,8 @@ Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consulta
 - **Objetos com física.** Esferas, caixas e objetos com a forma de um modelo caem, rolam, quicam, boiam e empurram uns aos outros. Os jogadores veem esses objetos como objetos que o componente move, no máximo `max_updates` vezes por segundo no total. Assim, nem uma chuva de centenas de objetos sobrecarrega um cliente. Objetos estáticos e zonas viram paredes, mesas e gols. `A3D_MoveObject` move um objeto como o `MoveObject` move e leva junto o que está em cima dele, para portões e elevadores. Um script empurra um objeto pelo centro ou em qualquer ponto, o que faz ele girar como um tiro na quina faria, define e lê o giro dele, e lê a massa. Cada objeto guarda oito números para os scripts, e mais sob chaves próprias, então vários scripts separam os seus objetos sem dividir posições.
 - **Configuração de modelos.** O `models.json` dá forma, massa, atrito, quique e mais a 203 modelos, de bolas a armas. Assim, `A3D_CreateObject(1946, x, y, z)` cria uma bola de basquete que quica como uma de verdade. Qualquer outro modelo ganha uma massa pelo volume, e um atrito e um quique pelo material da sua colisão.
 - **Consultas ao mundo.** Um raio devolve o ponto, a normal, o modelo e a superfície do jogo que ele acertou. Ele também pode devolver todos os acertos. Há ainda linha de visão, altura do chão, varredura de esfera e sobreposição de uma esfera, uma caixa ou um modelo. A altura do chão vem de colunas do mapa em cerca de um microssegundo, tão exata quanto um raio. A `A3D_FitVehicle` diz se um veículo cabe num lugar antes de ser criado, e a altura em que ele não cai nem afunda.
-- **Portas e dobradiças.** `A3D_CreateDoor` pendura uma porta como o jogo pendura as dele: ela abre para os dois lados quando um jogador, um veículo ou um tiro empurra, e fecha sozinha. `A3D_CreateHinge` prende um objeto em volta de qualquer eixo, com limites, para portões, cancelas, tampas e pontes levadiças. Uma dobradiça tranca, se fecha por conta própria e gira até um ângulo com um motor, que afasta os jogadores e para num carro que esteja no caminho. `A3D_SetJointStrength` define a força que a arranca do lugar.
-- **Cordas.** `A3D_CreateRope` pendura um objeto num ponto do mapa, em outro objeto, num veículo, num jogador ou num ator, para guindastes, lustres, guinchos e o que um helicóptero carrega. A corda é recolhida ou solta na velocidade que o script mandar, e arrebenta quando a carga pede mais do que ela aguenta.
+- **Portas e dobradiças.** `A3D_CreateDoor` cria uma porta que funciona como as do jogo: abre para os dois lados quando um jogador, um veículo ou um tiro a empurra, e fecha sozinha. `A3D_CreateHinge` faz um objeto girar em torno de qualquer eixo, com limites, para portões, cancelas, tampas e pontes levadiças. Uma dobradiça pode ser trancada, fechar sozinha e girar até um ângulo com um motor, que afasta os jogadores e para se houver um carro no caminho. `A3D_SetJointStrength` define a força necessária para arrancá-la.
+- **Cordas.** `A3D_CreateRope` amarra um objeto a um ponto do mapa, a outro objeto, a um veículo, a um jogador ou a um ator, para guindastes, lustres, guinchos e cargas embaixo de um helicóptero. A corda é recolhida ou solta na velocidade que o script escolher, e arrebenta quando a carga puxa mais do que ela aguenta.
 - **Itens no chão.** Um item se apoia no que o jogo desenha dele, num piso, numa mesa ou numa ladeira, como mostram [as imagens mais abaixo](#itens-no-chão).
 - **Mundos e interiores.** Corpos e consultas pertencem a um mundo virtual e a um interior, então duas casas montadas no mesmo interior nunca se encostam. Jogadores e veículos seguem os seus. O mapa guarda o interior de cada peça. As peças que o jogo mostra em todos os interiores, a área 13 dele, contam em cada um. `A3D_SetInterior` leva um corpo para outro interior. O `interiorid` de cada native é opcional e `-1` quer dizer todos os interiores, então scripts antigos continuam funcionando como antes.
 - **Jogadores, veículos e atores.** Jogadores a pé e atores são cápsulas, e veículos têm o formato da colisão deles no jogo, com o capô mais baixo que o teto, e andam junto com eles. Por isso os objetos quicam neles e as consultas acham eles. Um jogador empurra uma pilha de caixas como uma pessoa empurraria, sem arremessá-las. Buscas numa esfera ou num cone podem exigir linha de visão, e a câmera de um jogador diz para o que ele está olhando.
@@ -61,7 +61,7 @@ Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consulta
 - **Geometria.** A rotação que apoia um objeto numa rampa, reflexos, deslocamentos a partir de objetos e veículos, as peças de um veículo e quatérnios.
 - **Rotas.** O caminho mais rápido ou o mais curto pela estrada, respeitando as mãos únicas do jogo ou andando nos dois sentidos para os serviços de emergência. Também os caminhos pelas estradas que o trânsito usa, de barco e a pé. Hierarquias de contração acham cada rota em algumas dezenas de microssegundos. Uma rota paga pelas curvas e dá os pontos, as instruções curva a curva e o progresso do jogador nela. Uma só busca acha, pela estrada, o mais próximo entre muitos lugares.
 - **Uma linha de GPS.** Uma rota aparece no radar e no mapa do jogador como uma linha que avança conforme ele anda, inteira quando cabe, desenhada com gang zones enviadas direto para o cliente dele, ou no SA-MP com gang zones globais mostradas só para ele. O script fica sabendo quando ele chega, sai da rota ou se aproxima da próxima curva.
-- **Andar por qualquer lugar.** Uma malha de navegação opcional do mapa inteiro, feita com o [Recast](https://github.com/recastnavigation/recastnavigation), diz por onde um pedestre pode andar: caminhos de um quintal até uma porta, lugares aleatórios aonde dá para chegar a pé, e se uma caminhada em linha reta está livre.
+- **Andar por qualquer lugar.** Uma malha de navegação opcional do mapa inteiro, feita com o [Recast](https://github.com/recastnavigation/recastnavigation), diz por onde um pedestre pode andar: caminhos de um quintal até uma porta, lugares aleatórios aonde dá para chegar a pé, e se uma rota a pé em linha reta está livre.
 - **Mesas de discos.** Círculos que deslizam num plano e batem uns nos outros, nas tabelas e nas caçapas de uma mesa. Uma tacada inteira de sinuca, um disco de hóquei ou uma pedra de curling é calculada de uma vez, em passos que um script reproduz movendo objetos.
 
 </details>
@@ -235,9 +235,9 @@ As mesmas cinco rotas, calculadas com o [samp-gps-plugin](https://github.com/Amy
 
 A maior parte do tempo do plugin vai em achar o nó mais próximo de cada ponta, 6,2 ms cada. As rotas do 3DAndreas também respeitam os 11.524 trechos de mão única que o jogo marca, enquanto o arquivo do plugin marca 961, e começam na estrada ao lado de cada ponto em vez de no nó mais próximo.
 
-![Uma caminhada do All Saints ao County General na malha de navegação](docs/routes/walk.png)
+![Uma rota a pé do All Saints ao County General na malha de navegação](docs/routes/walk.png)
 
-Uma caminhada do All Saints ao County General vai da porta de um hospital até a rua pela malha de navegação, segue os caminhos do jogo e atravessa o pátio do outro. O [`examples/gps.pwn`](examples/gps.pwn) é um filterscript que monta um GPS com as rotas. As páginas [Rotas](https://github.com/imshooter/3DAndreas/wiki/Routes-pt-BR) e [Malha de navegação](https://github.com/imshooter/3DAndreas/wiki/Navigation-Mesh-pt-BR) da wiki contam mais.
+Uma rota a pé do All Saints ao County General vai da porta de um hospital até a rua pela malha de navegação, segue os caminhos do jogo e atravessa o pátio do outro. O [`examples/gps.pwn`](examples/gps.pwn) é um filterscript que monta um GPS com as rotas. As páginas [Rotas](https://github.com/imshooter/3DAndreas/wiki/Routes-pt-BR) e [Malha de navegação](https://github.com/imshooter/3DAndreas/wiki/Navigation-Mesh-pt-BR) da wiki contam mais.
 
 ## Custo no servidor
 
@@ -273,14 +273,14 @@ O README daquela branch conta como foi medido e o que segurou o Rapier.
 ## Instalação
 
 > [!WARNING]
-> `x86` e `x64` dizem respeito ao seu **servidor**, não ao seu Windows ou Linux. O SA-MP e o servidor da página de releases do open.mp são `x86`, mesmo em um sistema de 64 bits. Pegue um zip `x64` só se você usa o servidor de 64 bits do open.mp.
+> `x86` e `x64` se referem ao seu **servidor**, não ao seu Windows ou Linux. O SA-MP e o servidor da página de releases do open.mp são `x86`, mesmo em um sistema de 64 bits. Baixe um zip `x64` só se você usa o servidor de 64 bits do open.mp.
 >
-> Com o arquivo errado o servidor abre sem o componente e o seu gamemode não roda. O log mostra `Function not registered:` e o nome de uma função `A3D_` no open.mp, ou `Run time error 19` no SA-MP, e mais acima:
+> Com o arquivo errado, o servidor abre sem o componente e o gamemode não roda. O log mostra `Function not registered:` e o nome de uma função `A3D_` no open.mp, ou `Run time error 19` no SA-MP, e mais acima:
 > - open.mp no Windows: `Failed to load component: %1 não é um aplicativo Win32 válido.`
 > - open.mp no Linux: `Failed to load component: components/3DAndreas.so: wrong ELF class`
 > - SA-MP: `Loading plugin: 3DAndreas.dll` e depois `Failed.`
 >
-> Troque esse arquivo pelo do outro zip. Nada mais precisa mudar.
+> Substitua esse arquivo pelo do outro zip. Não precisa mudar mais nada.
 
 1. Baixe a versão mais recente em [Releases](https://github.com/imshooter/3DAndreas/releases).
 2. No open.mp, extraia o zip `omp-windows-x86` ou `omp-linux-x86` na pasta do servidor, ou `omp-windows-x64` ou `omp-linux-x64` para o servidor de 64 bits do open.mp. Ele contém `components/3DAndreas.dll` ou `components/3DAndreas.so`, `qawno/include/3DAndreas.inc`, e `world.db`, `models.json` e `navmesh.db` em `scriptfiles/3dandreas`. A malha de navegação é opcional e ocupa uns 65 MB de memória, as rotas uns 30 MB e as colunas do chão 57 MB.
@@ -297,8 +297,8 @@ O plugin tem todas as natives e callbacks do componente, do mesmo código. O SA-
 - Jogadores, veículos e atores são lidos uma vez por tick, e um objeto do 3DAndreas que um script destruiu é notado em até um quarto de segundo.
 - Um veículo que nenhum cliente sincronizou ainda gira pelo ângulo com que foi criado, já que o servidor não guarda a rotação dele, e um veículo vazio fica no interior do último jogador que sentou nele.
 - A linha de GPS usa gang zones globais, cada quadrado uma das 1.024 do servidor, mostradas só para aquele jogador.
-- Só no open.mp, um objeto que uma bala tira do lugar na tela dos jogadores volta para o corpo dele, e uma porta do jogo que uma bala abre também abre no servidor. O plugin não fica sabendo dos tiros.
-- O SA-MP 0.3.7 não tem modelos customizados, e a interface em C++ é do open.mp.
+- Só no open.mp, um objeto que uma bala tira do lugar na tela dos jogadores volta para onde a física o deixou, e uma porta do jogo aberta por uma bala também abre no servidor. O plugin não recebe os tiros.
+- O SA-MP 0.3.7 não tem modelos customizados.
 
 ## Uso
 
@@ -429,10 +429,10 @@ Todas as configurações são opcionais. Estes são os valores padrão:
 | --- | --- |
 | `database` | Banco de dados do mapa, relativo ao servidor. Se o arquivo padrão não existir, o `scriptfiles/colandreas/ColAndreas.cadb` é lido no lugar. |
 | `models` | Configuração de modelos, relativa ao servidor. Sem o arquivo, todos os modelos mantêm a colisão do jogo. |
-| `navmesh` | Malha de navegação, relativa ao servidor. Sem o arquivo, as caminhadas seguem os caminhos do jogo. |
+| `navmesh` | Malha de navegação, relativa ao servidor. Sem o arquivo, as rotas a pé seguem os caminhos do jogo. |
 | `threads` | Threads de trabalho da simulação, que também montam o mapa quando o servidor inicia. `0` faz as duas coisas na thread do servidor. |
 | `rate` | Passos de simulação por segundo, no mínimo `10`. |
-| `gravity` | Com que força os objetos caem enquanto um script não disser outra coisa, em metros por segundo ao quadrado. No jogo, as pessoas e os objetos caem a `20.0`. |
+| `gravity` | A gravidade do mundo, em metros por segundo ao quadrado, enquanto um script não mudar a de um objeto. No jogo, as pessoas e os objetos caem a `20.0`. |
 | `sync_error` | Quantos metros o objeto que os jogadores veem pode se afastar do corpo, ou a ponta dele girar, antes de um novo movimento ser enviado. |
 | `sync_horizon` | Quantos segundos à frente cada movimento enviado aos jogadores mira. |
 | `collision_speed` | Impacto mais lento, em metros por segundo, que chama `A3D_OnCollided`. |
@@ -441,12 +441,12 @@ Todas as configurações são opcionais. Estes são os valores padrão:
 | `contact_cache` | Se dois corpos que quase não se mexeram mantêm os contatos do passo anterior em vez de buscá-los de novo. Economiza tempo em pilhas de corpos parados, mas um corpo que rola a menos de 1 mm por passo rola sobre um contato velho: continua rolando e afunda no que está embaixo dele. |
 | `draw_distance` | Distância de desenho dos objetos que o componente cria. `0.0` usa a padrão do jogo. |
 | `max_updates` | Máximo de movimentos de objetos enviados aos jogadores por segundo. Cada jogador confirma cada um, e o open.mp aceita 3.000 confirmações por segundo por padrão. |
-| `carriers` | Máximo de objetos que vão junto com um invisível, no open.mp, para o jogo não mexer no que ele mesmo arremessaria, como caixotes. Cada um ocupa mais um objeto global. |
-| `count_frames` | Se o componente conta os quadros de cada jogador, mantendo o nível de embriaguez entre `0` e `2000`, para mostrar o que é rápido no lugar certo em cada tela. Um script que já conta assim basta. |
+| `carriers` | Quantos objetos, no máximo, são movidos por meio de um objeto invisível, no open.mp, para o jogo não arremessá-los por conta própria, como faz com os caixotes. Cada um ocupa mais um objeto global. |
+| `count_frames` | Se o componente mede o FPS de cada jogador, mantendo o nível de embriaguez entre `0` e `2000`, para mostrar os objetos rápidos no lugar certo em cada tela. Não é necessário se um script já mede o FPS desse jeito. |
 | `floor` | Altura abaixo da qual um objeto caindo é parado. |
 | `vehicles` | Se os veículos fazem parte do mundo da física e das consultas. |
-| `extra_bodies` | Espaço para os corpos dos scripts, jogadores, veículos e atores além dos objetos do mapa, de `1000` a `1000000`. Quando enche, nenhum corpo novo é criado e o log avisa uma vez. |
-| `update_walk_mesh` | Se a malha de navegação acompanha os corpos estáticos que os scripts criam, movem e destroem e os objetos do mapa que eles removem, fora de interiores e no mundo virtual `0` ou em todos. As partes que uma mudança toca são construídas de novo em segundo plano cerca de um segundo depois. Elas deixam passar o que o jogo deixa, degraus de até meio metro e ladeiras de até 60°, e aceitam vãos mais estreitos e pisos menores que a malha do mapa, para o que os jogadores constroem. Depois de um início com 5.000 objetos, termina em meio minuto com 2 `threads` e ocupa uns 50 MB a mais, e com 37.000 em três minutos e 130 MB. |
+| `extra_bodies` | Quantos objetos com colisão cabem além dos que já fazem parte do mapa do jogo, de `1000` a `1000000`: os objetos dos scripts, os jogadores, os veículos e os atores. Passando do limite, os novos ficam sem colisão e o log avisa uma vez. |
+| `update_walk_mesh` | Se a malha de navegação se atualiza quando um script cria, move ou destrói um objeto estático, ou remove um objeto do mapa. Vale para o mundo virtual `0` e para o que está em todos os mundos, fora dos interiores. Cada mudança fica pronta em cerca de um segundo, em segundo plano. Os limites são os do jogo, degraus de até meio metro e ladeiras de até 60°, e são aceitos vãos mais estreitos e pisos menores que na malha do mapa. Quando o servidor inicia, 5.000 objetos levam meio minuto com 2 `threads` e ocupam uns 50 MB a mais de memória, e 37.000 levam três minutos e ocupam 130 MB. |
 
 No SA-MP as mesmas chaves vão no `scriptfiles/3dandreas/config.cfg`, uma por linha, como `threads 2`. A página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR) da wiki explica quando mudar cada uma.
 
@@ -485,10 +485,6 @@ O `navbuild` monta a malha de navegação a partir do banco de dados, em cerca d
 ```
 navbuild world.db navmesh.db --threads 4
 ```
-
-## Outros componentes
-
-Outros componentes do open.mp, não plugins do SA-MP, acessam o 3DAndreas em C++ pelo [`interface/3DAndreas.hpp`](interface/3DAndreas.hpp), com `components->queryComponent<A3D::IComponent3DAndreas>()`. Eles podem checar linhas de visão, lançar raios para o primeiro acerto ou para todos, achar o chão nas colunas, saber se um ponto está dentro do mapa, ler as propriedades das superfícies e os modelos em movimento, achar caminhadas na malha de navegação, e bater num disco numa cópia de uma mesa de discos para ver o que a tacada faria, como faz o cérebro de sinuca do NPCAI. A página [Outros componentes](https://github.com/imshooter/3DAndreas/wiki/Other-Components-pt-BR) da wiki conta mais.
 
 ## Compilação
 
@@ -564,9 +560,9 @@ Os scripts em [`tests`](tests) rodam como script principal, imprimem o que confe
 | [`putdown.pwn`](tests/putdown.pwn) | `A3D_PutDownModel` contra as chamadas que ela substitui em chão plano, numa rampa e em direção a uma parede, e sobre uma mesa baixa e sobre o nada. Uma caixa que ficaria pendurada numa mesa ou numa ladeira íngreme volta para o chão, e a que começa dentro de uma parede fica atrás. |
 | [`versus.pwn`](tests/versus.pwn) | A comparação com o ColAndreas e o MapAndreas, que o [`versus.sh`](tests/versus.sh) roda em cada um deles e num servidor sem nenhum. |
 | [`routes.pwn`](tests/routes.pwn) | Rotas de todos os tipos, seus pontos, curvas e progresso, medições, o lugar mais próximo pela estrada, ids que não existem e o custo de cada native. |
-| [`walks.pwn`](tests/walks.pwn) | A malha de navegação: pontos de caminhada, pontos aleatórios, caminhadas em linha reta, também numa ladeira onde antes não terminavam, e caminhadas. Precisa do `navmesh.db`. |
-| [`walkupdates.pwn`](tests/walkupdates.pwn) | A malha de navegação com `update_walk_mesh`: um muro, uma caixa fechada, um cilindro, degraus, rampas e um portão que vai e volta mudam as caminhadas em volta deles, um muro em outro mundo e uma caixa muito abaixo não, e uma palmeira removida só abre caminho quando é `walkable`. Precisa do `navmesh.db` e da configuração. |
-| [`walknodes.pwn`](tests/walknodes.pwn) | Os nós dos caminhos dos pedestres, as ligações deles, as ruas que eles cruzam e uma caminhada de nó em nó. |
+| [`walks.pwn`](tests/walks.pwn) | A malha de navegação: pontos onde dá para andar, pontos aleatórios, rotas a pé em linha reta, também numa ladeira onde antes não terminavam, e rotas a pé. Precisa do `navmesh.db`. |
+| [`walkupdates.pwn`](tests/walkupdates.pwn) | A malha de navegação com `update_walk_mesh`: um muro, uma caixa fechada, um cilindro, degraus, rampas e um portão que vai e volta mudam as rotas a pé em volta deles, um muro em outro mundo e uma caixa muito abaixo não, e uma palmeira removida só abre caminho quando é `walkable`. Precisa do `navmesh.db` e da configuração. |
+| [`walknodes.pwn`](tests/walknodes.pwn) | Os nós dos caminhos dos pedestres, as ligações deles, as ruas que eles cruzam e uma rota a pé de nó em nó. |
 | [`issues.pwn`](tests/issues.pwn) | Os casos relatados contra o ColAndreas: água sobre terra seca, o mar aberto, chão embaixo de um objeto a 1687 metros, remoção de todos os modelos, raios longos sobre as copas das árvores, pontos embaixo de uma rua sobre um piso feito do avesso, a caixa de um modelo girado, ângulos pouco abaixo de zero e ids que não existem. |
 | [`limits.pwn`](tests/limits.pwn) | Números nos extremos do que um script pode passar: cada um é recusado ou limitado, nenhuma chamada demora e os raios continuam encontrando o que está em volta. Precisa do `navmesh.db`. |
 | [`full.pwn`](tests/full.pwn) | O mundo cheio de caixas estáticas até não haver mais espaço: a próxima é recusada, uma que é destruída abre lugar para outra, e as buscas ainda acham um carro e um ator que ficaram sem corpo. |
@@ -589,7 +585,7 @@ No Windows, o `run-interiors.ps1` roda os testes de interiores num servidor novo
 ./tests/run-interiors.ps1 -ServerRoot C:/path/to/server -Library C:/path/to/build/Release/3DAndreas.dll
 ```
 
-`-ContactCache` roda os testes com o cache de contatos ligado. `-Test water`, `-Test wake` e `-Test finite` rodam esses testes, `-Test restart -Side restart-side` roda o teste de reinício com o script paralelo, e `-Test interiors-legacy -LegacyInclude` roda as natives antigas num servidor que ainda tem o include da 0.7.2. A água decide o que fica embaixo dela no mundo da consulta e em todos os interiores, então uma piscina no alto de um prédio não alaga a rua embaixo do piso dela. A interface em C++ confere todos os interiores, menos `castRayAll` e `isPointInsideMap`, que recebem um só.
+`-ContactCache` roda os testes com o cache de contatos ligado. `-Test water`, `-Test wake` e `-Test finite` rodam esses testes, `-Test restart -Side restart-side` roda o teste de reinício com o script paralelo, e `-Test interiors-legacy -LegacyInclude` roda as natives antigas num servidor que ainda tem o include da 0.7.2. A água decide o que fica embaixo dela no mundo da consulta e em todos os interiores, então uma piscina no alto de um prédio não alaga a rua embaixo do piso dela.
 
 No Git Bash, o [`run.sh`](tests/run.sh) roda qualquer teste do mesmo jeito, com a pasta de modelos do servidor para o `custom.pwn`, `DB=` para outro `world.db` e `NAVMESH=1` para copiar o `navmesh.db` do servidor, e o [`compare.sh`](tests/compare.sh) roda testes na compilação instalada e na nova e mostra onde a saída deles muda:
 
@@ -611,10 +607,10 @@ FILTERSCRIPTS=a3dfs SAMP=... WORLD=... PAWNCC=... tests/run-samp.sh reload
 - A [@openmultiplayer](https://github.com/openmultiplayer) pelo [SDK](https://github.com/openmultiplayer/open.mp-sdk) e pelo [compilador de Pawn](https://github.com/openmultiplayer/compiler).
 - A [@Pottus](https://github.com/Pottus) e aos colaboradores do [ColAndreas](https://github.com/Pottus/ColAndreas), cujo banco de dados o componente ainda lê.
 - A [@AbyssMorgan](https://github.com/AbyssMorgan) pelo 3DTryg, cujas funções inspiraram as sondagens, os deslocamentos e as natives de tela.
-- A [@memononen](https://github.com/memononen) e aos colaboradores do [Recast and Detour](https://github.com/recastnavigation/recastnavigation), que montam a malha de navegação e acham caminhadas nela.
+- A [@memononen](https://github.com/memononen) e aos colaboradores do [Recast and Detour](https://github.com/recastnavigation/recastnavigation), que montam a malha de navegação e acham rotas a pé nela.
 - A [@d-3fault](https://github.com/d-3fault) pela primeira compilação do componente para Linux e pelo workflow dela.
 - A [@NimaBastani](https://github.com/NimaBastani) por pedir o SA-MP 0.3.7, de onde veio o plugin.
-- A [@PerseweratywneImponderabilia](https://github.com/PerseweratywneImponderabilia) pelo espaço para mais corpos e por uma malha de navegação que acompanha os corpos estáticos e os prédios removidos.
+- A [@PerseweratywneImponderabilia](https://github.com/PerseweratywneImponderabilia) por aumentar o limite de objetos com colisão e por uma malha de navegação que se atualiza com os objetos estáticos e os prédios removidos.
 
 ## Licença
 
