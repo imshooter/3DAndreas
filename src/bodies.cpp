@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 namespace physics {
@@ -38,7 +39,8 @@ constexpr float PushedMass = 10.0f;
 
 /**
  * The body of a player stands where the player is, to `PlayerSlack` metres, and goes as fast, so it pushes
- * no harder. What hangs on it goes along when it is put more than `PlayerLeap` metres away.
+ * no harder. One who stands still has it sleep, so a pile they are in may rest. What hangs on it goes along
+ * when it is put more than `PlayerLeap` metres away.
  */
 constexpr float PlayerSlack = 0.01f;
 constexpr float PlayerLeap = 1.0f;
@@ -66,6 +68,16 @@ constexpr float LeanLead = 0.25f;
  * ball rolls as fast as it moves.
  */
 constexpr float FastestEdge = 50.0f;
+
+/**
+ * A body rests once it stayed within `RestWay` metres for `RestAfter` seconds, without getting faster than
+ * `RestPace`. Jolt keeps a pile awake as long as anything in it moves, and in one of hundreds something always
+ * creeps and has others slip, so a share of `MayCreep` need not rest yet.
+ */
+constexpr float RestWay = 0.05f;
+constexpr float RestAfter = 0.75f;
+constexpr float RestPace = 0.2f;
+constexpr float MayCreep = 0.15f;
 
 /**
  * Slower than `LazySpin` radians a second a body turns as if it were a ball. A step turns the momentum
@@ -418,6 +430,9 @@ private:
 class Activation final : public JPH::BodyActivationListener {
 public:
 	void OnBodyActivated(const JPH::BodyID& id, JPH::uint64 data) override {
+		if (kindOf(data) == Kind::Object) {
+			state().bodies[size_t(indexOf(data))].restedFor = 0.0f;
+		}
 	}
 
 	void OnBodyDeactivated(const JPH::BodyID& id, JPH::uint64 data) override {
@@ -670,12 +685,15 @@ void updatePlayers(float elapsed) {
 			}
 			continue;
 		}
-		if (!awake) {
-			bodies.ActivateBody(id);
-		}
 		JPH::Vec3 velocity = since < SyncLead ? JPH::Vec3(pace.x, pace.y, pace.z) : JPH::Vec3::sZero();
 		leanOn(player, id, now, target, velocity);
 		float behind = float((target - now).Length());
+		if (!awake) {
+			if (behind <= PlayerSlack && velocity.Length() <= RestPace) {
+				continue;
+			}
+			bodies.ActivateBody(id);
+		}
 		if (behind > PlayerSlack) {
 			bodies.SetPosition(id, target, JPH::EActivation::Activate);
 			if (behind > PlayerLeap) {
@@ -694,6 +712,60 @@ void applyAccelerations() {
 		if (body != nullptr) {
 			bodies.AddForce(body->id, body->acceleration * body->mass);
 		}
+	}
+}
+
+/**
+ * Puts the piles to sleep of which only few bodies still creep.
+ */
+void settlePiles(float elapsed) {
+	struct Pile {
+		int bodies = 0;
+		int creeping = 0;
+		bool lively = false;
+	};
+	State& s = state();
+	const JPH::BodyLockInterface& bodies = s.system->GetBodyLockInterfaceNoLock();
+	const JPH::BodyID* first = s.system->GetActiveBodiesUnsafe(JPH::EBodyType::RigidBody);
+	const JPH::BodyID* last = first + s.system->GetNumActiveBodies(JPH::EBodyType::RigidBody);
+	std::vector<Pile> piles(size_t(last - first));
+	auto pileOf = [&piles](const JPH::Body& real) -> Pile* {
+		uint32_t island = real.GetMotionProperties()->GetIslandIndexInternal();
+		return island < piles.size() ? &piles[island] : nullptr;
+	};
+	for (const JPH::BodyID* id = first; id != last; ++id) {
+		const JPH::Body& real = *bodies.TryGetBody(*id);
+		Pile* pile = pileOf(real);
+		if (pile == nullptr) {
+			continue;
+		}
+		Kind kind = kindOf(real.GetUserData());
+		if (kind != Kind::Object) {
+			pile->lively |= kind != Kind::Player || real.GetLinearVelocity().Length() > RestPace;
+			continue;
+		}
+		Body& body = s.bodies[size_t(indexOf(real.GetUserData()))];
+		JPH::RVec3 place = real.GetCenterOfMassPosition();
+		float same = real.GetRotation().Dot(body.restTurn);
+		float way = JPH::Vec3(place - body.restPlace).Length() + 2.0f * std::sqrt(std::max(1.0f - same * same, 0.0f)) * body.reach;
+		bool lively = body.hinge != InvalidJoint || body.ropes != 0 || !body.acceleration.IsNearZero() || real.GetLinearVelocity().Length() + real.GetAngularVelocity().Length() * body.reach > RestPace;
+		if (body.restedFor == 0.0f || way > RestWay || lively) {
+			body.restPlace = place;
+			body.restTurn = real.GetRotation();
+			body.restedFor = 0.0f;
+		}
+		body.restedFor += elapsed;
+		++pile->bodies;
+		pile->creeping += body.restedFor < RestAfter;
+		pile->lively |= lively;
+	}
+	std::vector<JPH::BodyID> still;
+	std::copy_if(first, last, std::back_inserter(still), [&](const JPH::BodyID& id) {
+		const Pile* pile = pileOf(*bodies.TryGetBody(id));
+		return pile != nullptr && !pile->lively && float(pile->creeping) <= float(pile->bodies) * MayCreep;
+	});
+	if (!still.empty()) {
+		s.system->GetBodyInterface().DeactivateBodies(still.data(), int(still.size()));
 	}
 }
 
@@ -1314,6 +1386,7 @@ void step(double elapsed) {
 	advance();
 	finishTravel();
 	applyRollingFriction(delta);
+	settlePiles(delta);
 	breakJoints();
 	for (int index : s.struckDoors) {
 		driveDoor(s.bodies[size_t(index)]);

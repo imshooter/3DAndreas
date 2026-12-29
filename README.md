@@ -571,6 +571,7 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`joints.pwn`](tests/joints.pwn) | Doors, hinges and ropes: a door against the rule of the game, a bar and a load against the swing worked out on paper, limits, locks, motors, winches, what breaks and what holds, and what hangs on objects, vehicles and players. |
 | [`barriers.pwn`](tests/barriers.pwn) | A barrier that comes down on somebody and a gate that turns against them stop where they touch, near the hinge too, and close once the way is clear. |
 | [`carriers.pwn`](tests/carriers.pwn) | What the game would throw by itself goes with an invisible object from when it is made, up to `carriers` of them, whatever runs into it. |
+| [`piles.pwn`](tests/piles.pwn) | 300 crates dropped on somebody are at rest within seconds and wake as they walk, while a crate past an edge still falls, one on a steep ramp slides and one on a slow platform goes along. |
 | [`seams.pwn`](tests/seams.pwn) | Crates and balls go on over the seams of the ground and over a step of two centimetres, and stop at a kerb and a wall. |
 | [`updates.pwn`](tests/updates.pwn) | 500 crates that come to rest together: no second takes more than `max_updates`, and the server has each where it rests. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: a platform that rises with a crate on it, arrives, turns, stops, and a zone moved over a resting crate. |

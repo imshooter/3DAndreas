@@ -261,7 +261,7 @@ void applyBuoyancy(float elapsed) {
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 	JPH::Vec3 gravity = s.system->GetGravity();
 	for (int index : s.floating) {
-		const Body* body = findBody(index);
+		Body* body = findBody(index);
 		if (body == nullptr || !bodies.IsActive(body->id)) {
 			continue;
 		}
@@ -291,6 +291,7 @@ void applyBuoyancy(float elapsed) {
 		if (!floating.ApplyBuoyancyImpulse(JPH::RVec3(point.x, point.y, level), JPH::Vec3::sAxisZ(), body->buoyancy, LinearDrag, AngularDrag, JPH::Vec3::sZero(), gravity, elapsed)) {
 			continue;
 		}
+		body->restedFor = 0.0f;
 		float keep = std::max(1.0f - body->drag * elapsed, 0.0f);
 		floating.SetLinearVelocityClamped(floating.GetLinearVelocity() * keep);
 		floating.SetAngularVelocityClamped(floating.GetAngularVelocity() * keep);

@@ -571,6 +571,7 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`joints.pwn`](tests/joints.pwn) | Puertas, bisagras y cuerdas: una puerta frente a la regla del juego, una barra y una carga frente a la oscilación calculada en papel, límites, bloqueos, motores, cabrestantes, lo que se rompe y lo que aguanta, y lo que cuelga de objetos, vehículos y jugadores. |
 | [`barriers.pwn`](tests/barriers.pwn) | Una barrera que baja sobre alguien y un portón que gira contra él se detienen donde lo tocan, también cerca de la bisagra, y se cierran cuando el camino queda libre. |
 | [`carriers.pwn`](tests/carriers.pwn) | Lo que el juego lanzaría por su cuenta va con un objeto invisible desde que se crea, hasta `carriers` de ellos, choque lo que choque con él. |
+| [`piles.pwn`](tests/piles.pwn) | 300 cajas que caen sobre alguien quedan quietas en pocos segundos y vuelven a moverse cuando esa persona camina, mientras que una caja pasada del borde sigue cayendo, una en una rampa empinada se desliza y una en una plataforma lenta va con ella. |
 | [`seams.pwn`](tests/seams.pwn) | Las cajas y las bolas siguen sobre las juntas del suelo y sobre un escalón de dos centímetros, y se detienen en un bordillo y en una pared. |
 | [`updates.pwn`](tests/updates.pwn) | 500 cajas que se detienen juntas: ningún segundo pasa de `max_updates`, y el servidor tiene cada una donde reposa. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: una plataforma que sube con una caja encima, llega, gira y se detiene, y una zona movida sobre una caja en reposo. |

@@ -347,6 +347,7 @@ struct StandIn {
  * `reach` is how far the shape reaches from its centre, which turns an angle into a distance, and `lever`
  * how far the body does with the rope it hangs from, which a small turn shows more. What is `round` looks the
  * same however it is turned.
+ * It has been about `restPlace`, turned as `restTurn`, for `restedFor` seconds.
  * A static object or zone that `A3D_MoveObject` moves goes from `travelFrom` to `travelTo` and turns
  * from `travelTurnFrom` to `travelTurnTo`, `travelled` of `travelLength` metres at `travelSpeed`.
  * `hinge` is the joint a moving object turns about, `ropes` how many it hangs from, and `tie` one of those
@@ -389,6 +390,9 @@ struct Body {
 	float reach = 0.5f;
 	float lever = 0.5f;
 	bool round = false;
+	float restedFor = 0.0f;
+	JPH::RVec3 restPlace = JPH::RVec3::sZero();
+	JPH::Quat restTurn = JPH::Quat::sIdentity();
 	float syncError = 0.1f;
 	float buoyancy = 0.0f;
 	float drag = 1.0f;
