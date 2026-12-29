@@ -79,7 +79,7 @@ public:
 		defaultNumber(config, defaults, "3dandreas.floor", -100.0f);
 		defaultNumber(config, defaults, "3dandreas.max_updates", 1000.0f);
 		if (defaults || config.getType("3dandreas.carriers") == ConfigOptionType_None) {
-			config.setInt("3dandreas.carriers", 250);
+			config.setInt("3dandreas.carriers", 400);
 		}
 		if (defaults || config.getType("3dandreas.count_frames") == ConfigOptionType_None) {
 			config.setBool("3dandreas.count_frames", false);

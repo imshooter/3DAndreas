@@ -336,6 +336,21 @@ int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDist
 	return object == nullptr ? -1 : object->getID();
 }
 
+int objectRoom() {
+	omp::Server& s = omp::server();
+	if (s.objects == nullptr) {
+		return 0;
+	}
+	bool* older = s.core->getConfig().getBool("network.allow_037_clients");
+	int room = older == nullptr || *older ? OBJECT_POOL_SIZE_037 : OBJECT_POOL_SIZE;
+	size_t most = 0;
+	for (IPlayer* player : s.players->entries()) {
+		IPlayerObjectData* own = queryExtension<IPlayerObjectData>(*player);
+		most = std::max(most, own != nullptr ? own->count() : 0);
+	}
+	return room - int(s.objects->count() + most);
+}
+
 bool objectExists(int objectid) {
 	return objectOf(objectid) != nullptr;
 }

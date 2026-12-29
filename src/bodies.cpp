@@ -1277,6 +1277,7 @@ void step(double elapsed) {
 		s.lookOutDue = s.now + LookOutEvery;
 	}
 	updatePlayers(delta);
+	shareCarriers();
 	updateVehicles(delta);
 	updateActors(delta);
 	if (s.lookOut) {

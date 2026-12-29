@@ -471,6 +471,10 @@ int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDist
 	return int(objectid);
 }
 
+int objectRoom() {
+	return 0;
+}
+
 bool objectExists(int objectid) {
 	return server().objects.count(objectid) != 0 && call(Native::IsValidObject, { objectid }) != 0;
 }

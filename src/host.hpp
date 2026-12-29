@@ -155,6 +155,10 @@ void readActors();
  *             - `-1` none could be made
  */
 int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance);
+/**
+ * How many more objects the game of the player who has most of them can show.
+ */
+int objectRoom();
 bool objectExists(int objectid);
 bool objectMoving(int objectid);
 void stopObject(int objectid);

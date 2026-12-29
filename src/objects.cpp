@@ -20,6 +20,16 @@ constexpr int CarrierModel = 19300;
  */
 constexpr float Aside = 0.1f;
 
+/**
+ * While carriers are short, every `ShareEvery` seconds what is within `CarriedWithin` metres of a player gets
+ * one of those farther than `SparedBeyond` from everybody. The clients miss an object for a frame as it gets or
+ * loses one, which nobody sees from there. `RoomForOthers` objects of each player are left to the scripts.
+ */
+constexpr double ShareEvery = 0.5;
+constexpr float CarriedWithin = 80.0f;
+constexpr float SparedBeyond = 120.0f;
+constexpr int RoomForOthers = 100;
+
 void own(int objectid, int index) {
 	State& s = state();
 	if (objectid >= int(s.objectBodies.size())) {
@@ -68,6 +78,11 @@ bool wantsCarrier(const Body& body) {
 	return gameMoves(body.modelid) ? s.settings.vehicles : turnsAside(body);
 }
 
+bool someoneWithin(const Body& body, float distance) {
+	const std::vector<Watcher>& watchers = state().watchers;
+	return std::any_of(watchers.begin(), watchers.end(), [&](const Watcher& watcher) { return glm::distance(watcher.position, placeNow(body.shown)) < distance; });
+}
+
 /**
  * Where `point` of the object of a body is as it is shown now, which is not quite where the body is.
  */
@@ -78,7 +93,8 @@ Vector3 shownPoint(const Body& body, JPH::Vec3Arg point) {
 
 void carry(Body& body) {
 	State& s = state();
-	if (body.carrierid < 0 && int(s.carriedBodies.size()) >= s.settings.carriers) {
+	if (body.carrierid < 0 && (int(s.carriedBodies.size()) >= s.settings.carriers || host::objectRoom() <= RoomForOthers)) {
+		s.carriersShort = true;
 		return;
 	}
 	uniteViews(body);
@@ -126,6 +142,35 @@ void letGo(Body& body) {
 	restShown(body, place, rotation);
 }
 
+}
+
+void shareCarriers() {
+	State& s = state();
+	if (!s.carriersShort || s.now < s.carriersDue || s.watchers.empty()) {
+		return;
+	}
+	s.carriersDue = s.now + ShareEvery;
+	s.carriersShort = false;
+	std::vector<int> spare;
+	for (int index : s.carriedBodies) {
+		if (gameMoves(s.bodies[size_t(index)].modelid) && !someoneWithin(s.bodies[size_t(index)], SparedBeyond)) {
+			spare.push_back(index);
+		}
+	}
+	for (Body& body : s.bodies) {
+		if (!body.used || body.sync != Sync::Object || body.carrierid >= 0 || !wantsCarrier(body)) {
+			continue;
+		}
+		if (someoneWithin(body, CarriedWithin)) {
+			carry(body);
+			if (body.carrierid < 0 && !spare.empty()) {
+				letGo(s.bodies[size_t(spare.back())]);
+				spare.pop_back();
+				carry(body);
+			}
+		}
+		s.carriersShort |= body.carrierid < 0;
+	}
 }
 
 bool gameMoves(int modelid) {

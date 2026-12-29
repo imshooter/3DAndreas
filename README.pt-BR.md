@@ -416,7 +416,7 @@ Todas as configurações são opcionais. Estes são os valores padrão:
     "contact_cache": false,
     "draw_distance": 0.0,
     "max_updates": 1000,
-    "carriers": 250,
+    "carriers": 400,
     "count_frames": false,
     "floor": -100.0,
     "vehicles": true,
@@ -441,7 +441,7 @@ Todas as configurações são opcionais. Estes são os valores padrão:
 | `contact_cache` | Se dois corpos que quase não se mexeram mantêm os contatos do passo anterior em vez de buscá-los de novo. Economiza tempo em pilhas de corpos parados, mas um corpo que rola a menos de 1 mm por passo rola sobre um contato velho: continua rolando e afunda no que está embaixo dele. |
 | `draw_distance` | Distância de desenho dos objetos que o componente cria. `0.0` usa a padrão do jogo. |
 | `max_updates` | Máximo de movimentos de objetos enviados aos jogadores por segundo. Cada jogador confirma cada um, e o open.mp aceita 3.000 confirmações por segundo por padrão. |
-| `carriers` | Quantos objetos, no máximo, são movidos por meio de um objeto invisível, no open.mp, para o jogo não arremessá-los por conta própria, como faz com os caixotes. Cada um ocupa mais um objeto global. |
+| `carriers` | Quantos objetos, no máximo, são movidos por meio de um objeto invisível, no open.mp, para o jogo não arremessá-los por conta própria, como faz com os caixotes. Cada um ocupa mais um objeto global e, se houver mais que isso, os que estão perto dos jogadores vêm primeiro. |
 | `count_frames` | Se o componente mede o FPS de cada jogador, mantendo o nível de embriaguez entre `0` e `2000`, para mostrar os objetos rápidos no lugar certo em cada tela. Não é necessário se um script já mede o FPS desse jeito. |
 | `floor` | Altura abaixo da qual um objeto caindo é parado. |
 | `vehicles` | Se os veículos fazem parte do mundo da física e das consultas. |

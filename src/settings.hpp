@@ -24,7 +24,7 @@ struct Settings {
 	float drawDistance = 0.0f;
 	float floor = -100.0f;
 	float maxUpdates = 1000.0f;
-	int carriers = 250;
+	int carriers = 400;
 	bool countFrames = false;
 	bool vehicles = true;
 	int extraBodies = 20000;

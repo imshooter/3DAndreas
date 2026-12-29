@@ -768,11 +768,14 @@ struct State {
 	std::unordered_multiset<uint32_t> holders;
 	std::vector<int> struckDoors;
 	/**
-	 * The body each global object shows or carries, the bodies that have a carrier, and the objects of
-	 * bodies whose other one something else destroyed.
+	 * The body each global object shows or carries, the bodies that have a carrier, whether some that want
+	 * one do not and when that is looked at again, and the objects of bodies whose other one something else
+	 * destroyed.
 	 */
 	std::vector<int> objectBodies;
 	std::vector<int> carriedBodies;
+	bool carriersShort = false;
+	double carriersDue = 0.0;
 	std::vector<int> strays;
 	/**
 	 * The copies players have of carried objects, who touched what in the last step, and the bodies that
@@ -1633,6 +1636,11 @@ void hideBody(Body& body);
  * @brief      Have a body carried or not after what holds it, or who swings it, changed.
  */
 void regrip(Body& body);
+
+/**
+ * @brief      While there are fewer carriers than bodies that want one, have them carry what is near a player.
+ */
+void shareCarriers();
 
 /**
  * @brief      The object of a body that its moves are of.

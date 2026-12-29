@@ -416,7 +416,7 @@ Every setting is optional. These are the defaults:
     "contact_cache": false,
     "draw_distance": 0.0,
     "max_updates": 1000,
-    "carriers": 250,
+    "carriers": 400,
     "count_frames": false,
     "floor": -100.0,
     "vehicles": true,
@@ -441,7 +441,7 @@ Every setting is optional. These are the defaults:
 | `contact_cache` | Whether two bodies that barely moved keep the contacts of the last step instead of finding them again. It saves time on piles of resting bodies, but a body that rolls slower than about 1 mm a step rolls on a stale contact, which keeps it rolling and sinks it into what it rolls on. |
 | `draw_distance` | Draw distance of the objects the component creates. `0.0` takes the default of the game. |
 | `max_updates` | Most moves of objects sent to the players in a second. Every player acknowledges each one, and open.mp allows 3,000 acknowledgements a second by default. |
-| `carriers` | How many objects at most are moved through an invisible one, on open.mp, so that the game does not throw them on its own, as it does with crates. Each one takes up one more global object. |
+| `carriers` | How many objects at most are moved through an invisible one, on open.mp, so that the game does not throw them on its own, as it does with crates. Each one takes up one more global object, and with more of them than this the ones near players come first. |
 | `count_frames` | Whether the component measures the FPS of each player, by keeping their drunk level between `0` and `2000`, to show fast objects in the right place on each screen. It is not needed when a script already measures the FPS that way. |
 | `floor` | Height under which a falling object is stopped. |
 | `vehicles` | Whether vehicles take part in the physics world and in the queries. |
