@@ -609,7 +609,7 @@ void spare() {
 		JPH::AABox around = JPH::AABox::sFromTwoPoints(JPH::Vec3(middle), JPH::Vec3(middle) + velocity * Approach);
 		around.ExpandBy(JPH::Vec3::sReplicate(body.reach + Berth + FastestFeet * Approach));
 		JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
-		s.system->GetBroadPhaseQuery().CollideAABox(around, found, onlyMoving(), onlyPlayerLayer());
+		s.system->GetBroadPhaseQuery().CollideAABox(around, found, onlyPlayerLayer(), {});
 		for (const JPH::BodyID& id : found.mHits) {
 			uint64_t data = recalledData(id);
 			Kind kind = kindOf(data);

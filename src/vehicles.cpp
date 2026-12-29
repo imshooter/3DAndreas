@@ -303,7 +303,7 @@ void vehiclesAround(Vector3 centre, float radius, std::vector<int>& vehicles) {
 	float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - s.vehiclesReadAt).count();
 	float lead = s.vehicleSpeed * (float(SyncLead) + MostLead + since) + s.vehicleBehind + LeadSlack;
 	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> collector;
-	s.system->GetBroadPhaseQuery().CollideSphere(JPH::Vec3(centre.x, centre.y, centre.z), radius + lead, collector, onlyMoving(), onlyPlayerLayer());
+	s.system->GetBroadPhaseQuery().CollideSphere(JPH::Vec3(centre.x, centre.y, centre.z), radius + lead, collector, onlyPlayerLayer(), {});
 	for (const JPH::BodyID& id : collector.mHits) {
 		uint64_t data = recalledData(id);
 		int vehicleid = indexOf(data);

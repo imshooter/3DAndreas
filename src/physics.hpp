@@ -1155,7 +1155,7 @@ JPH::ObjectLayer playerLayer();
  * actors, and of that all but the physics objects.
  */
 const JPH::BroadPhaseLayerFilter& onlyMoving();
-const JPH::ObjectLayerFilter& onlyPlayerLayer();
+const JPH::BroadPhaseLayerFilter& onlyPlayerLayer();
 
 /**
  * @brief      Create a body and, for a moving body with a model, the object players see.

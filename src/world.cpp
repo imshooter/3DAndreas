@@ -39,6 +39,12 @@ const JPH::BroadPhaseLayer StaticBroadPhase(0);
 const JPH::BroadPhaseLayer MovingBroadPhase(1);
 const JPH::BroadPhaseLayer MapBroadPhase(2);
 
+/**
+ * Players, vehicles and actors have a tree of their own, or each step one of them takes would build that of all
+ * the physics objects again, the sleeping ones included.
+ */
+const JPH::BroadPhaseLayer PlayerBroadPhase(3);
+
 constexpr float MinimumHalfExtent = 0.005f;
 
 /**
@@ -58,20 +64,29 @@ constexpr uint32_t MaterialGlass = 1u << 8;
 class BroadPhaseLayers final : public JPH::BroadPhaseLayerInterface {
 public:
 	JPH::uint GetNumBroadPhaseLayers() const override {
-		return 3;
+		return 4;
 	}
 
 	JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer layer) const override {
-		if (layer == MapLayer) {
+		switch (layer) {
+		case StaticLayer:
+			return StaticBroadPhase;
+		case PlayerLayer:
+			return PlayerBroadPhase;
+		case MapLayer:
 			return MapBroadPhase;
+		default:
+			return MovingBroadPhase;
 		}
-		return layer == StaticLayer ? StaticBroadPhase : MovingBroadPhase;
 	}
 
 #if defined JPH_EXTERNAL_PROFILE || defined JPH_PROFILE_ENABLED
 	const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer layer) const override {
 		if (layer == MapBroadPhase) {
 			return "map";
+		}
+		if (layer == PlayerBroadPhase) {
+			return "player";
 		}
 		return layer == StaticBroadPhase ? "static" : "moving";
 	}
@@ -91,19 +106,19 @@ public:
 const WithoutMap withoutMapFilter;
 
 /**
- * Lets a broadphase query see only what may move, and of that only players, vehicles and actors.
+ * Let a query see only what may move, and of that only players, vehicles and actors.
  */
 class OnlyMoving final : public JPH::BroadPhaseLayerFilter {
 public:
 	bool ShouldCollide(JPH::BroadPhaseLayer layer) const override {
-		return layer == MovingBroadPhase;
+		return layer == MovingBroadPhase || layer == PlayerBroadPhase;
 	}
 };
 
-class OnlyPlayerLayer final : public JPH::ObjectLayerFilter {
+class OnlyPlayerLayer final : public JPH::BroadPhaseLayerFilter {
 public:
-	bool ShouldCollide(JPH::ObjectLayer layer) const override {
-		return layer == PlayerLayer;
+	bool ShouldCollide(JPH::BroadPhaseLayer layer) const override {
+		return layer == PlayerBroadPhase;
 	}
 };
 
@@ -540,7 +555,7 @@ const JPH::BroadPhaseLayerFilter& onlyMoving() {
 	return onlyMovingFilter;
 }
 
-const JPH::ObjectLayerFilter& onlyPlayerLayer() {
+const JPH::BroadPhaseLayerFilter& onlyPlayerLayer() {
 	return onlyPlayerLayerFilter;
 }
 
