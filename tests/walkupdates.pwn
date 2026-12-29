@@ -109,6 +109,13 @@ static Physic:CreateWall(Float:x, Float:y, Float:sizeX, Float:sizeY, worldid = -
 }
 
 /**
+ * A ceiling over where the wall stands, this high above the runway.
+ */
+static Physic:CreateCeiling(Float:height) {
+    return A3D_CreateStaticBox(4.0, WALL_LENGTH, 1.0, WALL_X, MIDDLE_Y, gGround + height + 0.5);
+}
+
+/**
  * A ramp up from where the wall stands.
  */
 static Physic:CreateRamp(Float:angle) {
@@ -195,23 +202,33 @@ static RunStep() {
         case 12: {
             Check(IsWayClear(), "a box 3 km under the runway leaves it where it is");
             A3D_DestroyObject(gWall);
+            gWall = CreateCeiling(2.0);
         }
         case 13: {
+            Check(IsWayClear(), "a ceiling of 2 m stops nobody");
+            A3D_DestroyObject(gWall);
+            gWall = CreateCeiling(1.7);
+        }
+        case 14: {
+            Check(!IsWayClear(), "one of 1.7 m stops a walk");
+            A3D_DestroyObject(gWall);
+        }
+        case 15: {
             Check(floatabs(GetWalkTop()) < 0.05, "the runway is as it was");
             gPalmY = GetPalm();
             Check(gPalmY > PALM_TO_Y, "a palm in Idlewood stops a walk");
             Check(A3D_RayCast(PALM_X, gPalmY + 1.0, PALM_Z, PALM_X, gPalmY - 2.0, PALM_Z, x, y, z, .hitid = gModel, .flags = A3D_COLLIDE_MAP), "a ray finds its model");
             Check(A3D_RemoveBuilding(gModel, PALM_X, gPalmY, PALM_Z, PALM_RADIUS, .walkable = false) > 0, "it is removed, but players still see it");
         }
-        case 14: {
+        case 16: {
             Check(floatabs(GetPalm() - gPalmY) < 0.5, "it still stops a walk");
             A3D_RemoveBuilding(gModel, PALM_X, gPalmY, PALM_Z, PALM_RADIUS);
         }
-        case 15: {
+        case 17: {
             Check(GetPalm() < gPalmY - 2.0, "a walk goes on where it stood when it is walkable");
             A3D_RestoreBuilding(gModel, PALM_X, gPalmY, PALM_Z, PALM_RADIUS);
         }
-        case 16: {
+        case 18: {
             Check(floatabs(GetPalm() - gPalmY) < 0.5, "the palm that is back stops a walk again");
             printf("[walkupdates] DONE checks %i failures %i", gChecks, gFailures);
             SetTimer("OnExit", 300, false);

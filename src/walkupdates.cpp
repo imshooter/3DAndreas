@@ -30,11 +30,11 @@ constexpr std::chrono::microseconds TickBudget(1000);
 
 /**
  * As near as the cells get to what the game lets through: steps of 0.54 m, slopes of 61 degrees, gaps of
- * 0.7 m and ceilings of 2.1 m. The second try mends most of the faults that can be mended.
+ * 0.7 m and ceilings of about 1.95 m. The second try mends most of the faults that can be mended.
  */
 NavSettings builtSettings(NavSettings settings) {
 	settings.radius = 0.2f;
-	settings.height = 2.0f;
+	settings.height = 1.8f;
 	settings.climb = 0.5f;
 	settings.slope = 61.0f;
 	settings.cellHeight = 0.1f;
