@@ -499,7 +499,7 @@ float strayed(const Body& body, const Motion& motion) {
 		gained.SetZ(0.0f);
 	}
 	float off = JPH::Vec3(motion.middle - middleAfter(seen, since)).Length() + gained.Length() * left;
-	if (motion.spin.Length() <= fastestSpin(body)) {
+	if (!body.light && motion.spin.Length() <= fastestSpin(body)) {
 		JPH::Vec3 spin = halted ? JPH::Vec3::sZero() : seen.spin + seen.twist * since;
 		JPH::Vec3 turning = motion.spin - spin;
 		if (seen.held && !body.round) {
@@ -769,10 +769,10 @@ float farness(Vector3 place) {
 Plan planMove(Body& body, Motion& motion, float load) {
 	const State& s = state();
 	const float step = 1.0f / s.settings.rate;
-	const bool hangs = body.hinge != InvalidJoint || body.ropes > 0;
+	const bool tethered = hangs(body);
 	// What is carried is drawn a frame after what it hangs from.
 	const float lag = float(s.now - motion.at) + (body.carrierid >= 0 && pivotOf(body) != nullptr ? ClientFrame : 0.0f);
-	if (!hangs) {
+	if (!tethered) {
 		hold(body, motion);
 	}
 	const float slack = load * farness(toPoint(motion.middle));
@@ -780,7 +780,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 	const float longest = std::max(std::min({ s.settings.syncHorizon * slack, LongestMove, room }), 3.0f * step);
 	float lead = std::min(Lead, LeadShare * longest);
 	float every = longest - lead;
-	if (!hangs) {
+	if (!tethered) {
 		lead = std::max(lead, std::min(LostLead, room - every));
 	}
 	float end = every + lead;
@@ -791,7 +791,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 	bool exact = false;
 	bool halts = false;
 	bool meets = false;
-	float sag = hangs ? SwingShare * body.syncError : PathShare * body.syncError + MissedShare * missedBy(body, motion);
+	float sag = tethered ? SwingShare * body.syncError : PathShare * body.syncError + MissedShare * missedBy(body, motion);
 	float straight = lag + every;
 	JPH::Vec3 average;
 	if (foreseeHinge(body, sag, straight, average, exact)) {
@@ -814,7 +814,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 		float bends = lasts(std::max(across, tied ? motion.twist.Length() * body.lever : 0.0f));
 		float changes = std::max(lasts(along), PaceShare * speed / std::max(along, 0.001f));
 		every = std::max(std::min({ every, motion.gains, bends, changes }), 2.0f * step);
-		if (motion.struck && hangs) {
+		if (motion.struck && tethered) {
 			every = step;
 		}
 		end = every + lead;
@@ -849,7 +849,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 			exact = every >= end;
 			if (exact) {
 				// What hangs stops at what it met, or its rope would leave its place.
-				if (!hangs && !meeting.into.IsNearZero()) {
+				if (!tethered && !meeting.into.IsNearZero()) {
 					onward = goOn(body, motion, meeting);
 				} else if (body.ropes == 0 || (!tied && meeting.into.IsNearZero())) {
 					JPH::Vec3 along = motion.velocity + motion.pull * meeting.seconds;
@@ -862,7 +862,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 					float changed = std::max((onward.velocity - motion.velocity).Length(), (onward.spin - motion.spin).Length() * body.lever);
 					past = std::max(past, std::min(CornerShare * body.syncError / std::max(changed, 0.001f), lead));
 				}
-				if (!hangs && past > step) {
+				if (!tethered && past > step) {
 					// It may come down again before that.
 					Motion after = motion;
 					after.middle = middleAfter(motion, meeting.seconds);
@@ -878,7 +878,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 			}
 		}
 	}
-	if (motion.struck && !hangs) {
+	if (motion.struck && !tethered) {
 		motion.spin *= StruckSpin;
 	}
 	JPH::Vec3 spin = motion.spin + motion.twist * (now + 0.5f * every);
@@ -989,13 +989,23 @@ void place(Body& body, Vector3 position, Vector3 rotation) {
 			host::stopObject(objectid);
 			++s.updates;
 		}
-		host::placeObject(objectid, position, rotation);
+		if (body.light && angleBetween(toJolt(rotation), body.shown.heading) > restTurn(body)) {
+			restShown(body, position, rotation);
+			holdAnew(body, true);
+		} else {
+			host::placeObject(objectid, position, turnOfMover(body, rotation));
+		}
 		body.adrift = false;
 		s.updates += 2;
 		tellRest(body, position, rotation);
 	} else if (body.sync == Sync::Script) {
 		uniteViews(body);
-		moveStreamed(body, moverOf(body), position, 0.0f, rotation, 0.0f);
+		if (body.light && angleBetween(toJolt(rotation), body.shown.heading) > restTurn(body)) {
+			restShown(body, position, rotation);
+			holdAnew(body, true);
+		} else {
+			moveStreamed(body, moverOf(body), position, 0.0f, turnOfMover(body, rotation), 0.0f);
+		}
 		body.adrift = false;
 		++s.updates;
 		tellRest(body, position, rotation);
@@ -1014,6 +1024,13 @@ void moveOn(Body& body, const Plan& plan) {
 	}
 	++s.updates;
 	s.budget -= 1.0;
+}
+
+/**
+ * Whether what is shown of a body is turned as the body is. What is held light turns as it is held anew.
+ */
+bool turnedAs(const Body& body, JPH::QuatArg shown, JPH::QuatArg turn) {
+	return body.light || angleBetween(shown, turn) <= restTurn(body);
 }
 
 Plan staying(Vector3 place, JPH::QuatArg turn, float seconds = StillMoveTime, float off = 0.0f) {
@@ -1085,7 +1102,7 @@ bool comeToRest(Body& body) {
 		gather(body, rest, turn, off);
 		return true;
 	}
-	if (body.shown.gathers || glm::distance(body.shown.to, rest) >= Nudge || angleBetween(turn, body.shown.heading) > restTurn(body)) {
+	if (body.shown.gathers || glm::distance(body.shown.to, rest) >= Nudge || !turnedAs(body, body.shown.heading, turn)) {
 		moveOn(body, staying(rest, turn));
 	}
 	return false;
@@ -1129,10 +1146,14 @@ Vector3 placeNow(const Shown& shown) {
 	return placeAt(shown, state().now);
 }
 
-JPH::Quat turnNow(const Shown& shown) {
-	double elapsed = state().now - shown.sentAt;
+JPH::Quat turnAt(const Shown& shown, double at) {
+	double elapsed = at - shown.sentAt;
 	double turning = std::max(shown.placed ? elapsed : elapsed - ClientFrame, 0.0);
 	return elapsed >= shown.duration ? shown.heading : shown.turnedFrom.SLERP(shown.heading, float(turning / shown.duration));
+}
+
+JPH::Quat turnNow(const Shown& shown) {
+	return turnAt(shown, state().now);
 }
 
 bool stands(const Shown& shown) {
@@ -1172,13 +1193,13 @@ void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg 
 	Shown next;
 	next.from = placeNow(shown);
 	next.turnedFrom = turnNow(shown);
-	next.rotation = anglesOf(shown, turn);
+	next.rotation = body.light ? shown.rotation : anglesOf(shown, turn);
 	next.heading = toJolt(next.rotation);
 	next.sentAt = state().now;
 	next.duration = seconds;
 	float way = glm::distance(next.from, target);
 	bool still = way < Nudge;
-	bool leaps = showsTurn(body) && way < shown.fastest * LeapTime && angleBetween(next.turnedFrom, turn) * body.lever > LeapTurn * way;
+	bool leaps = showsTurn(body) && way < shown.fastest * LeapTime && angleBetween(next.turnedFrom, next.heading) * body.lever > LeapTurn * way;
 	if (still) {
 		target.z = nudged(next.from.z, target.z);
 	}
@@ -1199,6 +1220,16 @@ void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg 
 		tellMove(body, shown, told);
 	}
 	shown = next;
+}
+
+float moveOwn(Body& body, Shown& shown, float load, float pace) {
+	Motion motion = body.motion;
+	std::swap(body.shown, shown);
+	Plan plan = planMove(body, motion, load);
+	std::swap(body.shown, shown);
+	float seconds = std::max(plan.seconds, glm::distance(placeNow(shown), plan.from) / pace);
+	move(body, shown, plan.target, seconds, plan.turn, plan.off);
+	return plan.every;
 }
 
 void syncBodies() {
@@ -1239,7 +1270,7 @@ void syncBodies() {
 		} else if (s.now >= body->nextAt) {
 			repaint(*body, motion);
 			float lag = float(s.now - motion.at);
-			bool rests = !body->shown.gathers && glm::distance(body->shown.to, placeAfter(motion, lag)) <= RestSlack && angleBetween(body->shown.heading, motion.turn) <= restTurn(*body);
+			bool rests = !body->shown.gathers && glm::distance(body->shown.to, placeAfter(motion, lag)) <= RestSlack && turnedAs(*body, body->shown.heading, motion.turn);
 			urgency = rests ? 0.0f : 1.0f;
 		}
 		bool early = s.now + 0.5 * step < body->nextAt && s.now - body->shown.sentAt < 1.5 * step;
@@ -1265,7 +1296,7 @@ void syncBodies() {
 			motion.velocity = motion.pull = motion.spin = motion.twist = JPH::Vec3::sZero();
 			plan = staying(placeAfter(motion, 0.0f), motion.turn);
 		}
-		float turning = motion.spin.Length() * body.reach;
+		float turning = body.light ? 0.0f : motion.spin.Length() * body.reach;
 		float off = mostOff(body.shown);
 		bool stays = glm::distance(placeNow(body.shown), plan.target) < Nudge;
 		body.motion = motion;
@@ -1276,7 +1307,7 @@ void syncBodies() {
 		}
 		body.every = entry.moving ? plan.every / load : 0.0f;
 		body.nextAt = s.now + plan.every;
-		if (stays && !body.shown.gathers && turning <= StillSpeed && angleBetween(plan.turn, turnNow(body.shown)) <= restTurn(body)) {
+		if (stays && !body.shown.gathers && turning <= StillSpeed && turnedAs(body, turnNow(body.shown), plan.turn)) {
 			continue;
 		}
 		moveOn(body, plan);

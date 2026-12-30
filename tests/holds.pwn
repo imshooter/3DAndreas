@@ -1,0 +1,159 @@
+#include <open.mp>
+#include <omp_npc>
+#include <3DAndreas>
+
+/**
+ * How what the game would throw by itself is held. A few crates turn with what carries them. Among many together
+ * those that somebody may touch are carried without that, turned as each of them is, and the rest go loose, as
+ * the game slows down for hundreds that turn as they are carried. They change over as somebody comes.
+ */
+
+#define BASE_X (500.0)
+#define BASE_Y (500.0)
+#define BASE_Z (400.0)
+#define SIDE (10)
+#define CROWD (SIDE * SIDE)
+#define SPACE (1.1)
+#define FEW (4)
+#define TURN (30.0)
+
+static
+    Physic:gCrowd[CROWD],
+    Physic:gFew[FEW],
+    gVisitor,
+    gChecks,
+    gFailures
+;
+
+main() {}
+
+static stock Check(bool:condition, const label[]) {
+    gChecks += 1;
+
+    if (!condition) {
+        gFailures += 1;
+        printf("[holds] FAIL %s", label);
+    }
+}
+
+static stock bool:IsCarried(Physic:physicid) {
+    new
+        parentid = INVALID_OBJECT_ID
+    ;
+
+    GetObjectAttachedData(A3D_GetObjectID(physicid), .parentObject = parentid);
+
+    return parentid != INVALID_OBJECT_ID;
+}
+
+/**
+ * How far from its turn a crate is shown that is carried without turning along.
+ */
+static stock Float:TurnedOff(Physic:physicid) {
+    new
+        Float:unused,
+        Float:shown,
+        Float:turn
+    ;
+
+    GetObjectAttachedOffset(A3D_GetObjectID(physicid), .rotationZ = shown);
+    A3D_GetRotation(physicid, unused, unused, turn);
+    shown = floatabs(shown - turn);
+
+    return shown > 180.0 ? 360.0 - shown : shown;
+}
+
+/**
+ * Crates of the crowd that are carried with their turns, that are carried without, and how far the last are off.
+ */
+static stock Count(&turning, &light, &Float:off) {
+    turning = light = 0;
+    off = 0.0;
+
+    for (new i; i != CROWD; ++i) {
+        if (!IsCarried(gCrowd[i])) {
+            continue;
+        }
+
+        if (GetObjectSyncRotation(A3D_GetObjectID(gCrowd[i]))) {
+            turning += 1;
+        } else {
+            new const Float:apart = TurnedOff(gCrowd[i]);
+
+            light += 1;
+            off = apart > off ? apart : off;
+        }
+    }
+}
+
+forward @Holds_Fall();
+public @Holds_Fall() {
+    new
+        turning,
+        light,
+        few,
+        Float:off
+    ;
+
+    Count(turning, light, off);
+
+    for (new i; i != FEW; ++i) {
+        few += _:(IsCarried(gFew[i]) && GetObjectSyncRotation(A3D_GetObjectID(gFew[i])));
+    }
+
+    printf("[holds] as they fall %i turn as they are carried, %i do not, and %i of the few turn", turning, light, few);
+    Check(few == FEW, "a few turn with what carries them");
+    Check(turning == 0 && light == 0, "a crowd that falls far from everybody is loose");
+}
+
+forward @Holds_Rest();
+public @Holds_Rest() {
+    NPC_SetPos(gVisitor, BASE_X, BASE_Y, BASE_Z + 1.0);
+    SetTimer("@Holds_Visit", 700, false);
+}
+
+forward @Holds_Visit();
+public @Holds_Visit() {
+    new
+        turning,
+        light,
+        Float:off
+    ;
+
+    Count(turning, light, off);
+    printf("[holds] by somebody %i turn as they are carried, %i do not, %.2f degrees off at the most", turning, light, off);
+    Check(light > 0 && light < CROWD / 2, "those beside somebody are carried, and not the rest");
+    Check(turning == 0, "none of a crowd turns with what carries it");
+    Check(off < 1.0, "they are shown turned as they are");
+    printf("[holds] DONE checks %i failures %i", gChecks, gFailures);
+    SendRconCommand("exit");
+}
+
+public OnNPCSpawn(npcid) {
+    NPC_SetInvulnerable(npcid);
+    NPC_SetPos(npcid, BASE_X + 200.0, BASE_Y, BASE_Z + 1.0);
+
+    return 1;
+}
+
+public OnGameModeInit() {
+    A3D_CreateStaticBox(60.0, 60.0, 1.0, BASE_X, BASE_Y, BASE_Z - 0.5);
+    A3D_CreateStaticBox(20.0, 20.0, 1.0, BASE_X, BASE_Y + 100.0, BASE_Z - 0.5);
+    A3D_CreateStaticBox(20.0, 20.0, 1.0, BASE_X + 200.0, BASE_Y, BASE_Z - 0.5);
+
+    for (new i; i != CROWD; ++i) {
+        gCrowd[i] = A3D_CreateObject(1220, BASE_X + (float(i % SIDE) - 4.5) * SPACE, BASE_Y + (float(i / SIDE) - 4.5) * SPACE, BASE_Z + 4.0, 0.0, 0.0, TURN, 10.0);
+    }
+
+    for (new i; i != FEW; ++i) {
+        gFew[i] = A3D_CreateObject(1220, BASE_X + 3.0 * float(i), BASE_Y + 100.0, BASE_Z + 4.0, 0.0, 0.0, TURN, 10.0);
+    }
+
+    gVisitor = NPC_Create("Visitor");
+    NPC_Spawn(gVisitor);
+
+    SetTimer("@Holds_Fall", 400, false);
+    SetTimer("@Holds_Rest", 4000, false);
+
+    return 1;
+}

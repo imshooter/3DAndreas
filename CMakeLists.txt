@@ -81,6 +81,8 @@ add_library(3DAndreasCore STATIC
     src/database.cpp
     src/discs.cpp
     src/geometry.cpp
+    src/holds.cpp
+    src/lines.cpp
     src/hull.cpp
     src/joints.cpp
     src/log.cpp

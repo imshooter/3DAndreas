@@ -3255,8 +3255,8 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
      * does not see what it is attached to, so whoever sees it gets the carrier first, or it is destroyed. The
      * ids of players are below `players`.
      */
-    forward @A3D_CarryDynamicObject(STREAMER_TAG_OBJECT:objectid, STREAMER_TAG_OBJECT:carrierid, Float:offsetX, Float:offsetY, Float:offsetZ, players);
-    public @A3D_CarryDynamicObject(STREAMER_TAG_OBJECT:objectid, STREAMER_TAG_OBJECT:carrierid, Float:offsetX, Float:offsetY, Float:offsetZ, players) {
+    forward @A3D_CarryDynamicObject(STREAMER_TAG_OBJECT:objectid, STREAMER_TAG_OBJECT:carrierid, Float:offsetX, Float:offsetY, Float:offsetZ, Float:rx, Float:ry, Float:rz, bool:turns, players);
+    public @A3D_CarryDynamicObject(STREAMER_TAG_OBJECT:objectid, STREAMER_TAG_OBJECT:carrierid, Float:offsetX, Float:offsetY, Float:offsetZ, Float:rx, Float:ry, Float:rz, bool:turns, players) {
         for (new i; i < players; ++i) {
             if (!IsPlayerConnected(i) || !Streamer_IsItemVisible(i, STREAMER_TYPE_OBJECT, objectid) || Streamer_IsItemVisible(i, STREAMER_TYPE_OBJECT, carrierid)) {
                 continue;
@@ -3275,7 +3275,7 @@ forward A3D_OnRouteAdvanced(playerid, Route:routeid, Float:remaining, A3D_TURN:t
             StopDynamicObject(objectid);
         }
 
-        AttachDynamicObjectToObject(objectid, _:carrierid, offsetX, offsetY, offsetZ, 0.0, 0.0, 0.0);
+        AttachDynamicObjectToObject(objectid, _:carrierid, offsetX, offsetY, offsetZ, rx, ry, rz, _:turns);
 
         return 1;
     }

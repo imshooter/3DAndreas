@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cstring>
 #include <initializer_list>
 #include <optional>
@@ -32,6 +33,11 @@ constexpr int HideGangZoneRPC = 120;
 constexpr int StopObjectRPC = 122;
 constexpr int DrunkLevelRPC = 35;
 constexpr int StatsPacket = 205;
+
+/**
+ * How many acknowledgements a second the server allows a player where nothing sets that.
+ */
+constexpr int UsualAcks = 3000;
 
 /**
  * What a client id of a square holds in the gang zone data of the player: no gang zone of the server
@@ -230,7 +236,10 @@ IPlayerObjectData* objectsOf(int playerid) {
  */
 class Silence final : SingleNetworkOutEventHandler {
 public:
-	Silence(std::initializer_list<int> rpcs) : rpcs_(rpcs) {
+	Silence(std::initializer_list<int> rpcs, const std::vector<int>& but = {}) : rpcs_(rpcs) {
+		for (int playerid : but) {
+			but_.set(size_t(playerid));
+		}
 		for (INetwork* network : omp::server().core->getNetworks()) {
 			for (int rpc : rpcs_) {
 				network->getPerRPCOutEventDispatcher().addEventHandler(this, rpc, EventPriority_Highest);
@@ -246,12 +255,13 @@ public:
 		}
 	}
 
-	bool onSend(IPlayer*, NetworkBitStream&) override {
-		return false;
+	bool onSend(IPlayer* player, NetworkBitStream&) override {
+		return player != nullptr && but_.test(size_t(player->getID()));
 	}
 
 private:
 	std::vector<int> rpcs_;
+	std::bitset<PLAYER_POOL_SIZE> but_;
 };
 
 IPlayerObject* copyOf(IPlayerObjectData& own, IBaseObject& object, Vector3 position) {
@@ -363,6 +373,18 @@ float ping(int playerid) {
 	omp::Server& s = omp::server();
 	IPlayer* player = s.players == nullptr ? nullptr : s.players->get(playerid);
 	return player != nullptr ? float(player->getPing()) / 1000.0f : 0.0f;
+}
+
+Queue queueOf(int playerid) {
+	omp::Server& s = omp::server();
+	IPlayer* player = s.players == nullptr ? nullptr : s.players->get(playerid);
+	INetwork* network = player != nullptr ? player->getNetworkData().network : nullptr;
+	if (network == nullptr) {
+		return {};
+	}
+	NetworkStats stats = network->getStatistics(player);
+	int* acks = s.core->getConfig().getInt("network.acks_limit");
+	return { int(stats.messageSendBuffer), float(stats.bitsPerSecond), float(acks != nullptr ? *acks : UsualAcks) };
 }
 
 bool hasVehicles() {
@@ -487,6 +509,12 @@ void placeObject(int objectid, Vector3 position, Vector3 rotation) {
 	}
 }
 
+void settleObject(int objectid, Vector3 position, Vector3 rotation) {
+	Silence silence{ StopObjectRPC, SetObjectPositionRPC, SetObjectRotationRPC };
+	stopObject(objectid);
+	placeObject(objectid, position, rotation);
+}
+
 void moveObject(int objectid, Vector3 target, Vector3 rotation, float speed) {
 	IObject* object = objectOf(objectid);
 	if (object != nullptr) {
@@ -508,11 +536,11 @@ void destroyObject(int objectid) {
 	}
 }
 
-void attachObject(int objectid, int carrierid, Vector3 offset) {
+void attachObject(int objectid, int carrierid, Vector3 offset, Vector3 tilt, bool turns) {
 	IObject* object = objectOf(objectid);
 	IObject* carrier = objectOf(carrierid);
 	if (object != nullptr && carrier != nullptr) {
-		object->attachToObject(*carrier, offset, Vector3(0.0f), true);
+		object->attachToObject(*carrier, offset, tilt, turns);
 	}
 }
 
@@ -525,6 +553,15 @@ void detachObject(int objectid, Vector3 position, Vector3 rotation) {
 			object->setRotation(GTAQuat(rotation));
 		}
 		object->resetAttachment();
+	}
+}
+
+void turnAttached(int objectid, Vector3 offset, Vector3 tilt, const std::vector<int>& players) {
+	IObject* object = objectOf(objectid);
+	IObject* carrier = object != nullptr ? objectOf(object->getAttachmentData().ID) : nullptr;
+	if (carrier != nullptr) {
+		Silence silence({ CreateObjectRPC }, players);
+		object->attachToObject(*carrier, offset, tilt, false);
 	}
 }
 

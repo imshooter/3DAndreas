@@ -30,11 +30,15 @@ constexpr double RamTime = 2.0;
 constexpr double LingerTime = 0.3;
 
 /**
- * The game takes what is carried for a wall, which hurts a player it comes at faster than `HarmSpeed` metres
- * a second, a ball too. Nobody runs faster than `FastestFeet`.
+ * Nobody runs faster than this many metres a second.
  */
-constexpr float HarmSpeed = 6.0f;
 constexpr float FastestFeet = 10.0f;
+
+/**
+ * What somebody on foot gets within `Beside` metres of in `Touching` seconds is taken to touch them.
+ */
+constexpr float Beside = 0.3f;
+constexpr float Touching = 0.35f;
 
 /**
  * A copy is made `OutOfSight`, for the game knocks away one that a moving object is in, and from then on goes
@@ -83,13 +87,47 @@ constexpr double SettleTime = 0.2;
 
 constexpr float ContactReach = 0.05f;
 
+/**
+ * Who is within `ToldWithin` metres of a body is told each move of it, and who is not once it is that much off
+ * what they are shown that they see it, `Noticed` metres for each one they are away. They are looked after
+ * every `FarEvery` seconds. Farther than `OutOfView` the game draws nothing, so there it is told as it rests.
+ */
+constexpr float ToldWithin = 60.0f;
+constexpr float Noticed = 0.1f / ToldWithin;
+constexpr float FarEvery = 0.1f;
+constexpr float OutOfView = 1000.0f;
+
+/**
+ * Who sees a body no farther than `JoinWithin` metres from where the others do is told the same moves again: more
+ * than that and it is inside of others on their screen, which the game throws apart. What is not on its way is
+ * brought there no faster than `JoinSpeed` metres a second, as fast as that looks from `JoinFrom` metres away, or
+ * in `JoinWhile` seconds. Who was just told a move of their own gets no other before that is due, unless they see
+ * the body `OwnWithin` metres from there.
+ */
+constexpr float JoinWithin = 0.1f;
+constexpr float OwnWithin = 0.2f;
+constexpr float JoinSpeed = 3.0f;
+constexpr float JoinFrom = 15.0f;
+constexpr float JoinWhile = 0.5f;
+
+/**
+ * How many messages a move takes, and to bring an object to where it is wherever it was.
+ */
+constexpr int MoveMessages = 2;
+constexpr int BringMessages = 4;
+
 bool has(const std::vector<int>& players, int playerid) {
 	return std::find(players.begin(), players.end(), playerid) != players.end();
 }
 
-bool watching(int playerid) {
+const Watcher* watcherOf(int playerid) {
 	const std::vector<Watcher>& watchers = state().watchers;
-	return std::any_of(watchers.begin(), watchers.end(), [playerid](const Watcher& watcher) { return watcher.playerid == playerid; });
+	auto found = std::find_if(watchers.begin(), watchers.end(), [playerid](const Watcher& watcher) { return watcher.playerid == playerid; });
+	return found == watchers.end() ? nullptr : &*found;
+}
+
+bool watching(int playerid) {
+	return watcherOf(playerid) != nullptr;
 }
 
 std::vector<int> onlookers(const Body& body) {
@@ -109,6 +147,23 @@ StandIn* standInOf(const Body& body, int playerid) {
 		return standIn.phys == index && standIn.playerid == playerid && standIn.stage != Stage::Leaves;
 	});
 	return found == standIns.end() ? nullptr : &*found;
+}
+
+Owed* owedTo(Body& body, int playerid) {
+	auto found = std::find_if(body.owed.begin(), body.owed.end(), [playerid](const Owed& owed) { return owed.playerid == playerid; });
+	return found == body.owed.end() ? nullptr : &*found;
+}
+
+void forgive(Body& body, int playerid) {
+	body.owed.erase(std::remove_if(body.owed.begin(), body.owed.end(), [playerid](const Owed& owed) { return owed.playerid == playerid; }), body.owed.end());
+}
+
+void owe(Body& body, int playerid, const Shown& shown, bool lost = false) {
+	std::vector<int>& owing = state().owing;
+	if (body.owed.empty() && !has(owing, slotOf(body))) {
+		owing.push_back(slotOf(body));
+	}
+	body.owed.push_back({ playerid, shown, lost });
 }
 
 void setApart(const Body& body) {
@@ -177,9 +232,14 @@ void bring(const Body& body, int playerid, int objectid, const Shown& shown) {
 	if (objectid != moverOf(body)) {
 		rest = copied(body, rest, turn);
 	}
+	Vector3 rotation = anglesOf(shown, turn);
+	if (objectid == moverOf(body)) {
+		rest.rotation = turnOfMover(body, rest.rotation);
+		rotation = turnOfMover(body, rotation);
+	}
 	host::tellStop(player, seen);
 	host::tellPlace(player, seen, rest.from);
-	host::tellTurn(player, seen, anglesOf(shown, turn));
+	host::tellTurn(player, seen, rotation);
 	if (!stands(shown) && rest.from != rest.target) {
 		host::tellMove(player, seen, rest.from, rest.target, rest.rotation, rest.toldSpeed(frameFor(body, playerid)));
 	}
@@ -222,9 +282,10 @@ void sendAway(const StandIn& standIn, const std::vector<int>& objectids) {
 }
 
 void takePlace(StandIn& standIn) {
-	const Body& body = *findBody(standIn.phys);
+	Body& body = *findBody(standIn.phys);
 	const Shown& shown = shownTo(body, standIn.playerid);
 	int mover = idFor(body, moverOf(body), standIn.playerid);
+	forgive(body, standIn.playerid);
 	if (mover >= 0) {
 		host::tellStop({ standIn.playerid, {} }, mover);
 	}
@@ -325,18 +386,39 @@ bool presses(const JPH::AABox& box, JPH::Vec3Arg from, JPH::Vec3Arg velocity, fl
 	return velocity.Length() > BumpSpeed && nears(box, from, velocity, wide, Pressing);
 }
 
+/**
+ * Who is on foot where a body may get to in `seconds`, or may get to it.
+ */
+std::vector<JPH::BodyID> onItsWay(const Body& body, JPH::Vec3Arg velocity, float seconds) {
+	const State& s = state();
+	JPH::Vec3 middle(s.system->GetBodyInterfaceNoLock().GetCenterOfMassPosition(body.id));
+	JPH::AABox around = JPH::AABox::sFromTwoPoints(middle, middle + velocity * seconds);
+	around.ExpandBy(JPH::Vec3::sReplicate(body.reach + Berth + FastestFeet * seconds));
+	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
+	s.system->GetBroadPhaseQuery().CollideAABox(around, found, onlyPlayerLayer(), {});
+	std::vector<JPH::BodyID> feet;
+	std::copy_if(found.mHits.begin(), found.mHits.end(), std::back_inserter(feet), [&](const JPH::BodyID& id) {
+		Kind kind = kindOf(recalledData(id));
+		return (kind == Kind::Player || kind == Kind::Actor) && s.bodyContexts[id.GetIndex()].matches({ body.world, body.interior });
+	});
+	return feet;
+}
+
 void addMover(Body& body, int playerid) {
 	Echo& echo = *body.echo;
 	if (has(echo.movers, playerid)) {
 		return;
 	}
-	Vector3 from = placeNow(echo.shown);
+	const Owed* owed = owedTo(body, playerid);
+	Vector3 from = placeNow(owed != nullptr ? owed->shown : echo.shown);
+	forgive(body, playerid);
 	if (glm::distance(from, placeNow(body.shown)) > Alike) {
 		Move move{ from, body.shown.to, body.shown.rotation, std::max(float(body.shown.sentAt + body.shown.duration - state().now), JoinTime), 0.0f };
 		const StandIn* standIn = standInOf(body, playerid);
 		if (standIn != nullptr && standIn->stage == Stage::Stands) {
 			tellOne(body, playerid, standIn->objectids.front(), copied(body, move, turnNow(echo.shown)), frameFor(body, playerid));
 		} else {
+			move.rotation = turnOfMover(body, move.rotation);
 			tellOne(body, playerid, moverOf(body), move, frameFor(body, playerid));
 		}
 	}
@@ -465,7 +547,107 @@ void tellOthers(Body& body, float elapsed) {
 }
 
 /**
- * Puts the objects of a body that came to rest there for the server too.
+ * How far off one way to show a body is from another `at` a time, by its place or its turn.
+ */
+float apartAt(const Body& body, const Shown& one, const Shown& other, double at, bool turns = true) {
+	float turned = !turns || body.light || body.round ? 0.0f : angleBetween(turnAt(one, at), turnAt(other, at)) * body.lever;
+	return std::max(glm::distance(placeAt(one, at), placeAt(other, at)), turned);
+}
+
+/**
+ * How much of what a player is owed of a body `far` from them they would notice before they are looked after
+ * again, or nothing.
+ */
+float noticed(const Body& body, const Owed& owed, float far) {
+	const Shown& shown = shownTo(body, owed.playerid);
+	double now = state().now;
+	float off = owed.lost ? FLT_MAX : std::max(apartAt(body, owed.shown, shown, now), apartAt(body, owed.shown, shown, now + FarEvery, false));
+	return off > std::max(Noticed * far, now < owed.nextAt ? OwnWithin : 0.0f) ? off / std::max(far, 1.0f) : 0.0f;
+}
+
+/**
+ * How many metres a second a player may see a body go that is `off` from its place and `far` from them.
+ */
+float joinPace(float far, float off = 0.0f) {
+	return std::max(JoinSpeed * std::max(far / JoinFrom, 1.0f), off / JoinWhile);
+}
+
+/**
+ * Tells a player what they are owed of a body, which goes on from where they see it. Who `may` join the others and
+ * sees it about where they do is owed nothing from then on. Who has a connection for a `load` times less than there
+ * is to tell gets longer moves.
+ */
+bool pay(Body& body, int playerid, float far, bool may, float load) {
+	Owed& owed = *owedTo(body, playerid);
+	const Shown& shown = shownTo(body, playerid);
+	float off = apartAt(body, owed.shown, shown, state().now);
+	if (!owed.lost && stands(shown) && stands(owed.shown) && off < Alike) {
+		forgive(body, playerid);
+		return true;
+	}
+	bool goes = body.echo == nullptr && body.every > 0.0f;
+	if (!owed.lost && !goes && !stands(owed.shown) && glm::distance(owed.shown.to, shown.to) < Alike) {
+		return true;
+	}
+	bool joins = may && (owed.lost || off < JoinWithin);
+	float pace = joinPace(far, off);
+	if (!takeRoom(playerid, owed.lost ? BringMessages : MoveMessages)) {
+		return false;
+	}
+	if (owed.lost) {
+		bring(body, playerid, moverOf(body), shown);
+		owed.shown = shown;
+		owed.lost = false;
+	} else if (goes && !joins && far < ToldWithin) {
+		owed.nextAt = state().now + moveOwn(body, owed.shown, std::max(load, 1.0f), pace);
+	} else {
+		float seconds = std::max({ float(shown.sentAt + shown.duration - state().now), JoinTime, off / pace });
+		move(body, owed.shown, shown.to, seconds, shown.heading);
+	}
+	if (joins) {
+		forgive(body, playerid);
+	}
+	return true;
+}
+
+/**
+ * Who is told the next move of a body that they are `shown`, of all `but` some. The rest are owed it. Who was owed
+ * others and still sees the body about there goes on with this one.
+ */
+std::vector<int> whoHears(Body& body, const Shown& shown, const std::vector<int>& but) {
+	const State& s = state();
+	std::vector<uint8_t> out(s.playerThere.size(), 0);
+	for (int playerid : but) {
+		out[size_t(playerid)] = 1;
+	}
+	Vector3 place = placeNow(shown);
+	std::vector<int> players;
+	for (const Owed& owed : body.owed) {
+		out[size_t(owed.playerid)] = 1;
+		const Watcher* watcher = watcherOf(owed.playerid);
+		if (body.echo == nullptr && !owed.lost && watcher != nullptr && glm::distance(watcher->position, place) < ToldWithin && apartAt(body, owed.shown, shown, s.now) < JoinWithin && takeRoom(owed.playerid, MoveMessages)) {
+			players.push_back(owed.playerid);
+		}
+	}
+	for (int playerid : players) {
+		forgive(body, playerid);
+	}
+	for (const Watcher& watcher : s.watchers) {
+		if (out[size_t(watcher.playerid)] != 0) {
+			continue;
+		}
+		if (!body.split || (glm::distance(watcher.position, place) < ToldWithin && takeRoom(watcher.playerid, MoveMessages))) {
+			players.push_back(watcher.playerid);
+		} else {
+			owe(body, watcher.playerid, shown);
+		}
+	}
+	return players;
+}
+
+/**
+ * Puts the objects of a body that came to rest there for the server too, and for who was not told of it. Who sees
+ * it may still see it on its way, later than was worked out, so to them it goes there.
  */
 void settle(Body& body) {
 	const State& s = state();
@@ -474,12 +656,43 @@ void settle(Body& body) {
 	if (copied || body.every > 0.0f || s.now < body.shown.sentAt + body.shown.duration + SettleTime) {
 		return;
 	}
-	if (body.sync == Sync::Script) {
-		moveStreamed(body, moverOf(body), body.shown.to, 0.0f, body.shown.rotation, 0.0f);
-	} else {
-		host::stopObject(moverOf(body));
-		host::placeObject(moverOf(body), body.shown.to, body.shown.rotation);
+	int objectid = moverOf(body);
+	Vector3 rotation = turnOfMover(body, body.shown.rotation);
+	std::vector<int> players;
+	std::vector<std::pair<int, float>> seeing;
+	for (const Owed& owed : body.owed) {
+		const Watcher* watcher = watcherOf(owed.playerid);
+		float far = watcher != nullptr ? glm::distance(watcher->position, body.shown.to) : FLT_MAX;
+		if (far > OutOfView) {
+			players.push_back(owed.playerid);
+		} else if (s.now < owed.nextAt || noticed(body, owed, far) > 0.0f) {
+			return;
+		} else {
+			seeing.emplace_back(owed.playerid, joinPace(far));
+		}
 	}
+	for (int playerid = 0; playerid != int(s.playerThere.size()); ++playerid) {
+		if (s.playerThere[size_t(playerid)] == 0) {
+			players.push_back(playerid);
+		}
+	}
+	if (body.sync == Sync::Script) {
+		moveStreamed(body, objectid, body.shown.to, 0.0f, rotation, 0.0f);
+	} else {
+		host::settleObject(objectid, body.shown.to, rotation);
+		for (int playerid : players) {
+			host::Audience player{ playerid, {} };
+			host::tellStop(player, objectid);
+			host::tellPlace(player, objectid, body.shown.to);
+			host::tellTurn(player, objectid, rotation);
+		}
+		for (auto [playerid, pace] : seeing) {
+			host::Audience player{ playerid, {} };
+			host::tellStop(player, objectid);
+			host::tellMove(player, objectid, body.shown.to, body.shown.to, rotation, pace);
+		}
+	}
+	body.owed.clear();
 	body.adrift = false;
 }
 
@@ -509,6 +722,13 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 	if (!streamed && !host::objectExists(objectid)) {
 		return;
 	}
+	Move own = move;
+	own.rotation = turnOfMover(body, move.rotation);
+	auto alone = std::find_if(body.owed.begin(), body.owed.end(), [&shown](const Owed& owed) { return &owed.shown == &shown; });
+	if (alone != body.owed.end()) {
+		tellOne(body, alone->playerid, objectid, own, frameFor(body, alone->playerid));
+		return;
+	}
 	host::Audience others;
 	for (StandIn& standIn : s.standIns) {
 		if (standIn.phys != slotOf(body)) {
@@ -525,42 +745,94 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 			others.but.push_back(standIn.playerid);
 		}
 	}
-	if (echo == nullptr && others.but.empty() && !body.adrift) {
+	bool moves = echo != nullptr && &shown == &body.shown;
+	if (echo != nullptr && !moves) {
+		std::copy_if(echo->movers.begin(), echo->movers.end(), std::back_inserter(others.but), [&](int playerid) { return !has(others.but, playerid); });
+	}
+	std::vector<int> hearers = moves ? std::vector<int>() : whoHears(body, shown, others.but);
+	bool all = body.owed.empty();
+	if (echo == nullptr && others.but.empty() && all && !body.adrift) {
 		if (streamed) {
-			moveStreamed(body, objectid, move.target, move.toldSpeed(frameOfAll(body)), move.rotation, move.ahead);
+			moveStreamed(body, objectid, own.target, own.toldSpeed(frameOfAll(body)), own.rotation, own.ahead);
 			return;
 		}
-		if (move.ahead > 0.0f) {
-			host::shiftObject(objectid, move.from);
+		if (own.ahead > 0.0f) {
+			host::shiftObject(objectid, own.from);
 		}
 		// One that still goes for a client and no longer for the server would leap to the end of its last move.
 		host::stopObject(objectid);
-		host::moveObject(objectid, move.target, move.rotation, move.toldSpeed(frameOfAll(body)));
-		if (move.ahead > 0.0f) {
-			host::shiftObject(objectid, move.from + (move.target - move.from) * move.ahead);
+		host::moveObject(objectid, own.target, own.rotation, own.toldSpeed(frameOfAll(body)));
+		if (own.ahead > 0.0f) {
+			host::shiftObject(objectid, own.from + (own.target - own.from) * own.ahead);
 		}
 		return;
 	}
 	body.adrift = true;
 	setApart(body);
-	if (echo != nullptr && &shown == &body.shown) {
+	if (moves) {
 		for (int playerid : echo->movers) {
 			if (!has(others.but, playerid)) {
-				tellOne(body, playerid, objectid, move, frameFor(body, playerid));
+				tellOne(body, playerid, objectid, own, frameFor(body, playerid));
 			}
 		}
 		return;
 	}
-	if (echo != nullptr) {
-		std::copy_if(echo->movers.begin(), echo->movers.end(), std::back_inserter(others.but), [&](int playerid) { return !has(others.but, playerid); });
-	}
-	if (!streamed) {
-		tell(others, objectid, move, frameOfAll(body, others.but));
+	if (!streamed && all) {
+		tell(others, objectid, own, frameOfAll(body, others.but));
 		return;
 	}
-	for (int playerid : onlookers(body)) {
-		if (!has(others.but, playerid)) {
-			tellOne(body, playerid, objectid, move, frameFor(body, playerid));
+	for (int playerid : hearers) {
+		tellOne(body, playerid, objectid, own, frameFor(body, playerid));
+	}
+}
+
+void tellOwed() {
+	State& s = state();
+	s.owing.erase(std::remove_if(s.owing.begin(), s.owing.end(), [&s](int index) { return !s.bodies[size_t(index)].used || s.bodies[size_t(index)].owed.empty(); }), s.owing.end());
+	if (s.owing.empty()) {
+		return;
+	}
+	struct Debt {
+		int playerid;
+		int index;
+		float seen;
+		float far;
+	};
+	std::vector<Debt> debts;
+	std::vector<const Watcher*> watchers(s.playerThere.size(), nullptr);
+	std::vector<float> wants(s.playerThere.size(), 0.0f);
+	for (const Watcher& watcher : s.watchers) {
+		watchers[size_t(watcher.playerid)] = &watcher;
+	}
+	const int every = std::max(int(FarEvery * s.settings.rate), 1);
+	s.farTurn = (s.farTurn + 1) % every;
+	for (int index : s.owing) {
+		const Body& body = s.bodies[size_t(index)];
+		Vector3 place = placeNow(body.shown);
+		for (const Owed& owed : body.owed) {
+			const Watcher* watcher = watchers[size_t(owed.playerid)];
+			if (watcher == nullptr) {
+				continue;
+			}
+			float far = glm::distance(watcher->position, place);
+			bool near = far < ToldWithin;
+			if (!near && (owed.playerid % every != s.farTurn || far > OutOfView)) {
+				continue;
+			}
+			debts.push_back({ owed.playerid, index, noticed(body, owed, far), far });
+			wants[size_t(owed.playerid)] += near && body.every > 0.0f ? 1.0f / body.every : 0.0f;
+		}
+	}
+	std::sort(debts.begin(), debts.end(), [](const Debt& first, const Debt& second) { return first.playerid != second.playerid ? first.playerid < second.playerid : first.seen > second.seen; });
+	int full = -1;
+	for (const Debt& debt : debts) {
+		if (debt.playerid == full) {
+			continue;
+		}
+		float load = wants[size_t(debt.playerid)] / movesFor(debt.playerid);
+		bool may = debt.far < ToldWithin && load <= 1.0f;
+		if (((may && s.bodies[size_t(debt.index)].every <= 0.0f) || debt.seen > 0.0f) && !pay(s.bodies[size_t(debt.index)], debt.playerid, debt.far, may, load)) {
+			full = debt.playerid;
 		}
 	}
 }
@@ -577,9 +849,11 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 	JPH::Quat back = turn.Conjugated();
 	JPH::RVec3 middle = toJoltPoint(vehicle.position) + turn * shape->GetCenterOfMass();
 	JPH::Vec3 pace(velocity.x, velocity.y, velocity.z);
-	for (int index : s.carriedBodies) {
+	std::vector<int> movable = s.carriedBodies;
+	movable.insert(movable.end(), s.looseBodies.begin(), s.looseBodies.end());
+	for (int index : movable) {
 		Body& body = s.bodies[size_t(index)];
-		if (body.hinge != InvalidJoint || !around.matches({ body.world, body.interior })) {
+		if (!body.used || body.hinge != InvalidJoint || !around.matches({ body.world, body.interior })) {
 			continue;
 		}
 		JPH::Vec3 from(bodies.GetCenterOfMassPosition(body.id) - middle);
@@ -587,6 +861,7 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 		if (!nears(shape->GetLocalBounds(), back * from, comes, body.reach + Berth) || !gameMoves(body.shownModel)) {
 			continue;
 		}
+		body.nearUntil = s.now + FreeTime;
 		if (s.now < body.heldUntil && pace.Length() >= PushSpeed) {
 			body.heldUntil = std::max(body.heldUntil, s.now + FreeTime);
 		} else {
@@ -602,20 +877,12 @@ void spare() {
 	for (int index : s.carriedBodies) {
 		Body& body = s.bodies[size_t(index)];
 		JPH::Vec3 velocity = bodies.GetLinearVelocity(body.id);
-		if (velocity.Length() < HarmSpeed || body.hinge != InvalidJoint || !gameMoves(body.shownModel)) {
+		if (velocity.Length() < HarmSpeed || body.light || body.hinge != InvalidJoint || !gameMoves(body.shownModel)) {
 			continue;
 		}
 		JPH::RVec3 middle = bodies.GetCenterOfMassPosition(body.id);
-		JPH::AABox around = JPH::AABox::sFromTwoPoints(JPH::Vec3(middle), JPH::Vec3(middle) + velocity * Approach);
-		around.ExpandBy(JPH::Vec3::sReplicate(body.reach + Berth + FastestFeet * Approach));
-		JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
-		s.system->GetBroadPhaseQuery().CollideAABox(around, found, onlyPlayerLayer(), {});
-		for (const JPH::BodyID& id : found.mHits) {
+		for (const JPH::BodyID& id : onItsWay(body, velocity, Approach)) {
 			uint64_t data = recalledData(id);
-			Kind kind = kindOf(data);
-			if ((kind != Kind::Player && kind != Kind::Actor) || !s.bodyContexts[id.GetIndex()].matches({ body.world, body.interior })) {
-				continue;
-			}
 			JPH::Vec3 from(middle - bodies.GetCenterOfMassPosition(id));
 			JPH::Vec3 way = (ped.GetClosestPoint(from) - from).NormalizedOr(JPH::Vec3::sZero());
 			JPH::Vec3 comes = velocity - bodies.GetLinearVelocity(id);
@@ -624,13 +891,29 @@ void spare() {
 				continue;
 			}
 			bool pressing = presses(ped, from, comes, body.reach);
-			if (kind == Kind::Actor) {
+			if (kindOf(data) == Kind::Actor) {
 				standAside(body, pressing);
 			} else if (watching(indexOf(data))) {
 				giveCopies(body, { indexOf(data) }, pressing);
 			}
 		}
 	}
+}
+
+bool meetsSomeone(const Body& body, float wide) {
+	const State& s = state();
+	if (s.now < std::max(body.nearUntil, body.heldUntil)) {
+		return true;
+	}
+	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
+	JPH::Vec3 velocity = bodies.GetLinearVelocity(body.id);
+	std::vector<JPH::BodyID> feet = onItsWay(body, velocity, Touching);
+	return std::any_of(feet.begin(), feet.end(), [&](const JPH::BodyID& id) {
+		uint64_t data = recalledData(id);
+		float soon = Touching + (kindOf(data) == Kind::Player ? host::ping(indexOf(data)) : 0.0f);
+		JPH::Vec3 from(bodies.GetCenterOfMassPosition(body.id) - bodies.GetCenterOfMassPosition(id));
+		return nears(pedShape()->GetLocalBounds(), from, velocity - bodies.GetLinearVelocity(id), body.reach + Beside + wide, soon);
+	});
 }
 
 void standAside(const Body& body, bool pressing) {
@@ -709,6 +992,7 @@ void updateViews(double elapsed) {
 void uniteViews(Body& body) {
 	State& s = state();
 	body.echo.reset();
+	body.owed.clear();
 	for (StandIn& standIn : s.standIns) {
 		if (standIn.phys == slotOf(body) && standIn.stage != Stage::Leaves) {
 			leave(standIn);
@@ -716,9 +1000,53 @@ void uniteViews(Body& body) {
 	}
 }
 
+void rememberViews(Body& body) {
+	body.behind.clear();
+	Vector3 place = placeNow(body.shown);
+	auto add = [&body, place](int playerid, const Shown& shown) {
+		const Watcher* watcher = watcherOf(playerid);
+		Vector3 off = placeNow(shown) - place;
+		if (watcher != nullptr && glm::length(off) > std::max(Noticed * glm::distance(watcher->position, place), Alike)) {
+			body.behind.push_back({ playerid, off });
+		}
+	};
+	for (const Owed& owed : body.owed) {
+		if (!owed.lost) {
+			add(owed.playerid, owed.shown);
+		}
+	}
+	if (body.echo != nullptr && glm::distance(placeNow(body.echo->shown), place) > Alike) {
+		for (const Watcher& watcher : state().watchers) {
+			if (owedTo(body, watcher.playerid) == nullptr) {
+				add(watcher.playerid, shownTo(body, watcher.playerid));
+			}
+		}
+	}
+	uniteViews(body);
+}
+
+void partViews(Body& body) {
+	for (const Behind& behind : body.behind) {
+		int seen = idFor(body, moverOf(body), behind.playerid);
+		if (seen < 0) {
+			continue;
+		}
+		Shown shown = body.shown;
+		shown.from = shown.to = placeNow(shown) + behind.off;
+		host::tellPlace({ behind.playerid, {} }, seen, shown.to);
+		owe(body, behind.playerid, shown);
+		body.adrift = true;
+		setApart(body);
+	}
+	body.behind.clear();
+}
+
 void forgetViewer(int playerid) {
 	State& s = state();
 	s.standIns.erase(std::remove_if(s.standIns.begin(), s.standIns.end(), [playerid](const StandIn& standIn) { return standIn.playerid == playerid; }), s.standIns.end());
+	for (int index : s.owing) {
+		forgive(s.bodies[size_t(index)], playerid);
+	}
 	for (int index : s.apart) {
 		Body* body = findBody(index);
 		if (body != nullptr && body->echo != nullptr) {
@@ -735,9 +1063,10 @@ void forgetViewer(int playerid) {
 void greetViewer(int playerid) {
 	State& s = state();
 	for (int index : s.apart) {
-		const Body* body = findBody(index);
+		Body* body = findBody(index);
 		if (body != nullptr && body->adrift) {
-			bring(*body, playerid, moverOf(*body), shownTo(*body, playerid));
+			forgive(*body, playerid);
+			owe(*body, playerid, shownTo(*body, playerid), true);
 		}
 	}
 }

@@ -1383,7 +1383,7 @@ void step(double elapsed) {
 	if (s.lookAround) {
 		s.lookDue = s.now + LookEvery;
 	}
-	s.lookOut = !s.carriedBodies.empty() && s.now >= s.lookOutDue;
+	s.lookOut = (!s.carriedBodies.empty() || !s.looseBodies.empty()) && s.now >= s.lookOutDue;
 	if (s.lookOut) {
 		s.lookOutDue = s.now + LookOutEvery;
 	}
@@ -1395,6 +1395,7 @@ void step(double elapsed) {
 	if (s.lookOut) {
 		spare();
 	}
+	tendHolds();
 	applyAccelerations();
 	applyBuoyancy(delta);
 	applyTravel(delta);
@@ -1414,6 +1415,7 @@ void step(double elapsed) {
 		}
 		breakJoints();
 		finishRests();
+		tellOwed();
 		returnShot();
 		s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 		dispatchEvents();
@@ -1429,7 +1431,9 @@ void step(double elapsed) {
 	}
 	s.struckDoors.clear();
 	syncBodies();
+	turnHeld();
 	finishRests();
+	tellOwed();
 	returnShot();
 	s.milliseconds += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 	dispatchEvents();

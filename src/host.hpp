@@ -122,6 +122,18 @@ int playerVehicle(int playerid);
 float ping(int playerid);
 
 /**
+ * What waits to be sent to a player: how many messages, how many bits a second their connection is given, and how
+ * many messages a second the server lets them acknowledge.
+ */
+struct Queue {
+	int waiting = 0;
+	float bits = 0.0f;
+	float acks = 0.0f;
+};
+
+Queue queueOf(int playerid);
+
+/**
  * Whether the server has vehicles, actors and objects at all.
  */
 bool hasVehicles();
@@ -171,18 +183,28 @@ void placeObject(int objectid, Vector3 position, Vector3 rotation);
 void moveObject(int objectid, Vector3 target, Vector3 rotation, float speed);
 
 /**
+ * Puts an object somewhere for the server, which no client hears of.
+ */
+void settleObject(int objectid, Vector3 position, Vector3 rotation);
+
+/**
  * Put an object elsewhere on its way without stopping it.
  */
 void shiftObject(int objectid, Vector3 position);
 void destroyObject(int objectid);
 
 /**
- * Have an object go where another does, `offset` from it by its axes and turned as it is, or stand by
- * itself again at a place. The clients make it again for either and miss it for one frame. Only where the
- * server `tellsApart`.
+ * Have an object go where another does, `offset` from it by its axes and `tilt`ed, or stand by itself again at
+ * a place. One that `turns` does so as the other one does, or else it is always turned as it is made. The
+ * clients make it again for either, after they drew the one they had. Only where the server `tellsApart`.
  */
-void attachObject(int objectid, int carrierid, Vector3 offset);
+void attachObject(int objectid, int carrierid, Vector3 offset, Vector3 tilt, bool turns);
 void detachObject(int objectid, Vector3 position, Vector3 rotation);
+
+/**
+ * Turn an object that goes along with another without its turns. Only `players` are told.
+ */
+void turnAttached(int objectid, Vector3 offset, Vector3 tilt, const std::vector<int>& players);
 
 /**
  * Whether the server can tell some players of an object what the others do not hear.

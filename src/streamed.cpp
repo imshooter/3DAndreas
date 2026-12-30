@@ -56,12 +56,12 @@ int makeStreamedCarrier(const Body& body, int modelid, Vector3 position, Vector3
 	return carrierid > 0 ? int(carrierid) | StreamedObject : -1;
 }
 
-bool carryStreamed(const Body& body, Vector3 offset) {
+bool carryStreamed(const Body& body, Vector3 offset, Vector3 tilt, bool turns) {
 	int players = 0;
 	for (const Watcher& watcher : state().watchers) {
 		players = std::max(players, watcher.playerid + 1);
 	}
-	return ask(body, "@A3D_CarryDynamicObject", { itemOf(body.objectid), itemOf(body.carrierid), amx_ftoc(offset.x), amx_ftoc(offset.y), amx_ftoc(offset.z), players }) != 0;
+	return ask(body, "@A3D_CarryDynamicObject", { itemOf(body.objectid), itemOf(body.carrierid), amx_ftoc(offset.x), amx_ftoc(offset.y), amx_ftoc(offset.z), amx_ftoc(tilt.x), amx_ftoc(tilt.y), amx_ftoc(tilt.z), turns, players }) != 0;
 }
 
 void letGoStreamed(const Body& body, Vector3 position, Vector3 rotation) {

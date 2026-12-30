@@ -65,10 +65,17 @@ bool turnsAside(const Body& body) {
 }
 
 /**
+ * How a body is turned as the clients make it anew: as they show it, or as it is when they did not show it turn.
+ */
+JPH::Quat turnAnew(const Body& body) {
+	return body.light ? state().system->GetBodyInterfaceNoLock().GetRotation(body.id) : turnNow(body.shown);
+}
+
+/**
  * Where `point` of the object of a body is as it is shown now, which is not quite where the body is.
  */
 Vector3 shownPoint(const Body& body, JPH::Vec3Arg point) {
-	JPH::Vec3 apart = turnNow(body.shown) * (point - body.pivot);
+	JPH::Vec3 apart = turnAnew(body) * (point - body.pivot);
 	return placeNow(body.shown) + Vector3(apart.GetX(), apart.GetY(), apart.GetZ());
 }
 
@@ -79,6 +86,7 @@ void dropCarrier(Body& body) {
 		return;
 	}
 	body.carrierid = -1;
+	body.light = false;
 	s.carriedBodies.erase(std::remove(s.carriedBodies.begin(), s.carriedBodies.end(), slotOf(body)), s.carriedBodies.end());
 	if (body.sync != Sync::Script) {
 		disown(carrierid);
@@ -88,15 +96,23 @@ void dropCarrier(Body& body) {
 }
 
 /**
+ * How a carrier is turned: as what it holds, or not at all when that is held light.
+ */
+Vector3 turnOfCarrier(const Body& body, bool light) {
+	return light ? Vector3(0.0f) : anglesOf(body.shown, turnAnew(body));
+}
+
+/**
  * Makes the carrier of a body, where its moves are of.
  */
-bool makeCarrier(Body& body) {
-	uniteViews(body);
+bool makeCarrier(Body& body, bool light) {
+	rememberViews(body);
 	Vector3 place = shownPoint(body, placeOfMoves(body));
-	Vector3 rotation = anglesOf(body.shown, turnNow(body.shown));
+	Vector3 rotation = turnOfCarrier(body, light);
 	bool streamed = body.sync == Sync::Script;
 	int carrierid = streamed ? makeStreamedCarrier(body, CarrierModel, place, rotation) : host::createObject(CarrierModel, place, rotation, 0.0f);
 	if (carrierid < 0) {
+		partViews(body);
 		return false;
 	}
 	body.carrierid = carrierid;
@@ -108,40 +124,30 @@ bool makeCarrier(Body& body) {
 }
 
 /**
- * Has a body go along with the carrier just made for it.
+ * Has a body go along with its carrier, which was just made or put there for it.
  */
-void takeAlong(Body& body) {
+void takeAlong(Body& body, bool light) {
 	State& s = state();
 	JPH::Vec3 pivot = placeOfMoves(body);
+	JPH::Quat turn = turnAnew(body);
 	Vector3 place = shownPoint(body, pivot);
-	Vector3 rotation = anglesOf(body.shown, turnNow(body.shown));
-	Vector3 offset(-pivot.GetX(), -pivot.GetY(), -pivot.GetZ());
+	Vector3 rotation = anglesOf(body.shown, turn);
+	JPH::Vec3 apart = light ? turn * -pivot : -pivot;
+	Vector3 offset(apart.GetX(), apart.GetY(), apart.GetZ());
+	Vector3 tilt = light ? toTilt(turn) : Vector3(0.0f);
 	if (body.sync == Sync::Object) {
-		host::attachObject(body.objectid, body.carrierid, offset);
-	} else if (!carryStreamed(body, offset)) {
+		host::attachObject(body.objectid, body.carrierid, offset, tilt, !light);
+	} else if (!carryStreamed(body, offset, tilt, !light)) {
 		dropCarrier(body);
 		s.streamedAfter = s.now + StreamedRetry;
 		s.carriersShort = true;
 		return;
 	}
 	body.pivot = pivot;
+	body.light = light;
 	body.adrift = false;
 	restShown(body, place, rotation);
-}
-
-/**
- * Has the moves of a carried body be of another place of it.
- */
-void moveCarrier(Body& body) {
-	if (body.sync == Sync::Script) {
-		letGo(body);
-		carry({ slotOf(body) });
-		return;
-	}
-	uniteViews(body);
-	host::stopObject(body.carrierid);
-	host::placeObject(body.carrierid, shownPoint(body, placeOfMoves(body)), anglesOf(body.shown, turnNow(body.shown)));
-	takeAlong(body);
+	partViews(body);
 }
 
 }
@@ -156,30 +162,77 @@ bool wantsCarrier(const Body& body) {
 }
 
 void letGo(Body& body) {
-	uniteViews(body);
+	rememberViews(body);
 	Vector3 place = shownPoint(body, JPH::Vec3::sZero());
-	Vector3 rotation = anglesOf(body.shown, turnNow(body.shown));
+	Vector3 rotation = anglesOf(body.shown, turnAnew(body));
 	if (body.sync == Sync::Script) {
 		letGoStreamed(body, place, rotation);
 	} else {
 		host::detachObject(body.objectid, place, rotation);
 	}
 	dropCarrier(body);
+	body.loose = false;
 	body.adrift = false;
 	restShown(body, place, rotation);
+	partViews(body);
 }
 
-void carry(const std::vector<int>& indices) {
+void letLoose(Body& body) {
+	letGo(body);
+	body.loose = true;
+	state().looseBodies.push_back(slotOf(body));
+}
+
+void carry(const std::vector<int>& indices, bool light) {
 	State& s = state();
 	std::vector<int> made;
 	for (int index : indices) {
-		if (makeCarrier(s.bodies[size_t(index)])) {
+		Body& body = s.bodies[size_t(index)];
+		body.loose = false;
+		if (makeCarrier(body, light)) {
 			made.push_back(index);
 		}
 	}
 	for (int index : made) {
-		takeAlong(s.bodies[size_t(index)]);
+		takeAlong(s.bodies[size_t(index)], light);
 	}
+}
+
+void holdAnew(Body& body, bool light) {
+	rememberViews(body);
+	Vector3 place = shownPoint(body, placeOfMoves(body));
+	Vector3 rotation = turnOfCarrier(body, light);
+	if (body.sync == Sync::Script) {
+		moveStreamed(body, body.carrierid, place, 0.0f, rotation, 0.0f);
+	} else {
+		host::stopObject(body.carrierid);
+		host::placeObject(body.carrierid, place, rotation);
+	}
+	takeAlong(body, light);
+}
+
+void turnAlong(Body& body, JPH::QuatArg turn, float within) {
+	Shown& shown = body.shown;
+	shown.rotation = anglesOf(shown, turn);
+	shown.heading = shown.turnedFrom = toJolt(shown.rotation);
+	if (body.echo != nullptr) {
+		body.echo->shown.rotation = shown.rotation;
+		body.echo->shown.heading = body.echo->shown.turnedFrom = shown.heading;
+	}
+	JPH::Vec3 apart = turn * -body.pivot;
+	Vector3 offset(apart.GetX(), apart.GetY(), apart.GetZ());
+	if (body.sync == Sync::Script) {
+		carryStreamed(body, offset, toTilt(turn), false);
+		return;
+	}
+	std::vector<int> players;
+	for (const Watcher& watcher : state().watchers) {
+		bool sees = glm::distance(watcher.position, placeNow(shown)) < within;
+		if (sees && (within == FLT_MAX || takeRoom(watcher.playerid, 1))) {
+			players.push_back(watcher.playerid);
+		}
+	}
+	host::turnAttached(body.objectid, offset, toTilt(turn), players);
 }
 
 bool gameMoves(int modelid) {
@@ -224,6 +277,7 @@ void hideBody(Body& body) {
 	int objectid = body.objectid;
 	body.sync = Sync::None;
 	body.objectid = -1;
+	body.loose = false;
 	body.adrift = false;
 	disown(objectid);
 	host::destroyObject(objectid);
@@ -238,9 +292,10 @@ void regrip(Body& body) {
 		if (body.carrierid >= 0) {
 			letGo(body);
 		}
-	} else if (body.carrierid >= 0 && !placeOfMoves(body).IsClose(body.pivot)) {
-		moveCarrier(body);
-	} else if (body.carrierid < 0) {
+		body.loose = false;
+	} else if (body.carrierid >= 0 && (body.light ? hangs(body) : !placeOfMoves(body).IsClose(body.pivot))) {
+		holdAnew(body, false);
+	} else if (body.carrierid < 0 && (!body.loose || hangs(body))) {
 		std::vector<int> one{ slotOf(body) };
 		if (gameMoves(body.shownModel) || !plentyFor(one)) {
 			state().freshBodies.push_back(one.front());
@@ -250,8 +305,16 @@ void regrip(Body& body) {
 	}
 }
 
+bool hangs(const Body& body) {
+	return body.hinge != InvalidJoint || body.ropes > 0;
+}
+
 int moverOf(const Body& body) {
 	return body.carrierid >= 0 ? body.carrierid : body.objectid;
+}
+
+Vector3 turnOfMover(const Body& body, Vector3 rotation) {
+	return body.light ? Vector3(0.0f) : rotation;
 }
 
 void loseObject(int objectid) {
@@ -276,6 +339,8 @@ void loseObject(int objectid) {
 	body->sync = Sync::None;
 	body->objectid = -1;
 	body->carrierid = -1;
+	body->light = false;
+	body->loose = false;
 	body->adrift = false;
 	body->pivot = JPH::Vec3::sZero();
 	s.orphans.push_back(index);

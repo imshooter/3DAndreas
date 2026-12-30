@@ -378,6 +378,10 @@ float ping(int playerid) {
 	return float(call(Native::GetPlayerPing, { playerid })) / 1000.0f;
 }
 
+Queue queueOf(int) {
+	return {};
+}
+
 bool aim(int playerid, AimView& view) {
 	PlayerView player;
 	if (!host::player(playerid, player)) {
@@ -496,6 +500,11 @@ void placeObject(int objectid, Vector3 position, Vector3 rotation) {
 	call(Native::SetObjectRot, { objectid, toCell(rotation.x), toCell(rotation.y), toCell(rotation.z) });
 }
 
+void settleObject(int objectid, Vector3 position, Vector3 rotation) {
+	stopObject(objectid);
+	placeObject(objectid, position, rotation);
+}
+
 void moveObject(int objectid, Vector3 target, Vector3 rotation, float speed) {
 	call(Native::MoveObject, { objectid, toCell(target.x), toCell(target.y), toCell(target.z), toCell(speed), toCell(rotation.x), toCell(rotation.y), toCell(rotation.z) });
 }
@@ -514,10 +523,13 @@ void destroyObject(int objectid) {
 	s.objects.erase(found);
 }
 
-void attachObject(int, int, Vector3) {
+void attachObject(int, int, Vector3, Vector3, bool) {
 }
 
 void detachObject(int, Vector3, Vector3) {
+}
+
+void turnAttached(int, Vector3, Vector3, const std::vector<int>&) {
 }
 
 bool tellsApart() {

@@ -653,6 +653,15 @@ Vector3 toEuler(JPH::QuatArg rotation) {
 	return Vector3(wrapDegrees(euler.x), wrapDegrees(euler.y), wrapDegrees(euler.z));
 }
 
+Vector3 toTilt(JPH::QuatArg rotation) {
+	JPH::Mat44 turn = JPH::Mat44::sRotation(rotation);
+	float side = std::clamp(turn(0, 2), -1.0f, 1.0f);
+	bool locked = std::abs(side) > 0.99999f;
+	float x = locked ? std::atan2(turn(2, 1), turn(1, 1)) : std::atan2(-turn(1, 2), turn(2, 2));
+	float z = locked ? 0.0f : std::atan2(-turn(0, 1), turn(0, 0));
+	return Vector3(wrapDegrees(glm::degrees(x)), wrapDegrees(glm::degrees(std::asin(side))), wrapDegrees(glm::degrees(z)));
+}
+
 const JPH::PhysicsMaterial* surfaceMaterial(uint8_t surface) {
 	return &surfaceMaterials[surface];
 }

@@ -333,14 +333,37 @@ struct StandIn {
 };
 
 /**
+ * @brief      What a player is still shown of a body whose last moves they were not told, as it is too far for
+ *             them to see the difference or their connection had no room. One who just came may be shown it
+ *             anywhere, so to them it is `lost`. A move of their own is followed by the next at `nextAt`.
+ */
+struct Owed {
+	int playerid;
+	Shown shown;
+	bool lost = false;
+	double nextAt = 0.0;
+};
+
+/**
+ * @brief      How far `off` from where the rest see it a player sees a body whose hold changes.
+ */
+struct Behind {
+	int playerid;
+	Vector3 off;
+};
+
+/**
  * @brief      A body created by a script: a moving object, a static object or a zone.
  *
  * `objectid` is the object players see, of `shownModel`, and one that is `split` may be shown to some of them in
  * another way than to the rest. One with a `carrierid` goes where that object does, which they do
  * not see and that the moves are of, and `pivot` is the place of the body it is at, in the axes of the body.
- * One that was rammed stays carried for who drives it on, until `heldUntil`. The objects of one that is
+ * One that is held `light` is shown turned as when that began, whatever the body does. One that is `loose` goes
+ * without the carrier that is kept for it. A vehicle may touch one until `nearUntil`, and one that was rammed
+ * stays carried for who drives it on, until `heldUntil`. The objects of one that is
  * `adrift` are where its last moves took them for the players, but not for the server.
- * `shown` is what is shown of it to everyone, or to who moves it while it has an `echo`. `motion` is what
+ * `shown` is what is shown of it to everyone, or to who moves it while it has an `echo`, but not to who is
+ * still `owed` its moves. Who is `behind` as its hold changes goes on from where they see it. `motion` is what
  * its last move was worked out from, `nextAt` when the next is due and `every` how many seconds apart they
  * are, `0.0` for a body that stands still.
  * `lastVelocity` and `lastSpin` are what the last sync saw, at `readAt`, and `lastPull` what it worked out.
@@ -375,10 +398,15 @@ struct Body {
 	int objectid = -1;
 	int carrierid = -1;
 	JPH::Vec3 pivot = JPH::Vec3::sZero();
+	bool light = false;
+	bool loose = false;
+	double nearUntil = 0.0;
 	double heldUntil = 0.0;
 	bool adrift = false;
 	Shown shown;
 	std::unique_ptr<Echo> echo;
+	std::vector<Owed> owed;
+	std::vector<Behind> behind;
 	Motion motion;
 	double nextAt = 0.0;
 	float every = 0.0f;
@@ -523,6 +551,17 @@ struct Touch {
 struct Watcher {
 	int playerid;
 	Vector3 position;
+};
+
+/**
+ * @brief      How many messages the connection of a player still takes, as it was measured `at` a time, how many
+ *             the server still lets them acknowledge, and how many moves a second they can be told.
+ */
+struct Line {
+	double at = -1.0;
+	float room = 0.0f;
+	float acks = 0.0f;
+	float moves = 0.0f;
 };
 
 /**
@@ -781,14 +820,17 @@ struct State {
 	std::unordered_multiset<uint32_t> holders;
 	std::vector<int> struckDoors;
 	/**
-	 * The body each global object shows or carries, the bodies that have a carrier, whether some that want
-	 * one do not and when that is looked at again, also of those a streamer shows, the bodies that want one
+	 * The body each global object shows or carries, the bodies that have a carrier and those that go loose, when
+	 * how they are held is looked at again, whether some that want a carrier have none and when that is
+	 * looked at again, also of those a streamer shows, the bodies that want one
 	 * since the last step, of whose objects no player was told, those that went to another world or interior,
 	 * whose carrier follows their object there, and the objects of bodies whose other one something else
 	 * destroyed.
 	 */
 	std::vector<int> objectBodies;
 	std::vector<int> carriedBodies;
+	std::vector<int> looseBodies;
+	double holdsDue = 0.0;
 	bool carriersShort = false;
 	double carriersDue = 0.0;
 	double streamedAfter = 0.0;
@@ -796,12 +838,15 @@ struct State {
 	std::vector<int> movedAway;
 	std::vector<int> strays;
 	/**
-	 * The copies players have of carried objects, who touched what in the last step, and the bodies that
-	 * have an echo or are adrift.
+	 * The copies players have of carried objects, who touched what in the last step, the bodies that
+	 * have an echo or are adrift, and those that somebody is owed moves of, who are looked after in
+	 * turn if they are far.
 	 */
 	std::vector<StandIn> standIns;
 	std::vector<Touch> touches;
 	std::vector<int> apart;
+	std::vector<int> owing;
+	int farTurn = 0;
 
 	/**
 	 * What sleeps while who shows it off its way is still brought there.
@@ -836,6 +881,7 @@ struct State {
 	std::vector<Watcher> watchers;
 	std::vector<uint8_t> playerThere;
 	std::vector<Frames> playerFrames;
+	std::vector<Line> playerLines;
 	std::vector<Gait> playerGaits;
 	std::unordered_map<int, JPH::ShapeRefC> vehicleShapes;
 	std::vector<JPH::BodyID> vehicleBodies;
@@ -1124,6 +1170,12 @@ float wrapDegrees(float angle);
  * @brief      Turn a Jolt quaternion into the rotation of a SA-MP object.
  */
 Vector3 toEuler(JPH::QuatArg rotation);
+
+/**
+ * @brief      Turn a Jolt quaternion into the angles of an object that is attached to another and does not turn
+ *             as that does, which the game turns about its axes in another order.
+ */
+Vector3 toTilt(JPH::QuatArg rotation);
 
 uint64_t userData(Kind kind, int index);
 Kind kindOf(uint64_t data);
@@ -1617,6 +1669,7 @@ void syncTeleport(Body& body);
 Vector3 placeAt(const Shown& shown, double at);
 Vector3 placeNow(const Shown& shown);
 JPH::Quat turnNow(const Shown& shown);
+JPH::Quat turnAt(const Shown& shown, double at);
 bool stands(const Shown& shown);
 
 /**
@@ -1640,6 +1693,16 @@ void restShown(Body& body, Vector3 place, Vector3 rotation);
  * @param      shown  What they see of it, that of the body or of its echo.
  */
 void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg turn, float off = 0.0f);
+
+/**
+ * @brief      Tell who is `shown` a body in a way of their own its next move, worked out for them.
+ *
+ * @param      load  How many times more moves there are than their connection takes, which makes this one longer.
+ * @param      pace  How many metres a second what they see it off its place is made up for at the most.
+ *
+ * @return     How many seconds later the next one is due.
+ */
+float moveOwn(Body& body, Shown& shown, float load, float pace);
 
 /**
  * @brief      Remember a bullet that hit a global object, or an object of `modelid` that one player has
@@ -1688,14 +1751,56 @@ bool wantsCarrier(const Body& body);
 
 /**
  * @brief      Give bodies that have none a carrier.
+ *
+ * @param      light  Whether they are held light.
  */
-void carry(const std::vector<int>& indices);
+void carry(const std::vector<int>& indices, bool light = false);
+
+/**
+ * @brief      Have the carrier of a body hold it in the other way, or as the body is turned now, or by another
+ *             place of it.
+ */
+void holdAnew(Body& body, bool light);
 
 /**
  * @brief      Take the carrier of a body, whose object stands by itself then. Also of one that has none, which
  *             the clients make anew.
  */
 void letGo(Body& body);
+
+/**
+ * @brief      Have a body go without its carrier for a while, which is kept for it.
+ */
+void letLoose(Body& body);
+
+/**
+ * @brief      Begin to show bodies that may have a carrier from now on: held with their turns, light or loose.
+ *
+ * @param      shown  Whether the players see them already.
+ */
+void takeOn(const std::vector<int>& indices, bool shown);
+
+/**
+ * @brief      Choose again how what may have a carrier is held.
+ *
+ * The game looks for what a carried object that moves runs into on every frame, among all that is around, so
+ * hundreds of them take most of it. One that is held light does not turn by itself and costs next to nothing.
+ * What is loose turns and costs nothing, but the game throws it by itself once somebody touches it. So what
+ * may be touched in a pile is held light, and the rest is loose.
+ */
+void tendHolds();
+
+/**
+ * @brief      Turn what is held light as the bodies are by now.
+ */
+void turnHeld();
+
+/**
+ * @brief      Show something that is held light turned in another way as it goes along.
+ *
+ * @param      within  How many metres around the players see that. The others see it turn later.
+ */
+void turnAlong(Body& body, JPH::QuatArg turn, float within);
 
 /**
  * @brief      Whether there are carriers enough for these too, without a look at which are piles.
@@ -1715,9 +1820,15 @@ void shareCarriers();
 void moveCarriers();
 
 /**
- * @brief      The object of a body that its moves are of.
+ * @brief      Whether a body hangs from a hinge or a rope.
+ */
+bool hangs(const Body& body);
+
+/**
+ * @brief      The object of a body that its moves are of, and how that is turned as the body is shown so.
  */
 int moverOf(const Body& body);
+Vector3 turnOfMover(const Body& body, Vector3 rotation);
 
 /**
  * @brief      Give everyone near a copy of a body, for what is about to meet it to run into as into anything
@@ -1736,9 +1847,23 @@ void standAside(const Body& body, bool pressing);
 void giveWay(const host::VehicleView& vehicle, Vector3 velocity);
 
 /**
- * @brief      Give a copy of the bodies that fly at someone to who they would hurt as a wall.
+ * The game takes what is carried for a wall, which hurts a player it comes at faster than so many metres a
+ * second, a ball too.
+ */
+constexpr float HarmSpeed = 6.0f;
+
+/**
+ * @brief      Give a copy of the bodies that fly at someone to who they would hurt as a wall. What is held light
+ *             hurts nobody.
  */
 void spare();
+
+/**
+ * @brief      Whether a player, an actor or a vehicle may touch a body in the next moments.
+ *
+ * @param      wide  How many metres farther from it they may be.
+ */
+bool meetsSomeone(const Body& body, float wide = 0.0f);
 
 /**
  * @brief      After a step, have the players who ran into something see the carried one again.
@@ -1789,9 +1914,24 @@ struct Move {
 };
 
 /**
+ * @brief      Take the room of so many messages from the connection of a player, if it has that.
+ */
+bool takeRoom(int playerid, int messages);
+
+/**
+ * @brief      How many moves a second a player can be told.
+ */
+float movesFor(int playerid);
+
+/**
  * @brief      Tell the players that see `shown` of a body its next move.
  */
 void tellMove(Body& body, const Shown& shown, const Move& move);
+
+/**
+ * @brief      Tell each player what they are owed and would see, as far as their connection has room.
+ */
+void tellOwed();
 
 /**
  * @brief      Tell the players what is due of the bodies that not everyone sees alike.
@@ -1804,6 +1944,13 @@ void updateViews(double elapsed);
  * @brief      Have everyone see a body alike again: its copies go, and nobody hears of it later.
  */
 void uniteViews(Body& body);
+
+/**
+ * @brief      The same for a body whose hold changes, which each player goes on to see where they did once
+ *             `partViews` is called after that.
+ */
+void rememberViews(Body& body);
+void partViews(Body& body);
 
 /**
  * @brief      Forget what a player who left was shown, or show one who came what is adrift.
@@ -1869,12 +2016,13 @@ StreamRoom roomOfStreamer(const Body& body, int playerid);
 int makeStreamedCarrier(const Body& body, int modelid, Vector3 position, Vector3 rotation);
 
 /**
- * @brief      Have the object of a body go where its carrier does, `offset` from it.
+ * @brief      Have the object of a body go where its carrier does, `offset` from it and `tilt`ed, and turn as it
+ *             `turns` or not at all.
  *
  * @return     - `true` it does
  *             - `false` somebody who sees the object does not get the carrier, which is destroyed
  */
-bool carryStreamed(const Body& body, Vector3 offset);
+bool carryStreamed(const Body& body, Vector3 offset, Vector3 tilt, bool turns);
 
 /**
  * @brief      Have the object of a body stand by itself at a place, and destroy its carrier.
