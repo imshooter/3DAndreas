@@ -86,6 +86,13 @@ constexpr float RestPace = 0.2f;
 constexpr float MayCreep = 0.15f;
 
 /**
+ * A pile more than `HighPile` bodies high sways until it falls with the usual steps of the solver, so it gets
+ * `HighPileSteps`.
+ */
+constexpr float HighPile = 8.0f;
+constexpr JPH::uint HighPileSteps = 20;
+
+/**
  * Slower than `LazySpin` radians a second a body turns as if it were a ball. A step turns the momentum
  * of a faster one by `LargestTumble` radians at most, past which it would throw a thin wheel down.
  */
@@ -742,13 +749,20 @@ void applyAccelerations() {
 }
 
 /**
- * Puts the piles to sleep of which only few bodies still creep.
+ * Puts the piles to sleep of which only few bodies still creep, and has high ones worked out with more care.
  */
 void settlePiles(float elapsed) {
 	struct Pile {
 		int bodies = 0;
 		int creeping = 0;
 		bool lively = false;
+		float lowest = FLT_MAX;
+		float highest = -FLT_MAX;
+		float heights = 0.0f;
+
+		bool isHigh() const {
+			return (highest - lowest) * float(bodies) > HighPile * heights;
+		}
 	};
 	State& s = state();
 	const JPH::BodyLockInterface& bodies = s.system->GetBodyLockInterfaceNoLock();
@@ -784,6 +798,15 @@ void settlePiles(float elapsed) {
 		++pile->bodies;
 		pile->creeping += body.restedFor < RestAfter;
 		pile->lively |= lively;
+		const JPH::AABox& bounds = real.GetWorldSpaceBounds();
+		pile->lowest = std::min(pile->lowest, bounds.mMin.GetZ());
+		pile->highest = std::max(pile->highest, bounds.mMax.GetZ());
+		pile->heights += bounds.GetSize().GetZ();
+	}
+	for (const JPH::BodyID* id = first; id != last; ++id) {
+		JPH::Body& real = *bodies.TryGetBody(*id);
+		const Pile* pile = pileOf(real);
+		real.GetMotionProperties()->SetNumVelocityStepsOverride(pile != nullptr && pile->isHigh() ? HighPileSteps : 0);
 	}
 	std::vector<JPH::BodyID> still;
 	std::copy_if(first, last, std::back_inserter(still), [&](const JPH::BodyID& id) {

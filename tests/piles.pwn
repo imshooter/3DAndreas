@@ -5,8 +5,8 @@
 /**
  * A pile of crates dropped on somebody is at rest soon after, though a body only sleeps where it would stay: one
  * whose middle is past an edge falls, one on a ramp too steep for it slides, and one on a platform goes along.
- * The pile wakes for who is in it as they walk. Towers of crates stand still instead of swaying ever more. While
- * so many fall none is carried, or the game would slow down.
+ * The pile wakes for who is in it as they walk. Towers of crates stand still instead of swaying ever more, a high
+ * one by itself too. While so many fall none is carried, or the game would slow down.
  */
 
 #define BASE_X (500.0)
@@ -18,10 +18,13 @@
 #define TOWER (12)
 #define TOWERS (25)
 #define SIDE (5)
+#define COLUMN (20)
+#define CRATE_HEIGHT (0.678)
 
 static
     Physic:gPile[PILE],
     Physic:gTowers[TOWERS * TOWER],
+    Physic:gColumn[COLUMN],
     Physic:gEdge,
     Physic:gRamp,
     Physic:gRider,
@@ -135,6 +138,8 @@ public @Piles_End() {
     printf("[piles] %i of %i in towers are awake, and the last is at %.2f", CountSwaying(), sizeof (gTowers), HeightOf(gTowers[sizeof (gTowers) - 1]) - BASE_Z);
     Check(CountSwaying() == 0, "towers come to rest");
     Check(HeightOf(gTowers[sizeof (gTowers) - 1]) > BASE_Z + 7.0, "towers stay up");
+    printf("[piles] the last of a column is at %.2f", HeightOf(gColumn[COLUMN - 1]) - BASE_Z);
+    Check(!A3D_IsMoving(gColumn[COLUMN - 1]) && HeightOf(gColumn[COLUMN - 1]) > BASE_Z + float(COLUMN - 1) * CRATE_HEIGHT, "a column of twenty stands");
     Check(HeightOf(gEdge) < BASE_Z - 5.0, "a crate with its middle past the edge falls");
     Check(HeightOf(gRamp) < BASE_Z - 5.0, "one on a steep ramp slides");
     A3D_GetPosition(gPlatform, platform, y, z);
@@ -171,6 +176,12 @@ public OnGameModeInit() {
 
     for (new i; i != sizeof (gTowers); ++i) {
         gTowers[i] = A3D_CreateObject(1220, BASE_X + float(i % SIDE), BASE_Y + 200.0 + float(i / SIDE % SIDE), BASE_Z + 1.0 + float(i / TOWERS));
+    }
+
+    A3D_CreateStaticBox(20.0, 20.0, 1.0, BASE_X, BASE_Y + 300.0, BASE_Z - 0.5);
+
+    for (new i; i != COLUMN; ++i) {
+        gColumn[i] = A3D_CreateObject(1220, BASE_X, BASE_Y + 300.0, BASE_Z + (float(i) + 0.5) * CRATE_HEIGHT);
     }
 
     A3D_CreateStaticBox(2.0, 2.0, 1.0, BASE_X, BASE_Y + 50.0, BASE_Z);
