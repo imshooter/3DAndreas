@@ -77,7 +77,7 @@ public:
 		}
 		defaultNumber(config, defaults, "3dandreas.draw_distance", 0.0f);
 		defaultNumber(config, defaults, "3dandreas.floor", -100.0f);
-		defaultNumber(config, defaults, "3dandreas.max_updates", 1000.0f);
+		defaultNumber(config, defaults, "3dandreas.max_updates", 3000.0f);
 		if (defaults || config.getType("3dandreas.carriers") == ConfigOptionType_None) {
 			config.setInt("3dandreas.carriers", 400);
 		}
@@ -128,7 +128,7 @@ public:
 		settings.contactCache = contactCache == nullptr || *contactCache;
 		settings.drawDistance = readNumber(config, "3dandreas.draw_distance", 0.0f);
 		settings.floor = readNumber(config, "3dandreas.floor", -100.0f);
-		settings.maxUpdates = readNumber(config, "3dandreas.max_updates", 1000.0f);
+		settings.maxUpdates = readNumber(config, "3dandreas.max_updates", 3000.0f);
 		int* carriers = config.getInt("3dandreas.carriers");
 		if (carriers != nullptr) {
 			settings.carriers = *carriers;

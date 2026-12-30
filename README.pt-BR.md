@@ -415,7 +415,7 @@ Todas as configurações são opcionais. Estes são os valores padrão:
     "contact_distance": 0.02,
     "contact_cache": true,
     "draw_distance": 0.0,
-    "max_updates": 1000,
+    "max_updates": 3000,
     "carriers": 400,
     "count_frames": true,
     "floor": -100.0,
@@ -440,7 +440,7 @@ Todas as configurações são opcionais. Estes são os valores padrão:
 | `contact_distance` | Distância em metros a partir da qual dois corpos passam a manter um contato. |
 | `contact_cache` | Se dois corpos que quase não se mexeram mantêm os contatos que já tinham em vez de buscá-los de novo a cada passo. É isso que deixa torres e pilhas pararem, porque sem isso elas ficam balançando por muito tempo. O que rola, como uma bola, sempre busca seus contatos de novo e para onde deve. |
 | `draw_distance` | Distância de desenho dos objetos que o componente cria. `0.0` usa a padrão do jogo. |
-| `max_updates` | Máximo de movimentos de objetos enviados aos jogadores por segundo. Cada jogador confirma cada um, e o open.mp aceita 3.000 confirmações por segundo por padrão. |
+| `max_updates` | Máximo de movimentos de objetos enviados por segundo. No open.mp, cada jogador só recebe os que a conexão dele e o `network.acks_limit` aguentam, primeiro os que ele mais notaria. No SA-MP todo mundo recebe todos, por isso lá é `1000`. |
 | `carriers` | Quantos objetos, no máximo, são movidos por meio de um objeto invisível, no open.mp, para o jogo não arremessá-los por conta própria, como faz com os caixotes. Cada um ocupa mais um objeto, global ou do streamer, e, se houver mais que isso, os que estão perto dos jogadores vêm primeiro. |
 | `count_frames` | Se o componente mede o FPS de cada jogador, mantendo o nível de embriaguez entre `0` e `2000`, para mostrar os objetos rápidos no lugar certo em cada tela. No open.mp os scripts não veem esse nível. No SA-MP eles veem, por isso lá vem desligado. |
 | `floor` | Altura abaixo da qual um objeto caindo é parado. |

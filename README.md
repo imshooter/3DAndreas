@@ -415,7 +415,7 @@ Every setting is optional. These are the defaults:
     "contact_distance": 0.02,
     "contact_cache": true,
     "draw_distance": 0.0,
-    "max_updates": 1000,
+    "max_updates": 3000,
     "carriers": 400,
     "count_frames": true,
     "floor": -100.0,
@@ -440,7 +440,7 @@ Every setting is optional. These are the defaults:
 | `contact_distance` | Distance in metres at which two bodies start to keep a contact. |
 | `contact_cache` | Whether two bodies that barely moved keep the contacts they had instead of finding them again each step. That lets towers and piles come to rest, which sway for a long time without it. What rolls, such as a ball, always has its contacts found again, so it stops where it should. |
 | `draw_distance` | Draw distance of the objects the component creates. `0.0` takes the default of the game. |
-| `max_updates` | Most moves of objects sent to the players in a second. Every player acknowledges each one, and open.mp allows 3,000 acknowledgements a second by default. |
+| `max_updates` | Most moves of objects sent in a second. On open.mp each player only gets as many as their connection and `network.acks_limit` take, those they would notice most first. On SA-MP everyone gets all of them, so it is `1000` there. |
 | `carriers` | How many objects at most are moved through an invisible one, on open.mp, so that the game does not throw them on its own, as it does with crates. Each one takes up one more object, global or of the streamer, and with more of them than this the ones near players come first. |
 | `count_frames` | Whether the component measures the FPS of each player, by keeping their drunk level between `0` and `2000`, to show fast objects in the right place on each screen. Scripts on open.mp do not see that level. On SA-MP they do, so it is off there by default. |
 | `floor` | Height under which a falling object is stopped. |

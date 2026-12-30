@@ -15,7 +15,7 @@
 #define BASE_Y (3000.0)
 #define BASE_Z (500.0)
 
-#define MAX_UPDATES (1000)
+#define MAX_UPDATES (3000)
 #define SECONDS (10)
 
 static
