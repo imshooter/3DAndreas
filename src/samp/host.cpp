@@ -497,7 +497,15 @@ void shiftObject(int objectid, Vector3 position) {
 
 void placeObject(int objectid, Vector3 position, Vector3 rotation) {
 	shiftObject(objectid, position);
+	turnObject(objectid, rotation);
+}
+
+void turnObject(int objectid, Vector3 rotation) {
 	call(Native::SetObjectRot, { objectid, toCell(rotation.x), toCell(rotation.y), toCell(rotation.z) });
+}
+
+void silently(const std::function<void()>& change) {
+	change();
 }
 
 void settleObject(int objectid, Vector3 position, Vector3 rotation) {
@@ -536,6 +544,9 @@ bool tellsApart() {
 	return false;
 }
 
+void moveSilently(int, Vector3, Vector3, Vector3, float) {
+}
+
 void tellStop(const Audience&, int) {
 }
 
@@ -545,7 +556,11 @@ void tellPlace(const Audience&, int, Vector3) {
 void tellTurn(const Audience&, int, Vector3) {
 }
 
-void tellMove(const Audience&, int, Vector3, Vector3, Vector3, float) {
+void tellMove(const Audience&, int, const Vector3*, Vector3, Vector3, Vector3, float) {
+}
+
+bool tellAnew(int, int, Vector3, Vector3, Vector3, Vector3, float) {
+	return false;
 }
 
 std::vector<int> withAttached(int, int) {

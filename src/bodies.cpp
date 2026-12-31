@@ -188,7 +188,8 @@ constexpr float Apart = 0.0005f;
 /**
  * The body of a player asleep away from every physics object, the only bodies it meets, moves once it
  * is `CalmShift` metres from its player, as queries need it no nearer. Physics objects are looked for
- * within `LivelyReach` metres every `LookEvery` seconds, and in the way of vehicles every `LookOutEvery`.
+ * within `LivelyReach` metres of where one is and will be every `LookEvery` seconds, and in the way of vehicles
+ * every `LookOutEvery`.
  */
 constexpr float CalmShift = 0.05f;
 constexpr float LivelyReach = 15.0f;
@@ -216,6 +217,7 @@ bool hitOf(uint64_t data, Hit& hit, int& hitid) {
 	case Kind::Actor:
 		hit = Hit::Actor;
 		return true;
+	case Kind::Tail:
 	case Kind::Zone:
 		return false;
 	}
@@ -321,12 +323,14 @@ public:
 			return;
 		}
 		JPH::RVec3 point = manifold.GetWorldSpaceContactPointOn1(0);
-		float speed = (first.GetPointVelocity(point) - second.GetPointVelocity(point)).Dot(manifold.mWorldSpaceNormal);
+		JPH::Vec3 apart = first.GetPointVelocity(point) - second.GetPointVelocity(point);
+		float speed = apart.Dot(manifold.mWorldSpaceNormal);
 		queueCollision(first, second, point, speed);
 		queueCollision(second, first, point, speed);
-		if (speed > RamSpeed && std::abs(manifold.mWorldSpaceNormal.GetZ()) < LevelSide) {
-			ram(first, second);
-			ram(second, first);
+		if (apart.LengthSq() > RamSpeed * RamSpeed) {
+			bool grazes = speed <= RamSpeed || std::abs(manifold.mWorldSpaceNormal.GetZ()) >= LevelSide;
+			ram(first, second, grazes);
+			ram(second, first, grazes);
 		}
 		press(first, second, manifold, settings);
 	}
@@ -347,14 +351,14 @@ public:
 	}
 
 private:
-	static void ram(const JPH::Body& runner, const JPH::Body& object) {
+	static void ram(const JPH::Body& runner, const JPH::Body& object, bool grazes) {
 		Kind kind = kindOf(runner.GetUserData());
-		if ((kind != Kind::Vehicle && kind != Kind::Player && kind != Kind::Actor) || kindOf(object.GetUserData()) != Kind::Object || !object.IsDynamic()) {
+		if ((kind != Kind::Vehicle && kind != Kind::Tail && (grazes || (kind != Kind::Player && kind != Kind::Actor))) || kindOf(object.GetUserData()) != Kind::Object || !object.IsDynamic()) {
 			return;
 		}
 		State& s = state();
 		std::lock_guard<std::mutex> guard(s.eventLock);
-		s.rams.push_back({ kind, indexOf(runner.GetUserData()), indexOf(object.GetUserData()) });
+		s.rams.push_back({ kind, indexOf(runner.GetUserData()), indexOf(object.GetUserData()), grazes || (kind == Kind::Vehicle && isLightFor(indexOf(runner.GetUserData()), object.GetID())) });
 	}
 
 	static void touch(const JPH::Body& toucher, const JPH::Body& object) {
@@ -393,6 +397,8 @@ private:
 				settings.mCombinedFriction = 0.0f;
 			}
 		}
+		shrugOff(first, second, settings.mInvMassScale1, settings.mInvInertiaScale1);
+		shrugOff(second, first, settings.mInvMassScale2, settings.mInvInertiaScale2);
 		if (state().hinges != 0) {
 			strike(first, second);
 			strike(second, first);
@@ -428,6 +434,19 @@ private:
 		if (joint == nullptr || !joint->door) {
 			mass = 1.0f / PushedMass;
 			inertia = 1.0f / PushedMass;
+		}
+	}
+
+	/**
+	 * Has a vehicle lose nothing to what is light beside it, however many of those it goes through.
+	 */
+	static void shrugOff(const JPH::Body& vehicle, const JPH::Body& object, float& mass, float& inertia) {
+		if (kindOf(vehicle.GetUserData()) != Kind::Vehicle || kindOf(object.GetUserData()) != Kind::Object || !vehicle.IsDynamic() || !object.IsDynamic()) {
+			return;
+		}
+		if (isLightFor(indexOf(vehicle.GetUserData()), object.GetID())) {
+			mass = 0.0f;
+			inertia = 0.0f;
 		}
 	}
 
@@ -692,7 +711,7 @@ void updatePlayers(float elapsed) {
 			continue;
 		}
 		double since = s.now - s.playerSeenAt[playerid];
-		bool pushes = livelyNear(position, world, interior, s.playerNear[playerid], &gait.nearest) || holds(id);
+		bool pushes = livelyNear(position, world, interior, s.playerNear[playerid], Vector3(0.0f), &gait.nearest) || holds(id);
 		JPH::RVec3 now = bodies.GetPosition(id);
 		JPH::RVec3 target;
 		Vector3 pace;
@@ -957,7 +976,7 @@ void dispatchEvents() {
 }
 
 JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since, float ahead) {
-	return toJoltPoint(position + velocity * (float(std::min(std::max(since, 0.0), SyncLead)) + ahead));
+	return toJoltPoint(position + velocity * (float(std::min(since, SyncLead)) + ahead));
 }
 
 float leadOf(int playerid) {
@@ -1326,7 +1345,7 @@ void removePlayer(int playerid) {
 	s.playerInteriors[playerid] = -1;
 }
 
-bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively, JPH::BodyID* nearest) {
+bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively, Vector3 velocity, JPH::BodyID* nearest) {
 	State& s = state();
 	if (s.dynamics == 0) {
 		lively = 0;
@@ -1337,6 +1356,9 @@ bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively, JPH:
 	}
 	JPH::Vec3 centre(position.x, position.y, position.z);
 	JPH::AABox box(centre - JPH::Vec3::sReplicate(LivelyReach), centre + JPH::Vec3::sReplicate(LivelyReach));
+	JPH::AABox later = box;
+	later.Translate(JPH::Vec3(velocity.x, velocity.y, velocity.z) * (float(LookEvery + SyncLead) + MostLead));
+	box.Encapsulate(later);
 	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
 	Context place{ world, interior };
 	s.system->GetBroadPhaseQuery().CollideAABox(box, found, onlyMoving(), {});
@@ -1366,6 +1388,7 @@ void step(double elapsed) {
 	}
 	dropPlacementChains();
 	s.now += elapsed;
+	hearDrivers();
 	updateViews(elapsed);
 	s.accumulator = std::min(s.accumulator + elapsed, 0.25);
 	double interval = 1.0 / double(s.settings.rate);
@@ -1414,6 +1437,7 @@ void step(double elapsed) {
 			advance();
 		}
 		breakJoints();
+		turnHeld();
 		finishRests();
 		tellOwed();
 		returnShot();

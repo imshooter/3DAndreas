@@ -5,7 +5,8 @@
 /**
  * How what the game would throw by itself is held. A few crates turn with what carries them. Among many together
  * those that somebody may touch are carried without that, turned as each of them is, and the rest go loose, as
- * the game slows down for hundreds that turn as they are carried. They change over as somebody comes.
+ * the game slows down for hundreds that turn as they are carried. They change over as somebody comes, and one beside
+ * them stays carried as it tumbles.
  */
 
 #define BASE_X (500.0)
@@ -16,6 +17,7 @@
 #define SPACE (1.1)
 #define FEW (4)
 #define TURN (30.0)
+#define BESIDE (SIDE / 2 * SIDE + SIDE / 2)
 
 static
     Physic:gCrowd[CROWD],
@@ -125,6 +127,15 @@ public @Holds_Visit() {
     Check(light > 0 && light < CROWD / 2, "those beside somebody are carried, and not the rest");
     Check(turning == 0, "none of a crowd turns with what carries it");
     Check(off < 1.0, "they are shown turned as they are");
+    A3D_SetVelocity(gCrowd[BESIDE], 0.0, 0.0, 5.0);
+    A3D_SetSpin(gCrowd[BESIDE], 0.0, 0.0, 200.0);
+    SetTimer("@Holds_Thrown", 150, false);
+}
+
+forward @Holds_Thrown();
+public @Holds_Thrown() {
+    printf("[holds] one that tumbles beside somebody is shown %.2f degrees off", TurnedOff(gCrowd[BESIDE]));
+    Check(IsCarried(gCrowd[BESIDE]) && TurnedOff(gCrowd[BESIDE]) < 10.0, "one that tumbles beside somebody stays carried, turned as it is");
     printf("[holds] DONE checks %i failures %i", gChecks, gFailures);
     SendRconCommand("exit");
 }

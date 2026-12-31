@@ -16,6 +16,9 @@
 #define HUGE (Float:0x7E967699)
 #define RADIAN (57.2957795)
 
+// The game does not move it by itself, so its own object is what goes along.
+#define SANDBAG (2060)
+
 enum E_WATCHED {
     Physic:E_WATCHED_BODY,
     Float:E_WATCHED_SPIN,
@@ -210,27 +213,8 @@ static stock CheckSpins() {
     A3D_DestroyObject(barrel);
 }
 
-/**
- * The object that the moves of a body are of, which is the one that carries what players see.
- */
-static stock GetMover(Physic:physicid) {
-    new const
-        objectid = A3D_GetObjectID(physicid)
-    ;
-
-    new
-        vehicleid,
-        carrierid = INVALID_OBJECT_ID,
-        playerid
-    ;
-
-    GetObjectAttachedData(objectid, vehicleid, carrierid, playerid);
-
-    return (carrierid == INVALID_OBJECT_ID) ? objectid : carrierid;
-}
-
 static stock Watch(slot, Float:along, Float:spin, Float:speed) {
-    gWatched[slot][E_WATCHED_BODY]   = Hang(0.6, 0.6, 0.6, along, 10.0, 1271);
+    gWatched[slot][E_WATCHED_BODY]   = Hang(0.6, 0.6, 0.6, along, 10.0, SANDBAG);
     gWatched[slot][E_WATCHED_SPIN]   = spin;
     gWatched[slot][E_WATCHED_TARGET] = 0.0;
     A3D_SetVelocity(gWatched[slot][E_WATCHED_BODY], 0.0, speed, 0.0);
@@ -251,7 +235,7 @@ public @Spin_Watch() {
 
     for (new i = 0; i != sizeof (gWatched); ++i) {
         new const
-            objectid = GetMover(gWatched[i][E_WATCHED_BODY])
+            objectid = A3D_GetObjectID(gWatched[i][E_WATCHED_BODY])
         ;
 
         if (!IsObjectMoving(objectid)) {
@@ -281,7 +265,7 @@ public @Spin_Watch() {
     }
 
     new const
-        roller = GetMover(gRoller)
+        roller = A3D_GetObjectID(gRoller)
     ;
 
     if (IsObjectMoving(roller)) {
@@ -378,7 +362,7 @@ public OnGameModeInit() {
 
     gPlank = Hang(0.6, 0.3, 0.05, 20.0, 2.0);
     A3D_SetSpin(gPlank, 12.0, 600.0, 0.0);
-    gRoller = Hang(0.6, 0.6, 0.6, 25.0, 10.0, 1271);
+    gRoller = Hang(0.6, 0.6, 0.6, 25.0, 10.0, SANDBAG);
     A3D_SetSpin(gRoller, -720.0, 5.0, 5.0);
 
     Watch(0, 30.0, 30.0, 0.0);

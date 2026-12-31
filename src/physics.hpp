@@ -94,6 +94,11 @@ constexpr float UsualFrame = 0.016f;
 constexpr float QuickFrame = 0.0105f;
 
 /**
+ * @brief      What a move takes the frames of its viewers for when none of them is known.
+ */
+constexpr float ClientFrame = 0.012f;
+
+/**
  * Under this speed, in metres a second, a vehicle pushes evenly: nothing holds it back, and players keep
  * their copies of what it is at.
  */
@@ -120,7 +125,8 @@ constexpr uint8_t SurfacePed = 62;
 constexpr uint8_t SurfaceCar = 63;
 
 /**
- * @brief      What a Jolt body stands for, kept in the high half of its user data.
+ * @brief      What a Jolt body stands for, kept in the high half of its user data. The body of a vehicle runs
+ *             ahead of its driver, `leadOf`, and its `Tail` is where they have it, for objects alone.
  */
 enum class Kind : uint32_t {
 	Map = 1,
@@ -129,7 +135,8 @@ enum class Kind : uint32_t {
 	Player = 4,
 	Zone = 5,
 	Vehicle = 6,
-	Actor = 7
+	Actor = 7,
+	Tail = 8
 };
 
 /**
@@ -147,7 +154,7 @@ enum class Hit : int {
 
 /**
  * @brief      What a body collides with, in the order of `A3D_COLLIDE` in 3DAndreas.inc.
- * `CollideAll` holds every kind of body and not the water.
+ * `CollideAll` holds every kind of body and not the water. `CollideTails` is for the simulation alone, see `Kind::Tail`.
  */
 constexpr uint32_t CollideMap = 1;
 constexpr uint32_t CollideObjects = 2;
@@ -156,6 +163,7 @@ constexpr uint32_t CollidePlayers = 8;
 constexpr uint32_t CollideVehicles = 16;
 constexpr uint32_t CollideActors = 64;
 constexpr uint32_t CollideAll = 95;
+constexpr uint32_t CollideTails = 128;
 
 /**
  * @brief      Rays and lines of sight stop at the surface of the water. Bodies never collide with it.
@@ -205,6 +213,14 @@ constexpr int StreamedObject = 1 << 30;
 struct Pace {
 	float speed = 0.0f;
 	float turn = 0.0f;
+};
+
+/**
+ * @brief      Where a driver last sent they are, and when that came.
+ */
+struct Heard {
+	Vector3 position = Vector3(0.0f);
+	double at = 0.0;
 };
 
 /**
@@ -258,9 +274,19 @@ struct Motion {
  * given. It was no faster than `fastest` metres a second since they all showed it at the same place, and got
  * `unsure` metres off its way at most, for no frame of theirs is as long as it was taken to be. One that
  * `gathers` them is as fast as who was that far off as it began needs, and is followed by one that is
- * `placed`, which puts it there before it goes on.
+ * `placed`, which puts it there before it goes on. One that is `fleeting` may have got lost.
  */
 struct Shown {
+	/**
+	 * @brief      How the copies of a body turn. It is as the body does, while one that is held light only turns as
+	 *             it is held anew.
+	 */
+	struct Copies {
+		Vector3 rotation = Vector3(0.0f);
+		JPH::Quat turnedFrom = JPH::Quat::sIdentity();
+		JPH::Quat heading = JPH::Quat::sIdentity();
+	};
+
 	Vector3 from = Vector3(0.0f);
 	Vector3 to = Vector3(0.0f);
 	Vector3 rotation = Vector3(0.0f);
@@ -272,6 +298,9 @@ struct Shown {
 	float unsure = 0.0f;
 	bool placed = false;
 	bool gathers = false;
+	bool fleeting = false;
+	float frame = ClientFrame;
+	Copies copies;
 
 	float pace() const {
 		return duration > 0.0 ? glm::distance(from, to) / float(duration) : 0.0f;
@@ -318,7 +347,7 @@ enum class Stage : uint8_t { Comes, Stands, Leaves };
  *
  * It takes the place of the `originals` `at` a moment after it was made, or once they are where they are taken
  * to be unless it is `pressing`, and gives it back once nobody needs it, `until`, or with the next move when
- * it was `hit`. What leaves is destroyed `until` then.
+ * it was `hit`. What it hid is made anew then if that was `turned`. What leaves is destroyed `until` then.
  */
 struct StandIn {
 	int phys;
@@ -330,6 +359,7 @@ struct StandIn {
 	bool pressing = false;
 	Stage stage = Stage::Comes;
 	bool hit = false;
+	bool turned = false;
 };
 
 /**
@@ -358,18 +388,21 @@ struct Behind {
  * `objectid` is the object players see, of `shownModel`, and one that is `split` may be shown to some of them in
  * another way than to the rest. One with a `carrierid` goes where that object does, which they do
  * not see and that the moves are of, and `pivot` is the place of the body it is at, in the axes of the body.
- * One that is held `light` is shown turned as when that began, whatever the body does. One that is `loose` goes
- * without the carrier that is kept for it. A vehicle may touch one until `nearUntil`, and one that was rammed
- * stays carried for who drives it on, until `heldUntil`. The objects of one that is
- * `adrift` are where its last moves took them for the players, but not for the server.
+ * One that is held `light` is shown turned as when that began, whatever the body does. How it was turned since
+ * may be `untold` to some, who are told as it rests. One that is `loose` goes without the carrier that is kept
+ * for it. A vehicle may touch one until `nearUntil`, and one that was rammed stays carried for who drives it on,
+ * until `heldUntil`. The objects of one that is `adrift` are where its last moves took them for the players, but
+ * not for the server.
  * `shown` is what is shown of it to everyone, or to who moves it while it has an `echo`, but not to who is
  * still `owed` its moves. Who is `behind` as its hold changes goes on from where they see it. `motion` is what
  * its last move was worked out from, `nextAt` when the next is due and `every` how many seconds apart they
- * are, `0.0` for a body that stands still.
+ * are, `0.0` for a body that stands still. One that `halts` comes to rest by its last move, so no other follows.
  * `lastVelocity` and `lastSpin` are what the last sync saw, at `readAt`, and `lastPull` what it worked out.
  * `reach` is how far the shape reaches from its centre, which turns an angle into a distance, and `lever`
  * how far the body does with the rope it hangs from, which a small turn shows more. What is `round` looks the
  * same however it is turned.
+ * Until `firstUntil` a vehicle is about to reach it, so its moves go before those of the others. It was
+ * last made anew with a move at `anewAt`.
  * It has been about `restPlace`, turned as `restTurn`, for `restedFor` seconds.
  * A static object or zone that `A3D_MoveObject` moves goes from `travelFrom` to `travelTo` and turns
  * from `travelTurnFrom` to `travelTurnTo`, `travelled` of `travelLength` metres at `travelSpeed`.
@@ -399,9 +432,14 @@ struct Body {
 	int carrierid = -1;
 	JPH::Vec3 pivot = JPH::Vec3::sZero();
 	bool light = false;
+	bool untold = false;
 	bool loose = false;
 	double nearUntil = 0.0;
 	double heldUntil = 0.0;
+	double firstUntil = 0.0;
+	double anewAt = 0.0;
+	float frame = ClientFrame;
+	bool halts = false;
 	bool adrift = false;
 	Shown shown;
 	std::unique_ptr<Echo> echo;
@@ -528,12 +566,14 @@ struct Joint {
 };
 
 /**
- * @brief      A vehicle, a player or an actor that ran into a moving object in the last step.
+ * @brief      A vehicle, its tail, a player or an actor that ran into a moving object in the last step, or a vehicle
+ *             that only `grazes` one.
  */
 struct Ram {
 	Kind kind;
 	int id;
 	int phys;
+	bool grazes;
 };
 
 /**
@@ -554,14 +594,23 @@ struct Watcher {
 };
 
 /**
- * @brief      How many messages the connection of a player still takes, as it was measured `at` a time, how many
- *             the server still lets them acknowledge, and how many moves a second they can be told.
+ * @brief      What goes before what on a connection that has little room.
+ */
+enum class Rank : uint8_t { First, Usual, Last };
+
+/**
+ * @brief      How many messages the connection of a player still takes, as it was measured `at` a time, of how many
+ *             when it is `full`, how many the server still lets them acknowledge, and how many moves a second they
+ *             can be told. `resends` counts what got lost, the last time `resentAt`.
  */
 struct Line {
 	double at = -1.0;
 	float room = 0.0f;
+	float full = 0.0f;
 	float acks = 0.0f;
 	float moves = 0.0f;
+	int resends = 0;
+	double resentAt = -1.0;
 };
 
 /**
@@ -845,6 +894,8 @@ struct State {
 	std::vector<StandIn> standIns;
 	std::vector<Touch> touches;
 	std::vector<int> apart;
+	bool echoes = false;
+	double settleDue = 0.0;
 	std::vector<int> owing;
 	int farTurn = 0;
 
@@ -882,16 +933,24 @@ struct State {
 	std::vector<uint8_t> playerThere;
 	std::vector<Frames> playerFrames;
 	std::vector<Line> playerLines;
+	double firstUntil = 0.0;
 	std::vector<Gait> playerGaits;
 	std::unordered_map<int, JPH::ShapeRefC> vehicleShapes;
+	std::unordered_map<int, JPH::ShapeRefC> roomyShapes;
 	std::vector<JPH::BodyID> vehicleBodies;
+	std::vector<JPH::BodyID> vehicleTails;
 	std::vector<int> vehicleModels;
 	std::vector<int> vehicleWorlds;
 	std::vector<int> vehicleInteriors;
 	std::vector<Vector3> vehiclePositions;
 	std::vector<glm::quat> vehicleRotations;
+	std::vector<Vector3> vehicleVelocities;
 	std::vector<double> vehicleSeenAt;
+	std::vector<Heard> vehicleHeard;
+	std::vector<int> pushers;
 	std::vector<Pace> vehiclePace;
+	std::vector<JPH::Vec3> vehicleSpins;
+	std::vector<float> vehicleHeld;
 	std::vector<uint8_t> vehicleMoving;
 	std::vector<Knock> vehicleKnocks;
 	std::vector<int> vehicleDrivers;
@@ -1490,6 +1549,16 @@ void removePlayer(int playerid);
 void updateVehicles(float elapsed);
 
 /**
+ * @brief      Note what the drivers near objects sent since the last tick, as the next step may be long after it.
+ */
+void hearDrivers();
+
+/**
+ * @brief      Whether an object is so light beside a vehicle that it takes nothing from it.
+ */
+bool isLightFor(int vehicleid, const JPH::BodyID& id);
+
+/**
  * @brief      After a step, tell the drivers who hit something what it left of their speed.
  */
 void settleKnocks();
@@ -1502,10 +1571,11 @@ void settleKnocks();
  *             server has it, for queries, and asleep, and a step with nothing
  *             awake simulates nothing.
  *
- * @param      lively   Where the answer of the last time is kept.
- * @param      nearest  Set to the closest of those objects when it looks.
+ * @param      lively    Where the answer of the last time is kept.
+ * @param      velocity  How it goes, as it looks farther ahead for what is fast.
+ * @param      nearest   Set to the closest of those objects when it looks.
  */
-bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively, JPH::BodyID* nearest = nullptr);
+bool livelyNear(Vector3 position, int world, int interior, uint8_t& lively, Vector3 velocity = Vector3(0.0f), JPH::BodyID* nearest = nullptr);
 
 void removeVehicle(int vehicleid);
 
@@ -1678,6 +1748,11 @@ bool stands(const Shown& shown);
 Vector3 anglesOf(const Shown& shown, JPH::QuatArg turn);
 
 /**
+ * @brief      What is shown of a body by its copies.
+ */
+Shown ofCopies(const Shown& shown);
+
+/**
  * @brief      Take the clients to show something still at a place from now on.
  */
 Shown standing(Vector3 place, Vector3 rotation);
@@ -1693,6 +1768,11 @@ void restShown(Body& body, Vector3 place, Vector3 rotation);
  * @param      shown  What they see of it, that of the body or of its echo.
  */
 void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg turn, float off = 0.0f);
+
+/**
+ * @brief      Whether the next move of a body comes before the last one is over, so that one may get lost.
+ */
+bool isFollowed(const Body& body);
 
 /**
  * @brief      Tell who is `shown` a body in a way of their own its next move, worked out for them.
@@ -1757,10 +1837,20 @@ bool wantsCarrier(const Body& body);
 void carry(const std::vector<int>& indices, bool light = false);
 
 /**
+ * @brief      Whether a body is one of so many together that none of them is carried with its turns.
+ */
+bool isAmongMany(const Body& body);
+
+/**
  * @brief      Have the carrier of a body hold it in the other way, or as the body is turned now, or by another
  *             place of it.
  */
 void holdAnew(Body& body, bool light);
+
+/**
+ * @brief      Have the clients make the object of a body again, as it is held.
+ */
+void showAnew(Body& body);
 
 /**
  * @brief      Take the carrier of a body, whose object stands by itself then. Also of one that has none, which
@@ -1799,8 +1889,16 @@ void turnHeld();
  * @brief      Show something that is held light turned in another way as it goes along.
  *
  * @param      within  How many metres around the players see that. The others see it turn later.
+ *
+ * @return     Whether anybody is shown it now. Nothing changes while nobody near has room for that.
  */
-void turnAlong(Body& body, JPH::QuatArg turn, float within);
+bool turnAlong(Body& body, JPH::QuatArg turn, float within, Rank rank = Rank::Usual);
+
+/**
+ * @brief      Make something that is held light anew for some players, turned as it is taken to be shown. The
+ *             streamer does so for everyone.
+ */
+void showTurned(const Body& body, const std::vector<int>& players);
 
 /**
  * @brief      Whether there are carriers enough for these too, without a look at which are piles.
@@ -1837,6 +1935,22 @@ Vector3 turnOfMover(const Body& body, Vector3 rotation);
  * @param      pressing  Whether that is so soon that it cannot wait for who shows the body off its way.
  */
 void standAside(const Body& body, bool pressing);
+
+/**
+ * @brief      Whether a player has a copy in place of the object of a body.
+ */
+bool hasStandIn(const Body& body);
+
+/**
+ * @brief      Whether a player has a copy in sight of a body that is turned as it is held light, so the body is
+ *             only made anew for them as it comes back.
+ */
+bool turnsUnseen(const Body& body, int playerid);
+
+/**
+ * @brief      Whether a move of a body turns what anybody sees of it.
+ */
+bool turnsOnItsWay(const Body& body);
 
 /**
  * @brief      Have the bodies a vehicle may reach in the next moments stand aside, but for what one rammed and
@@ -1891,9 +2005,16 @@ float mostOff(const Shown& shown);
 float frameOfAll(const Body& body, const std::vector<int>& but = {});
 
 /**
+ * @brief      What the frames of those who see a body take on average, by which its moves turn it ahead.
+ */
+float frameSeen(const Body& body);
+
+/**
  * @brief      A move as the clients are told it. One that puts the object where it goes from, as what only
  *             turns needs, starts `ahead` of its way. One that gathers them is fast enough for who is `off`
- *             its way by that many metres to be there in time.
+ *             its way by that many metres to be there in time. One that is `fleeting` is followed by another so soon
+ *             that it is not sent again if it gets lost. With one that is `anew` the driver of what may have touched
+ *             the object gets another, for their game carries on what it was touched by itself too.
  */
 struct Move {
 	Vector3 from;
@@ -1902,6 +2023,9 @@ struct Move {
 	float seconds;
 	float ahead;
 	float off = 0.0f;
+	bool fleeting = false;
+	bool anew = false;
+	Vector3 turnOfCopies = Vector3(0.0f);
 
 	float speed() const {
 		return (glm::distance(from, target) + off) / seconds;
@@ -1914,9 +2038,38 @@ struct Move {
 };
 
 /**
- * @brief      Take the room of so many messages from the connection of a player, if it has that.
+ * @brief      Take the room of so many messages from the connection of a player, if it has that with what is kept
+ *             for those that go before them. The client acknowledges none that is `fleeting`.
  */
-bool takeRoom(int playerid, int messages);
+bool takeRoom(int playerid, int messages, Rank rank = Rank::Usual, bool fleeting = false);
+
+/**
+ * @brief      Whether something a player was told since a time got lost and was sent again.
+ */
+bool resentSince(int playerid, double time);
+
+/**
+ * @brief      From how many metres a second on a vehicle knocks away what it meets on the screen of its driver,
+ *             as the game does. A slower one finds everything held, for the game pushes what lies loose about it to
+ *             and fro.
+ */
+constexpr float FastVehicle = 10.0f;
+
+/**
+ * @brief      From how many metres a second on that is so for a driver, whose vehicle outruns the word of what is held
+ *             the sooner the longer their ping is.
+ */
+float outrunsFrom(int playerid);
+
+/**
+ * @brief      What the moves of a body go before.
+ */
+Rank rankOf(const Body& body);
+
+/**
+ * @brief      The part of what may be told that is kept for what goes first, while anything does.
+ */
+float keptShare();
 
 /**
  * @brief      How many moves a second a player can be told.
@@ -2073,6 +2226,11 @@ struct QueryHit {
 	int id = 0;
 	int material = 0;
 };
+
+/**
+ * @brief      What a body collides with, the tails of vehicles too where it collides with vehicles.
+ */
+uint32_t metBy(const Body& body);
 
 /**
  * @brief      Filter bodies by kind, world and interior, with a negative value matching every

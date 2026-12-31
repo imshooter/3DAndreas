@@ -10,6 +10,7 @@ namespace {
 
 constexpr int FewestExtraBodies = 1000;
 constexpr int MostExtraBodies = 1000000;
+
 const char* const OwnDatabase = "scriptfiles/3dandreas/world.db";
 const char* const ColAndreasDatabase = "scriptfiles/colandreas/ColAndreas.cadb";
 

@@ -21,6 +21,11 @@ constexpr int CarrierModel = 19300;
 constexpr double StreamedRetry = 5.0;
 
 /**
+ * An object made anew takes as much of a connection as so many of the other messages about one.
+ */
+constexpr int TurnMessages = 2;
+
+/**
  * From how many metres away something that turns shows that it does so behind its place.
  */
 constexpr float Aside = 0.1f;
@@ -124,6 +129,20 @@ bool makeCarrier(Body& body, bool light) {
 }
 
 /**
+ * Has the server take the object of a carried body to be somewhere. A client has it there for a frame as it makes
+ * it anew, before it goes along with its carrier.
+ */
+void settle(const Body& body, Vector3 place, Vector3 rotation) {
+	if (body.sync == Sync::Script) {
+		host::silently([&] {
+			moveStreamed(body, body.objectid, place, 0.0f, rotation, 0.0f);
+		});
+	} else {
+		host::settleObject(body.objectid, place, rotation);
+	}
+}
+
+/**
  * Has a body go along with its carrier, which was just made or put there for it.
  */
 void takeAlong(Body& body, bool light) {
@@ -135,6 +154,7 @@ void takeAlong(Body& body, bool light) {
 	JPH::Vec3 apart = light ? turn * -pivot : -pivot;
 	Vector3 offset(apart.GetX(), apart.GetY(), apart.GetZ());
 	Vector3 tilt = light ? toTilt(turn) : Vector3(0.0f);
+	settle(body, shownPoint(body, JPH::Vec3::sZero()), rotation);
 	if (body.sync == Sync::Object) {
 		host::attachObject(body.objectid, body.carrierid, offset, tilt, !light);
 	} else if (!carryStreamed(body, offset, tilt, !light)) {
@@ -145,6 +165,7 @@ void takeAlong(Body& body, bool light) {
 	}
 	body.pivot = pivot;
 	body.light = light;
+	body.untold = false;
 	body.adrift = false;
 	restShown(body, place, rotation);
 	partViews(body);
@@ -173,11 +194,14 @@ void letGo(Body& body) {
 	dropCarrier(body);
 	body.loose = false;
 	body.adrift = false;
+	body.anewAt = state().now;
 	restShown(body, place, rotation);
 	partViews(body);
 }
 
 void letLoose(Body& body) {
+	// It goes on turning from how it is shown.
+	body.light = false;
 	letGo(body);
 	body.loose = true;
 	state().looseBodies.push_back(slotOf(body));
@@ -208,10 +232,50 @@ void holdAnew(Body& body, bool light) {
 		host::stopObject(body.carrierid);
 		host::placeObject(body.carrierid, place, rotation);
 	}
+	bool adrift = body.adrift;
 	takeAlong(body, light);
+	body.adrift = body.adrift || adrift;
 }
 
-void turnAlong(Body& body, JPH::QuatArg turn, float within) {
+void showAnew(Body& body) {
+	if (body.light) {
+		turnAlong(body, turnAnew(body), FLT_MAX);
+	} else if (body.carrierid >= 0) {
+		// Its carrier goes on, so nobody sees it.
+		Vector3 offset(-body.pivot.GetX(), -body.pivot.GetY(), -body.pivot.GetZ());
+		settle(body, shownPoint(body, JPH::Vec3::sZero()), anglesOf(body.shown, turnAnew(body)));
+		if (body.sync == Sync::Script) {
+			carryStreamed(body, offset, Vector3(0.0f), true);
+		} else {
+			host::attachObject(body.objectid, body.carrierid, offset, Vector3(0.0f), true);
+		}
+	} else {
+		bool loose = body.loose;
+		letGo(body);
+		body.loose = loose;
+	}
+}
+
+bool turnAlong(Body& body, JPH::QuatArg turn, float within, Rank rank) {
+	std::vector<int> players;
+	bool waits = false;
+	bool untold = false;
+	for (const Watcher& watcher : state().watchers) {
+		if (turnsUnseen(body, watcher.playerid)) {
+			continue;
+		}
+		bool sees = glm::distance(watcher.position, placeNow(body.shown)) < within;
+		if (sees && (within == FLT_MAX || body.sync == Sync::Script || takeRoom(watcher.playerid, TurnMessages, rank))) {
+			players.push_back(watcher.playerid);
+		} else {
+			waits = waits || sees;
+			untold = true;
+		}
+	}
+	if (waits && players.empty()) {
+		return false;
+	}
+	body.untold = untold;
 	Shown& shown = body.shown;
 	shown.rotation = anglesOf(shown, turn);
 	shown.heading = shown.turnedFrom = toJolt(shown.rotation);
@@ -219,20 +283,26 @@ void turnAlong(Body& body, JPH::QuatArg turn, float within) {
 		body.echo->shown.rotation = shown.rotation;
 		body.echo->shown.heading = body.echo->shown.turnedFrom = shown.heading;
 	}
-	JPH::Vec3 apart = turn * -body.pivot;
-	Vector3 offset(apart.GetX(), apart.GetY(), apart.GetZ());
-	if (body.sync == Sync::Script) {
-		carryStreamed(body, offset, toTilt(turn), false);
-		return;
-	}
-	std::vector<int> players;
-	for (const Watcher& watcher : state().watchers) {
-		bool sees = glm::distance(watcher.position, placeNow(shown)) < within;
-		if (sees && (within == FLT_MAX || takeRoom(watcher.playerid, 1))) {
-			players.push_back(watcher.playerid);
+	if (!turnsOnItsWay(body)) {
+		shown.copies = { shown.rotation, shown.heading, shown.heading };
+		if (body.echo != nullptr) {
+			body.echo->shown.copies = shown.copies;
 		}
 	}
-	host::turnAttached(body.objectid, offset, toTilt(turn), players);
+	showTurned(body, players);
+	return !players.empty();
+}
+
+void showTurned(const Body& body, const std::vector<int>& players) {
+	JPH::Vec3 apart = body.shown.heading * -body.pivot;
+	Vector3 offset(apart.GetX(), apart.GetY(), apart.GetZ());
+	Vector3 tilt = toTilt(body.shown.heading);
+	settle(body, placeNow(body.shown) + offset, body.shown.rotation);
+	if (body.sync == Sync::Object) {
+		host::turnAttached(body.objectid, offset, tilt, players);
+	} else if (!players.empty()) {
+		carryStreamed(body, offset, tilt, false);
+	}
 }
 
 bool gameMoves(int modelid) {

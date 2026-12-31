@@ -33,6 +33,24 @@ constexpr int HideGangZoneRPC = 120;
 constexpr int StopObjectRPC = 122;
 constexpr int DrunkLevelRPC = 35;
 constexpr int StatsPacket = 205;
+constexpr int RPCPacket = 20;
+
+/**
+ * What RakNet writes around a message: the most bytes an RPC gets to be a packet, the bits before every message
+ * besides its length and what those of an ordered one are, and the bits it takes the header for when it sees
+ * whether a message still fits. A datagram has `DatagramHeader` bytes of its own.
+ */
+constexpr size_t PackedBytes = 5;
+constexpr int HeaderBits = 21;
+constexpr int OrderBits = 21;
+constexpr int MostHeaderBits = 53;
+constexpr int DatagramHeader = 28;
+constexpr int OlderMTU = 576;
+
+/**
+ * The most bytes of what goes before a move, as a client reads no more of it than it needs.
+ */
+constexpr size_t LeadBytes = 160;
 
 /**
  * How many acknowledgements a second the server allows a player where nothing sets that.
@@ -192,6 +210,13 @@ public:
 		return *this;
 	}
 
+	/**
+	 * Makes it at least so many bytes long, with nothing in the last ones.
+	 */
+	void fill(size_t bytes) {
+		used_ = std::max(used_, std::min(bytes, Size));
+	}
+
 	Span<uint8_t> bits() {
 		return Span<uint8_t>(bytes_.data(), used_ * 8);
 	}
@@ -203,27 +228,201 @@ private:
 		used_ += sizeof value;
 	}
 
-	std::array<uint8_t, Size> bytes_;
+	std::array<uint8_t, Size> bytes_{};
 	size_t used_ = 0;
 };
 
+/**
+ * A message with the packet its RPC goes in. The server has every RPC sent again until it gets there, but not every
+ * packet.
+ */
 template <size_t Size>
-void tell(const Audience& audience, int rpc, Message<Size> message) {
+class Packed {
+public:
+	Packed(int rpc, const Message<Size>& message) : rpc_(rpc), message_(message) {
+		Span<uint8_t> payload = message_.bits();
+		uint32_t length = uint32_t(payload.size());
+		write(RPCPacket, 8);
+		write(uint32_t(rpc), 8);
+		// The length goes without its high bytes that are zero.
+		write(3, 2);
+		if (length > 0xFF) {
+			write(0, 1);
+			write(length & 0xFF, 8);
+			write(length >> 8, 8);
+		} else {
+			bool brief = length < 0x10;
+			write(1, 1);
+			write(brief, 1);
+			write(length, brief ? 4 : 8);
+		}
+		for (size_t at = 0; at != payload.size() / 8; ++at) {
+			write(payload.data()[at], 8);
+		}
+	}
+
+	int size() const {
+		return used_;
+	}
+
+	void send(IPlayer& player, const Audience& audience) {
+		if (audience.fleeting) {
+			player.sendPacket(Span<uint8_t>(bytes_.data(), size_t(used_)), OrderingChannel_Unordered);
+		} else {
+			player.sendRPC(rpc_, message_.bits(), audience.unordered ? OrderingChannel_Unordered : OrderingChannel_SyncRPC);
+		}
+	}
+
+private:
+	/**
+	 * The lowest bits of a value, eight at the most, from the highest of them on.
+	 */
+	void write(uint32_t value, int count) {
+		uint32_t placed = value << (16 - count - used_ % 8);
+		bytes_[size_t(used_ / 8)] |= uint8_t(placed >> 8);
+		bytes_[size_t(used_ / 8) + 1] |= uint8_t(placed);
+		used_ += count;
+	}
+
+	int rpc_;
+	Message<Size> message_;
+	std::array<uint8_t, Size + PackedBytes + 1> bytes_{};
+	int used_ = 0;
+};
+
+/**
+ * The datagram that what a player is told goes in, filled as the RakNet of the server does it: with one message
+ * after another until one may not fit any more, which begins the next.
+ */
+class Datagram {
+public:
+	/**
+	 * A player who was told nothing yet in this tick has an empty one.
+	 */
+	void begin(unsigned tick, int mtu) {
+		if (tick != tick_) {
+			tick_ = tick;
+			room_ = (mtu - DatagramHeader) * 8;
+			used_ = 1;
+		}
+	}
+
+	/**
+	 * Adds a message, whose bytes begin on a whole one.
+	 *
+	 * @return     whether it begins another datagram
+	 */
+	bool add(int bits, bool ordered) {
+		int order = ordered ? OrderBits : 0;
+		bool begins = used_ + MostHeaderBits + order + bits > room_;
+		int header = HeaderBits + order + (bits > 0xFF ? 17 : bits > 0xF ? 10 : 6);
+		used_ = wholeBytes((begins ? 1 : used_) + header) + wholeBytes(bits);
+		return begins;
+	}
+
+	/**
+	 * How many bits a message that begins another datagram has at least.
+	 */
+	int left() const {
+		return room_ - used_ - MostHeaderBits + 1;
+	}
+
+private:
+	static int wholeBytes(int bits) {
+		return (bits + 7) / 8 * 8;
+	}
+
+	unsigned tick_ = ~0u;
+	int room_ = 0;
+	int used_ = 1;
+};
+
+/**
+ * The size of the datagrams of the server, which clients of 0.3.7 take no larger ones than `OlderMTU` of.
+ */
+int datagramSize() {
+	IConfig& config = omp::server().core->getConfig();
+	int* mtu = config.getInt("network.mtu");
+	bool* older = config.getBool("network.allow_037_clients");
+	int size = mtu != nullptr ? *mtu : OlderMTU;
+	return older == nullptr || *older ? std::min(size, OlderMTU) : size;
+}
+
+Datagram& datagramOf(int playerid, unsigned tick) {
+	static std::vector<Datagram> datagrams;
+	static const int size = datagramSize();
+	if (playerid >= int(datagrams.size())) {
+		datagrams.resize(size_t(playerid) + 1);
+	}
+	Datagram& datagram = datagrams[size_t(playerid)];
+	datagram.begin(tick, size);
+	return datagram;
+}
+
+template <typename Tell>
+void forEachOf(const Audience& audience, Tell tell) {
 	IPlayerPool* players = omp::server().players;
 	if (audience.only >= 0) {
 		IPlayer* player = players->get(audience.only);
 		if (player != nullptr) {
-			player->sendRPC(rpc, message.bits(), OrderingChannel_SyncRPC);
+			tell(*player);
 		}
-	} else if (audience.but.size() <= 1) {
-		players->broadcastRPC(rpc, message.bits(), OrderingChannel_SyncRPC, audience.but.empty() ? nullptr : players->get(audience.but.front()));
-	} else {
-		for (IPlayer* player : players->entries()) {
-			if (std::find(audience.but.begin(), audience.but.end(), player->getID()) == audience.but.end()) {
-				player->sendRPC(rpc, message.bits(), OrderingChannel_SyncRPC);
-			}
+		return;
+	}
+	for (IPlayer* player : players->entries()) {
+		if (!player->isBot() && std::find(audience.but.begin(), audience.but.end(), player->getID()) == audience.but.end()) {
+			tell(*player);
 		}
 	}
+}
+
+template <size_t Size>
+void tell(IPlayer& player, Datagram& datagram, const Audience& audience, Packed<Size>& packed) {
+	datagram.add(packed.size(), !audience.fleeting && !audience.unordered);
+	packed.send(player, audience);
+}
+
+template <size_t Size>
+void tell(const Audience& audience, int rpc, const Message<Size>& message) {
+	Packed<Size> packed(rpc, message);
+	unsigned tick = omp::server().core->getTickCount();
+	forEachOf(audience, [&](IPlayer& player) { tell(player, datagramOf(player.getID(), tick), audience, packed); });
+}
+
+Message<42> moveOf(int objectid, Vector3 from, Vector3 target, Vector3 rotation, float speed) {
+	return Message<42>(objectid).add(from).add(target).add(speed).add(rotation);
+}
+
+/**
+ * Tells of an object by several messages, which go in one datagram for who gets them out of order. A first one that
+ * they do not all fit after is made so long that it does not fit there either.
+ */
+void tellWhole(const Audience& audience, int rpc, const Message<LeadBytes>& first, const Message<14>* turn, const Message<42>& move) {
+	bool ordered = !audience.fleeting && !audience.unordered;
+	Packed<LeadBytes> leads(rpc, first);
+	Packed<14> turns(SetObjectRotationRPC, turn != nullptr ? *turn : Message<14>(0));
+	Packed<42> moves(MoveObjectRPC, move);
+	unsigned tick = omp::server().core->getTickCount();
+	forEachOf(audience, [&](IPlayer& player) {
+		Datagram& datagram = datagramOf(player.getID(), tick);
+		Datagram next = datagram;
+		int left = next.left();
+		next.add(leads.size(), ordered);
+		bool parts = turn != nullptr && next.add(turns.size(), ordered);
+		parts = next.add(moves.size(), ordered) || parts;
+		if (parts && !ordered) {
+			Message<LeadBytes> longer = first;
+			longer.fill(size_t(std::max(left, 0) + 7) / 8);
+			Packed<LeadBytes> alone(rpc, longer);
+			tell(player, datagram, audience, alone);
+		} else {
+			tell(player, datagram, audience, leads);
+		}
+		if (turn != nullptr) {
+			tell(player, datagram, audience, turns);
+		}
+		tell(player, datagram, audience, moves);
+	});
 }
 
 IPlayerObjectData* objectsOf(int playerid) {
@@ -384,7 +583,7 @@ Queue queueOf(int playerid) {
 	}
 	NetworkStats stats = network->getStatistics(player);
 	int* acks = s.core->getConfig().getInt("network.acks_limit");
-	return { int(stats.messageSendBuffer), float(stats.bitsPerSecond), float(acks != nullptr ? *acks : UsualAcks) };
+	return { int(stats.messageSendBuffer), int(stats.messageResends), float(stats.bitsPerSecond), float(acks != nullptr ? *acks : UsualAcks) };
 }
 
 bool hasVehicles() {
@@ -509,10 +708,23 @@ void placeObject(int objectid, Vector3 position, Vector3 rotation) {
 	}
 }
 
-void settleObject(int objectid, Vector3 position, Vector3 rotation) {
+void turnObject(int objectid, Vector3 rotation) {
+	IObject* object = objectOf(objectid);
+	if (object != nullptr) {
+		object->setRotation(GTAQuat(rotation));
+	}
+}
+
+void silently(const std::function<void()>& change) {
 	Silence silence{ StopObjectRPC, SetObjectPositionRPC, SetObjectRotationRPC };
-	stopObject(objectid);
-	placeObject(objectid, position, rotation);
+	change();
+}
+
+void settleObject(int objectid, Vector3 position, Vector3 rotation) {
+	silently([&] {
+		stopObject(objectid);
+		placeObject(objectid, position, rotation);
+	});
 }
 
 void moveObject(int objectid, Vector3 target, Vector3 rotation, float speed) {
@@ -527,6 +739,13 @@ void shiftObject(int objectid, Vector3 position) {
 	if (object != nullptr) {
 		object->setPosition(position);
 	}
+}
+
+void moveSilently(int objectid, Vector3 from, Vector3 target, Vector3 rotation, float speed) {
+	Silence silence{ StopObjectRPC, SetObjectPositionRPC, MoveObjectRPC };
+	stopObject(objectid);
+	shiftObject(objectid, from);
+	moveObject(objectid, target, rotation, speed);
 }
 
 void destroyObject(int objectid) {
@@ -547,11 +766,7 @@ void attachObject(int objectid, int carrierid, Vector3 offset, Vector3 tilt, boo
 void detachObject(int objectid, Vector3 position, Vector3 rotation) {
 	IObject* object = objectOf(objectid);
 	if (object != nullptr) {
-		{
-			Silence silence{ SetObjectPositionRPC, SetObjectRotationRPC };
-			object->setPosition(position);
-			object->setRotation(GTAQuat(rotation));
-		}
+		settleObject(objectid, position, rotation);
 		object->resetAttachment();
 	}
 }
@@ -581,8 +796,31 @@ void tellTurn(const Audience& audience, int objectid, Vector3 rotation) {
 	tell(audience, SetObjectRotationRPC, Message<14>(objectid).add(rotation));
 }
 
-void tellMove(const Audience& audience, int objectid, Vector3 from, Vector3 target, Vector3 rotation, float speed) {
-	tell(audience, MoveObjectRPC, Message<42>(objectid).add(from).add(target).add(speed).add(rotation));
+void tellMove(const Audience& audience, int objectid, const Vector3* turned, Vector3 from, Vector3 target, Vector3 rotation, float speed) {
+	Message<14> turn(objectid);
+	if (turned != nullptr) {
+		turn.add(*turned);
+	}
+	tellWhole(audience, StopObjectRPC, Message<LeadBytes>(objectid), turned != nullptr ? &turn : nullptr, moveOf(objectid, from, target, rotation, speed));
+}
+
+bool tellAnew(int playerid, int objectid, Vector3 turned, Vector3 from, Vector3 target, Vector3 rotation, float speed) {
+	IPlayerObjectData* own = objectsOf(playerid);
+	IPlayerObject* object = own != nullptr ? own->get(objectid) : nullptr;
+	if (object == nullptr || object->getAttachmentData().type != ObjectAttachmentData::Type::None) {
+		return false;
+	}
+	const ObjectMaterialData* material = nullptr;
+	for (uint32_t index = 0; index != MAX_OBJECT_MATERIAL_SLOTS; ++index) {
+		if (object->getMaterialData(index, material) && material->used) {
+			return false;
+		}
+	}
+	Message<LeadBytes> anew(objectid);
+	anew.add(int32_t(object->getModel())).add(from).add(turned).add(object->getDrawDistance()).add(uint8_t(!object->getCameraCollision()));
+	anew.add(uint16_t(INVALID_VEHICLE_ID)).add(uint16_t(INVALID_OBJECT_ID)).add(uint8_t(0));
+	tellWhole({ playerid, {}, true, true }, CreateObjectRPC, anew, nullptr, moveOf(objectid, from, target, rotation, speed));
+	return true;
 }
 
 std::vector<int> withAttached(int objectid, int playerid) {

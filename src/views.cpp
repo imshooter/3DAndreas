@@ -18,6 +18,7 @@ namespace {
  * hits of `RamTime` seconds. Who shows a body off its way sees it leap as it stands aside, so that waits
  * until they do not or it is pressing: `Pressing` seconds before a hit of `BumpSpeed` metres a second. Who is
  * on foot may touch the copy, which the game then moves by itself, so theirs waits no longer than `LingerTime`.
+ * The moves of what a vehicle gets to in `Meeting` seconds go first, and `KeptShare` of all is kept for them.
  */
 constexpr float Berth = 0.5f;
 constexpr float Approach = 0.6f;
@@ -25,9 +26,17 @@ constexpr float Glance = 0.1f;
 constexpr float PartingSpeed = 0.5f;
 constexpr float Pressing = 0.35f;
 constexpr float BumpSpeed = 1.5f;
+constexpr float Meeting = 0.15f;
+constexpr float KeptShare = 0.4f;
 constexpr double FreeTime = 0.6;
+constexpr double NearTime = 0.2;
 constexpr double RamTime = 2.0;
 constexpr double LingerTime = 0.3;
+
+/**
+ * How far a vehicle may go before its driver hears of a move that got lost, for what is held to be out of its way.
+ */
+constexpr float LateWay = 1.0f;
 
 /**
  * Nobody runs faster than this many metres a second.
@@ -48,6 +57,14 @@ constexpr float Touching = 0.35f;
  */
 constexpr double SwapTime = 0.04;
 constexpr float OutOfSight = -1000.0f;
+
+/**
+ * The game turns an object by the share of its way that is behind it. That comes to hundreds for one that it pushes
+ * off a way of millimetres, which would spin in its place. So what it may push is turned at once by the part of a
+ * turn that a way of `ShortWay` metres would have left over, also when it should be turned so by now, as nobody
+ * knows how far the game turned it.
+ */
+constexpr float ShortWay = 0.02f;
 
 /**
  * As far as the server shows players a vehicle, in metres.
@@ -81,9 +98,13 @@ constexpr float JoinTime = 0.05f;
 constexpr float HeadStart = 0.15f;
 
 /**
- * How long after its last move the server puts an object there itself, so the last player saw it arrive.
+ * How long after its last move the server puts an object there itself, so the last player saw it arrive. A move that
+ * got lost is sent again after three times the ping of its player, so it gets there before `LostPings` of them. Which
+ * are due is looked at every `SettleEvery` seconds.
  */
 constexpr double SettleTime = 0.2;
+constexpr double SettleEvery = 0.05;
+constexpr double LostPings = 4.0;
 
 constexpr float ContactReach = 0.05f;
 
@@ -185,15 +206,31 @@ Vector3 originFrom(const Body& body, JPH::QuatArg turn) {
  * The same move of the copy of a body, which goes by its own origin.
  */
 Move copied(const Body& body, const Move& move, JPH::QuatArg turnedFrom) {
-	return { move.from + originFrom(body, turnedFrom), move.target + originFrom(body, toJolt(move.rotation)), move.rotation, move.seconds, move.ahead, move.off };
+	Move theirs = move;
+	theirs.from += originFrom(body, turnedFrom);
+	theirs.target += originFrom(body, toJolt(move.turnOfCopies));
+	theirs.rotation = move.turnOfCopies;
+	return theirs;
 }
 
-void tell(const host::Audience& audience, int objectid, const Move& move, float frame) {
+/**
+ * How something the game may push is turned before a move that is shorter than `ShortWay`, if at all.
+ */
+bool turnsFirst(const Body& body, int objectid, JPH::QuatArg from, const Move& move, Vector3& turned) {
+	float way = glm::distance(move.from, move.target);
+	JPH::Quat to = toJolt(move.rotation);
+	if (way >= ShortWay || objectid == body.carrierid || !gameMoves(body.shownModel)) {
+		return false;
+	}
+	turned = anglesOf(body.shown, from.SLERP(to, 1.0f - way / ShortWay).Normalized());
+	return true;
+}
+
+void tell(const host::Audience& audience, int objectid, const Move& move, float frame, const Vector3* turned = nullptr) {
 	if (move.ahead > 0.0f) {
 		host::tellPlace(audience, objectid, move.from);
 	}
-	host::tellStop(audience, objectid);
-	host::tellMove(audience, objectid, move.from, move.target, move.rotation, move.toldSpeed(frame));
+	host::tellMove(audience, objectid, turned, move.from, move.target, move.rotation, move.toldSpeed(frame));
 	if (move.ahead > 0.0f) {
 		host::tellPlace(audience, objectid, move.from + (move.target - move.from) * move.ahead);
 	}
@@ -202,10 +239,11 @@ void tell(const host::Audience& audience, int objectid, const Move& move, float 
 /**
  * Tells one player a move of the carried object or the copy of a body.
  */
-void tellOne(const Body& body, int playerid, int objectid, const Move& move, float frame) {
-	int shown = idFor(body, objectid, playerid);
-	if (shown >= 0) {
-		tell({ playerid, {} }, shown, move, frame);
+void tellOne(const Body& body, int playerid, int objectid, const Shown& shown, const Move& move, float frame) {
+	int seen = idFor(body, objectid, playerid);
+	if (seen >= 0) {
+		Vector3 turned;
+		tell({ playerid, {}, true, move.fleeting }, seen, move, frame, turnsFirst(body, objectid, turnNow(shown), move, turned) ? &turned : nullptr);
 	}
 }
 
@@ -221,15 +259,17 @@ float frameFor(const Body& body, int playerid) {
 /**
  * Brings the carried object or the copy of a body to where a player is shown it, on the move it is in.
  */
-void bring(const Body& body, int playerid, int objectid, const Shown& shown) {
+void bring(const Body& body, int playerid, int objectid, const Shown& told) {
 	host::Audience player{ playerid, {} };
 	int seen = idFor(body, objectid, playerid);
 	if (seen < 0) {
 		return;
 	}
+	const Shown shown = objectid == moverOf(body) ? told : ofCopies(told);
 	JPH::Quat turn = turnNow(shown);
 	Move rest{ placeNow(shown), shown.to, shown.rotation, float(shown.sentAt + shown.duration - state().now), 0.0f };
 	if (objectid != moverOf(body)) {
+		rest.turnOfCopies = shown.rotation;
 		rest = copied(body, rest, turn);
 	}
 	Vector3 rotation = anglesOf(shown, turn);
@@ -239,9 +279,10 @@ void bring(const Body& body, int playerid, int objectid, const Shown& shown) {
 	}
 	host::tellStop(player, seen);
 	host::tellPlace(player, seen, rest.from);
+	turnsFirst(body, objectid, turn, rest, rotation);
 	host::tellTurn(player, seen, rotation);
 	if (!stands(shown) && rest.from != rest.target) {
-		host::tellMove(player, seen, rest.from, rest.target, rest.rotation, rest.toldSpeed(frameFor(body, playerid)));
+		host::tellMove(player, seen, nullptr, rest.from, rest.target, rest.rotation, rest.toldSpeed(frameFor(body, playerid)));
 	}
 }
 
@@ -317,7 +358,9 @@ void giveBack(StandIn& standIn) {
 		JPH::Quat turn = turnNow(shown);
 		bring(body, standIn.playerid, moverOf(body), shown);
 		int seen = idFor(body, body.objectid, standIn.playerid);
-		if (seen >= 0) {
+		if (standIn.turned) {
+			showTurned(body, { standIn.playerid });
+		} else if (seen >= 0) {
 			host::tellPlace(player, seen, placeNow(shown) + originFrom(body, turn));
 			host::tellTurn(player, seen, anglesOf(shown, turn));
 		}
@@ -382,8 +425,23 @@ bool nears(const JPH::AABox& box, JPH::Vec3Arg from, JPH::Vec3Arg velocity, floa
 	return enters <= leaves;
 }
 
-bool presses(const JPH::AABox& box, JPH::Vec3Arg from, JPH::Vec3Arg velocity, float wide) {
-	return velocity.Length() > BumpSpeed && nears(box, from, velocity, wide, Pressing);
+bool presses(const JPH::AABox& box, JPH::Vec3Arg from, JPH::Vec3Arg velocity, float wide, float early = 0.0f) {
+	return velocity.Length() > BumpSpeed && nears(box, from, velocity, wide, Pressing + early);
+}
+
+/**
+ * How much later than others a player may hear of what got lost on its way to them.
+ */
+float lateFor(int playerid) {
+	return playerid >= 0 ? float(LostPings) * host::ping(playerid) : 0.0f;
+}
+
+void keepCopies(const Body& body) {
+	for (StandIn& standIn : state().standIns) {
+		if (standIn.phys == slotOf(body)) {
+			standIn.until = std::max(standIn.until, state().now + NearTime);
+		}
+	}
 }
 
 /**
@@ -413,13 +471,14 @@ void addMover(Body& body, int playerid) {
 	Vector3 from = placeNow(owed != nullptr ? owed->shown : echo.shown);
 	forgive(body, playerid);
 	if (glm::distance(from, placeNow(body.shown)) > Alike) {
-		Move move{ from, body.shown.to, body.shown.rotation, std::max(float(body.shown.sentAt + body.shown.duration - state().now), JoinTime), 0.0f };
+		Move move{ from, body.shown.to, body.shown.rotation, std::max(float(body.shown.sentAt + body.shown.duration - state().now), JoinTime), 0.0f, 0.0f, false, false, body.shown.copies.rotation };
 		const StandIn* standIn = standInOf(body, playerid);
 		if (standIn != nullptr && standIn->stage == Stage::Stands) {
-			tellOne(body, playerid, standIn->objectids.front(), copied(body, move, turnNow(echo.shown)), frameFor(body, playerid));
+			Shown copies = ofCopies(echo.shown);
+			tellOne(body, playerid, standIn->objectids.front(), copies, copied(body, move, turnNow(copies)), frameFor(body, playerid));
 		} else {
 			move.rotation = turnOfMover(body, move.rotation);
-			tellOne(body, playerid, moverOf(body), move, frameFor(body, playerid));
+			tellOne(body, playerid, moverOf(body), echo.shown, move, frameFor(body, playerid));
 		}
 	}
 	echo.movers.push_back(playerid);
@@ -427,6 +486,7 @@ void addMover(Body& body, int playerid) {
 
 Echo& startEcho(Body& body) {
 	body.echo = std::make_unique<Echo>();
+	state().echoes = true;
 	body.echo->shown = body.shown;
 	setApart(body);
 	return *body.echo;
@@ -591,7 +651,7 @@ bool pay(Body& body, int playerid, float far, bool may, float load) {
 	}
 	bool joins = may && (owed.lost || off < JoinWithin);
 	float pace = joinPace(far, off);
-	if (!takeRoom(playerid, owed.lost ? BringMessages : MoveMessages)) {
+	if (!takeRoom(playerid, owed.lost ? BringMessages : MoveMessages, rankOf(body), !owed.lost && isFollowed(body))) {
 		return false;
 	}
 	if (owed.lost) {
@@ -625,7 +685,7 @@ std::vector<int> whoHears(Body& body, const Shown& shown, const std::vector<int>
 	for (const Owed& owed : body.owed) {
 		out[size_t(owed.playerid)] = 1;
 		const Watcher* watcher = watcherOf(owed.playerid);
-		if (body.echo == nullptr && !owed.lost && watcher != nullptr && glm::distance(watcher->position, place) < ToldWithin && apartAt(body, owed.shown, shown, s.now) < JoinWithin && takeRoom(owed.playerid, MoveMessages)) {
+		if (body.echo == nullptr && !owed.lost && watcher != nullptr && glm::distance(watcher->position, place) < ToldWithin && apartAt(body, owed.shown, shown, s.now) < JoinWithin && takeRoom(owed.playerid, MoveMessages, rankOf(body), isFollowed(body))) {
 			players.push_back(owed.playerid);
 		}
 	}
@@ -636,7 +696,7 @@ std::vector<int> whoHears(Body& body, const Shown& shown, const std::vector<int>
 		if (out[size_t(watcher.playerid)] != 0) {
 			continue;
 		}
-		if (!body.split || (glm::distance(watcher.position, place) < ToldWithin && takeRoom(watcher.playerid, MoveMessages))) {
+		if (!body.split || (glm::distance(watcher.position, place) < ToldWithin && takeRoom(watcher.playerid, MoveMessages, rankOf(body), isFollowed(body)))) {
 			players.push_back(watcher.playerid);
 		} else {
 			owe(body, watcher.playerid, shown);
@@ -646,50 +706,67 @@ std::vector<int> whoHears(Body& body, const Shown& shown, const std::vector<int>
 }
 
 /**
- * Puts the objects of a body that came to rest there for the server too, and for who was not told of it. Who sees
- * it may still see it on its way, later than was worked out, so to them it goes there.
+ * How long after its last move a body may still get one that was lost on its way to a player.
  */
-void settle(Body& body) {
+double waitsFor() {
+	double wait = SettleTime;
+	for (const Watcher& watcher : state().watchers) {
+		wait = std::max(wait, LostPings * double(host::ping(watcher.playerid)));
+	}
+	return wait;
+}
+
+/**
+ * Puts the objects of a body that came to rest there for the server too, and for who was not told of it. Who sees
+ * it may still see it on its way, later than was worked out, so to them it goes there. So it does for who may have
+ * got a lost move after the last one, for up to `wait` seconds.
+ */
+void settle(Body& body, double wait) {
 	const State& s = state();
 	int index = slotOf(body);
-	bool copied = std::any_of(s.standIns.begin(), s.standIns.end(), [index](const StandIn& standIn) { return standIn.phys == index && standIn.stage == Stage::Stands; });
-	if (copied || body.every > 0.0f || s.now < body.shown.sentAt + body.shown.duration + SettleTime) {
+	double restsAt = body.shown.sentAt + body.shown.duration;
+	if (body.every > 0.0f || s.now < restsAt + wait) {
+		return;
+	}
+	if (std::any_of(s.standIns.begin(), s.standIns.end(), [index](const StandIn& standIn) { return standIn.phys == index && standIn.stage == Stage::Stands; })) {
 		return;
 	}
 	int objectid = moverOf(body);
 	Vector3 rotation = turnOfMover(body, body.shown.rotation);
-	std::vector<int> players;
+	std::vector<int> unseeing;
 	std::vector<std::pair<int, float>> seeing;
 	for (const Owed& owed : body.owed) {
 		const Watcher* watcher = watcherOf(owed.playerid);
 		float far = watcher != nullptr ? glm::distance(watcher->position, body.shown.to) : FLT_MAX;
 		if (far > OutOfView) {
-			players.push_back(owed.playerid);
+			unseeing.push_back(owed.playerid);
 		} else if (s.now < owed.nextAt || noticed(body, owed, far) > 0.0f) {
 			return;
 		} else {
 			seeing.emplace_back(owed.playerid, joinPace(far));
 		}
 	}
-	for (int playerid = 0; playerid != int(s.playerThere.size()); ++playerid) {
-		if (s.playerThere[size_t(playerid)] == 0) {
-			players.push_back(playerid);
+	for (const Watcher& watcher : s.watchers) {
+		if (owedTo(body, watcher.playerid) == nullptr && (body.shown.fleeting || resentSince(watcher.playerid, body.shown.sentAt))) {
+			seeing.emplace_back(watcher.playerid, joinPace(glm::distance(watcher.position, body.shown.to)));
+		}
+	}
+	host::Audience others;
+	for (const Watcher& watcher : s.watchers) {
+		if (!has(unseeing, watcher.playerid)) {
+			others.but.push_back(watcher.playerid);
 		}
 	}
 	if (body.sync == Sync::Script) {
 		moveStreamed(body, objectid, body.shown.to, 0.0f, rotation, 0.0f);
 	} else {
 		host::settleObject(objectid, body.shown.to, rotation);
-		for (int playerid : players) {
-			host::Audience player{ playerid, {} };
-			host::tellStop(player, objectid);
-			host::tellPlace(player, objectid, body.shown.to);
-			host::tellTurn(player, objectid, rotation);
-		}
+		host::tellStop(others, objectid);
+		host::tellPlace(others, objectid, body.shown.to);
+		host::tellTurn(others, objectid, rotation);
 		for (auto [playerid, pace] : seeing) {
 			host::Audience player{ playerid, {} };
-			host::tellStop(player, objectid);
-			host::tellMove(player, objectid, body.shown.to, body.shown.to, rotation, pace);
+			host::tellMove(player, objectid, nullptr, body.shown.to, body.shown.to, rotation, pace);
 		}
 	}
 	body.owed.clear();
@@ -700,6 +777,30 @@ void settle(Body& body) {
 
 const Shown& shownTo(const Body& body, int playerid) {
 	return body.echo == nullptr || has(body.echo->movers, playerid) ? body.shown : body.echo->shown;
+}
+
+/**
+ * How far from where a body is a player sees it, who may still be owed its last moves.
+ */
+JPH::Vec3 behindFor(const Body& body, int playerid) {
+	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
+	auto owed = std::find_if(body.owed.begin(), body.owed.end(), [playerid](const Owed& one) { return one.playerid == playerid; });
+	const Shown& shown = owed != body.owed.end() ? owed->shown : shownTo(body, playerid);
+	return JPH::Vec3(toJoltPoint(placeNow(shown)) - bodies.GetPosition(body.id)) - bodies.GetRotation(body.id) * body.pivot;
+}
+
+float frameSeen(const Body& body) {
+	Vector3 place = placeNow(body.shown);
+	float frames = 0.0f;
+	int players = 0;
+	for (const Watcher& watcher : state().watchers) {
+		float frame = frameOf(watcher.playerid);
+		if (frame > 0.0f && glm::distance(watcher.position, place) < SeenFrom) {
+			frames += frame;
+			++players;
+		}
+	}
+	return players > 0 ? frames / float(players) : ClientFrame;
 }
 
 float frameOfAll(const Body& body, const std::vector<int>& but) {
@@ -726,7 +827,7 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 	own.rotation = turnOfMover(body, move.rotation);
 	auto alone = std::find_if(body.owed.begin(), body.owed.end(), [&shown](const Owed& owed) { return &owed.shown == &shown; });
 	if (alone != body.owed.end()) {
-		tellOne(body, alone->playerid, objectid, own, frameFor(body, alone->playerid));
+		tellOne(body, alone->playerid, objectid, shown, own, frameFor(body, alone->playerid));
 		return;
 	}
 	host::Audience others;
@@ -739,7 +840,13 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 			giveBack(standIn);
 		}
 		if (sees && standIn.stage == Stage::Stands) {
-			tellOne(body, standIn.playerid, standIn.objectids.front(), copied(body, move, turnNow(shown)), frameFor(body, standIn.playerid));
+			Shown copies = ofCopies(shown);
+			JPH::Quat turn = turnNow(copies);
+			Move theirs = copied(body, move, turn);
+			float frame = frameFor(body, standIn.playerid);
+			if (!move.anew || standIn.objectids.size() != 1 || !host::tellAnew(standIn.playerid, standIn.objectids.front(), anglesOf(copies, turn), theirs.from, theirs.target, theirs.rotation, theirs.toldSpeed(frame))) {
+				tellOne(body, standIn.playerid, standIn.objectids.front(), copies, theirs, frame);
+			}
 		}
 		if (standIn.stage == Stage::Stands) {
 			others.but.push_back(standIn.playerid);
@@ -751,7 +858,7 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 	}
 	std::vector<int> hearers = moves ? std::vector<int>() : whoHears(body, shown, others.but);
 	bool all = body.owed.empty();
-	if (echo == nullptr && others.but.empty() && all && !body.adrift) {
+	if (echo == nullptr && others.but.empty() && all && !body.adrift && (streamed || !host::tellsApart())) {
 		if (streamed) {
 			moveStreamed(body, objectid, own.target, own.toldSpeed(frameOfAll(body)), own.rotation, own.ahead);
 			return;
@@ -761,28 +868,38 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 		}
 		// One that still goes for a client and no longer for the server would leap to the end of its last move.
 		host::stopObject(objectid);
+		Vector3 turned;
+		if (turnsFirst(body, objectid, turnNow(shown), own, turned)) {
+			host::turnObject(objectid, turned);
+		}
 		host::moveObject(objectid, own.target, own.rotation, own.toldSpeed(frameOfAll(body)));
 		if (own.ahead > 0.0f) {
 			host::shiftObject(objectid, own.from + (own.target - own.from) * own.ahead);
 		}
 		return;
 	}
+	others.unordered = true;
+	others.fleeting = own.fleeting;
 	body.adrift = true;
 	setApart(body);
+	if (!streamed && body.carrierid < 0 && &shown == &body.shown) {
+		host::moveSilently(objectid, own.from, own.target, own.rotation, own.toldSpeed(frameOfAll(body)));
+	}
 	if (moves) {
 		for (int playerid : echo->movers) {
 			if (!has(others.but, playerid)) {
-				tellOne(body, playerid, objectid, own, frameFor(body, playerid));
+				tellOne(body, playerid, objectid, shown, own, frameFor(body, playerid));
 			}
 		}
 		return;
 	}
 	if (!streamed && all) {
-		tell(others, objectid, own, frameOfAll(body, others.but));
+		Vector3 turned;
+		tell(others, objectid, own, frameOfAll(body, others.but), turnsFirst(body, objectid, turnNow(shown), own, turned) ? &turned : nullptr);
 		return;
 	}
 	for (int playerid : hearers) {
-		tellOne(body, playerid, objectid, own, frameFor(body, playerid));
+		tellOne(body, playerid, objectid, shown, own, frameFor(body, playerid));
 	}
 }
 
@@ -837,6 +954,10 @@ void tellOwed() {
 	}
 }
 
+float outrunsFrom(int playerid) {
+	return std::min(FastVehicle, LateWay / std::max(lateFor(playerid), 0.001f));
+}
+
 void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 	State& s = state();
 	JPH::ShapeRefC shape = vehicleShape(vehicle.model);
@@ -849,6 +970,10 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 	JPH::Quat back = turn.Conjugated();
 	JPH::RVec3 middle = toJoltPoint(vehicle.position) + turn * shape->GetCenterOfMass();
 	JPH::Vec3 pace(velocity.x, velocity.y, velocity.z);
+	float soon = Meeting + (vehicle.driver >= 0 ? leadOf(vehicle.driver) : 0.0f);
+	float early = lateFor(vehicle.driver);
+	bool outruns = pace.Length() >= outrunsFrom(vehicle.driver);
+	bool late = pace.Length() * early >= LateWay;
 	std::vector<int> movable = s.carriedBodies;
 	movable.insert(movable.end(), s.looseBodies.begin(), s.looseBodies.end());
 	for (int index : movable) {
@@ -858,14 +983,32 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 		}
 		JPH::Vec3 from(bodies.GetCenterOfMassPosition(body.id) - middle);
 		JPH::Vec3 comes = back * (bodies.GetLinearVelocity(body.id) - pace);
-		if (!nears(shape->GetLocalBounds(), back * from, comes, body.reach + Berth) || !gameMoves(body.shownModel)) {
+		if (!gameMoves(body.shownModel)) {
 			continue;
 		}
-		body.nearUntil = s.now + FreeTime;
+		if (!nears(shape->GetLocalBounds(), back * from, comes, body.reach + Berth, Approach + early)) {
+			// One that flies ahead is caught up with again.
+			if (outruns && from.Dot(pace) > 0.0f && gapTo(shape->GetLocalBounds(), back * from) < pace.Length() * Approach) {
+				keepCopies(body);
+				if (late) {
+					body.nearUntil = std::max(body.nearUntil, s.now + NearTime);
+				}
+			}
+			continue;
+		}
+		if (nears(shape->GetLocalBounds(), back * from, comes, body.reach + Berth, soon)) {
+			body.firstUntil = s.firstUntil = s.now + Meeting;
+		}
+		body.nearUntil = s.now + (isAmongMany(body) ? NearTime : FreeTime);
 		if (s.now < body.heldUntil && pace.Length() >= PushSpeed) {
 			body.heldUntil = std::max(body.heldUntil, s.now + FreeTime);
 		} else {
-			standAside(body, presses(shape->GetLocalBounds(), back * from, comes, body.reach));
+			// One on its roof would brake it, however slow it is, and lies on nothing else there.
+			bool over = pace.Length() >= PushSpeed && (back * from).GetZ() > shape->GetLocalBounds().mMax.GetZ();
+			if (!outruns && !over) {
+				continue;
+			}
+			standAside(body, presses(shape->GetLocalBounds(), back * from, comes, body.reach, early));
 		}
 	}
 }
@@ -906,13 +1049,21 @@ bool meetsSomeone(const Body& body, float wide) {
 		return true;
 	}
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
+	JPH::AABox ped = pedShape()->GetLocalBounds();
 	JPH::Vec3 velocity = bodies.GetLinearVelocity(body.id);
+	float reach = body.reach + Beside + wide;
 	std::vector<JPH::BodyID> feet = onItsWay(body, velocity, Touching);
 	return std::any_of(feet.begin(), feet.end(), [&](const JPH::BodyID& id) {
 		uint64_t data = recalledData(id);
-		float soon = Touching + (kindOf(data) == Kind::Player ? host::ping(indexOf(data)) : 0.0f);
+		int playerid = kindOf(data) == Kind::Player ? indexOf(data) : -1;
+		float soon = Touching + (playerid >= 0 ? host::ping(playerid) : 0.0f);
 		JPH::Vec3 from(bodies.GetCenterOfMassPosition(body.id) - bodies.GetCenterOfMassPosition(id));
-		return nears(pedShape()->GetLocalBounds(), from, velocity - bodies.GetLinearVelocity(id), body.reach + Beside + wide, soon);
+		JPH::Vec3 comes = velocity - bodies.GetLinearVelocity(id);
+		if (nears(ped, from, comes, reach, soon) || (wide > 0.0f && gapTo(ped, from) < reach)) {
+			return true;
+		}
+		JPH::Vec3 behind = behindFor(body, playerid);
+		return behind.Length() > Alike && nears(ped, from + behind, comes - behind / Touching, reach, soon);
 	});
 }
 
@@ -923,14 +1074,46 @@ void standAside(const Body& body, bool pressing) {
 	giveCopies(body, onlookers(body), pressing);
 }
 
+Rank rankOf(const Body& body) {
+	return state().now < body.firstUntil ? Rank::First : Rank::Usual;
+}
+
+float keptShare() {
+	return state().now < state().firstUntil ? KeptShare : 0.0f;
+}
+
+bool hasStandIn(const Body& body) {
+	const std::vector<StandIn>& standIns = state().standIns;
+	return std::any_of(standIns.begin(), standIns.end(), [index = slotOf(body)](const StandIn& standIn) { return standIn.phys == index; });
+}
+
+bool turnsUnseen(const Body& body, int playerid) {
+	StandIn* standIn = standInOf(body, playerid);
+	if (standIn == nullptr || standIn->stage != Stage::Stands) {
+		return false;
+	}
+	standIn->turned = true;
+	return true;
+}
+
+bool turnsOnItsWay(const Body& body) {
+	return !body.light || hasStandIn(body);
+}
+
 void settleRams() {
 	State& s = state();
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	for (const Ram& ram : s.rams) {
 		Body& body = *findBody(ram.phys);
 		int playerid = ram.kind == Kind::Player ? ram.id : -1;
+		if (ram.kind == Kind::Tail) {
+			continue;
+		}
 		if (ram.kind == Kind::Vehicle) {
 			if (bodies.GetLinearVelocity(s.vehicleBodies[size_t(ram.id)]).Length() <= PushSpeed) {
+				continue;
+			}
+			if (ram.grazes || isAmongMany(body)) {
 				continue;
 			}
 			body.heldUntil = s.now + RamTime;
@@ -974,14 +1157,24 @@ void settleTouches() {
 void updateViews(double elapsed) {
 	State& s = state();
 	updateStandIns();
+	bool settles = s.now >= s.settleDue;
+	if (!settles && !s.echoes) {
+		return;
+	}
+	if (settles) {
+		s.settleDue = s.now + SettleEvery;
+	}
+	double wait = settles ? waitsFor() : 0.0;
+	s.echoes = false;
 	for (size_t at = 0; at != s.apart.size();) {
 		Body* body = findBody(s.apart[at]);
 		if (body != nullptr && body->echo != nullptr) {
 			tellOthers(*body, float(elapsed));
-		} else if (body != nullptr && body->adrift) {
-			settle(*body);
+		} else if (settles && body != nullptr && body->adrift) {
+			settle(*body, wait);
 		}
 		if (body != nullptr && (body->echo != nullptr || body->adrift)) {
+			s.echoes = s.echoes || body->echo != nullptr;
 			++at;
 		} else {
 			s.apart.erase(s.apart.begin() + std::ptrdiff_t(at));

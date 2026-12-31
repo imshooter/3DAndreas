@@ -153,6 +153,7 @@ uint32_t collisionBit(Kind kind) {
 	case Kind::Player:
 		return CollidePlayers;
 	case Kind::Vehicle:
+	case Kind::Tail:
 		return CollideVehicles;
 	case Kind::Actor:
 		return CollideActors;
@@ -589,7 +590,8 @@ JPH::BodyID addBody(const JPH::BodyCreationSettings& settings, int world, int in
 	}
 	JPH::BodyID id = body->GetID();
 	s.bodyContexts[id.GetIndex()] = { world, interior };
-	body->SetCollisionGroup(bodyGroup(id, kindOf(settings.mUserData), CollideAll));
+	Kind kind = kindOf(settings.mUserData);
+	body->SetCollisionGroup(bodyGroup(id, kind, kind == Kind::Tail ? CollideObjects : CollideAll));
 	rememberBody(id, settings.mUserData);
 	bodies.AddBody(id, activation);
 	++s.unsorted;
@@ -707,6 +709,7 @@ void stopWorld() {
 	s.staticShapes.clear();
 	s.dynamicShapes.clear();
 	s.vehicleShapes.clear();
+	s.roomyShapes.clear();
 	s.playerShape = nullptr;
 	s.worlds = nullptr;
 	JPH::UnregisterTypes();

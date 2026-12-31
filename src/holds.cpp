@@ -23,11 +23,13 @@ constexpr int Sparse = 25;
 
 /**
  * Each carried one that rests takes a little of the frames too, so only the `MostHeld` nearest to a player are,
- * none of them farther than `TendedWithin` metres. `MostSettled` more are taken at once.
+ * none of them farther than `TendedWithin` metres. The others that came to rest within `AnewWithin` are made anew
+ * as they lie. No more than `MostSettled` are at once.
  */
 constexpr size_t MostHeld = 120;
 constexpr size_t MostSettled = 12;
 constexpr float TendedWithin = 80.0f;
+constexpr float AnewWithin = 300.0f;
 
 /**
  * What moves faster than so many metres a second does move, and tumbles from so many radians a second.
@@ -48,23 +50,25 @@ constexpr float Falls = 0.5f;
 /**
  * How far off its turn, in radians, something held light is shown: near a player, more for each metre they are
  * away, at the most, and where it rests. It is turned on ahead by a part of that, so it is as often too late as
- * too early. Who is farther than `TurnedWithin` metres only sees it turned as it rests.
+ * too early. Until it is `Overdue` times as much, only what the moves left free of a connection is taken for it.
+ * Who is farther than `TurnedWithin` metres only sees it turned as it rests.
  */
-constexpr float Askew = 0.05f;
-constexpr float AskewAway = 0.005f;
+constexpr float Askew = 0.01f;
+constexpr float AskewAway = 0.003f;
 constexpr float MostAskew = 0.25f;
 constexpr float RestAskew = 0.01f;
 constexpr float Ahead = 0.4f;
 constexpr float LongestAhead = 0.05f;
+constexpr float Overdue = 3.0f;
 constexpr float TurnedWithin = 100.0f;
 constexpr float TurnsASecond = 600.0f;
+constexpr float OwedASecond = 60.0f;
 
 struct Held {
 	int index;
 	float far;
 	bool near;
 	bool moves;
-	bool tumbles;
 };
 
 struct Turned {
@@ -87,16 +91,14 @@ float farOf(const Body& body) {
  * waits until they do not.
  */
 bool isFree(const Body& body) {
-	const std::vector<StandIn>& standIns = state().standIns;
-	return gameMoves(body.shownModel) && !hangs(body) && std::none_of(standIns.begin(), standIns.end(), [index = slotOf(body)](const StandIn& standIn) { return standIn.phys == index; });
+	return gameMoves(body.shownModel) && !hangs(body) && !hasStandIn(body);
 }
 
 Held heldNow(const Body& body) {
 	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
 	bool active = bodies.IsActive(body.id);
-	float spin = bodies.GetAngularVelocity(body.id).Length();
-	bool moves = active && (bodies.GetLinearVelocity(body.id).Length() > Moves || spin * body.reach > Moves);
-	return { slotOf(body), farOf(body), meetsSomeone(body), moves, active && spin > Tumbles };
+	bool moves = active && (bodies.GetLinearVelocity(body.id).Length() > Moves || bodies.GetAngularVelocity(body.id).Length() * body.reach > Moves);
+	return { slotOf(body), farOf(body), meetsSomeone(body), moves };
 }
 
 class Counting : public JPH::CollideShapeBodyCollector {
@@ -137,7 +139,15 @@ bool isCrowded(const Body& body, int enough) {
 
 bool falls(const Body& body) {
 	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
-	return freeWay(bodies.GetShape(body.id), bodies.GetWorldTransform(body.id), JPH::Vec3(0.0f, 0.0f, -Falls), QueryFilter(body.world, body.collisions, body.interior, body.id)) >= 1.0f;
+	return freeWay(bodies.GetShape(body.id), bodies.GetWorldTransform(body.id), JPH::Vec3(0.0f, 0.0f, -Falls), QueryFilter(body.world, metBy(body), body.interior, body.id)) >= 1.0f;
+}
+
+/**
+ * Whether something that lies loose moved since it was made. What the game had to push out of others on its way,
+ * as it was shown late, never comes to rest there by itself and takes much of the frames.
+ */
+bool isWorn(const Body& body) {
+	return body.loose && !state().system->GetBodyInterfaceNoLock().IsActive(body.id) && stands(body.shown) && body.shown.sentAt > body.anewAt;
 }
 
 void forgetHeld(std::vector<int>& loose) {
@@ -158,7 +168,7 @@ bool isAskew(const Body& body, Turned& turned) {
 	float off = angleBetween(body.shown.heading, turned.turn);
 	if (turned.rests || off < 0.5f * Askew) {
 		turned.off = off / RestAskew;
-		return turned.rests && off > RestAskew;
+		return turned.rests && (off > RestAskew || body.untold);
 	}
 	float most = std::min(Askew + AskewAway * farOf(body), MostAskew);
 	JPH::Vec3 spin = bodies.GetAngularVelocity(body.id);
@@ -167,6 +177,17 @@ bool isAskew(const Body& body, Turned& turned) {
 	return turned.off > 1.0f;
 }
 
+/**
+ * Whether something held light may go loose as it tumbles. Later on it would be seen to turn all at once.
+ */
+bool breaksLoose(const Body& body) {
+	return state().system->GetBodyInterfaceNoLock().GetAngularVelocity(body.id).Length() > Tumbles && isFree(body) && body.echo == nullptr && !meetsSomeone(body, Clear);
+}
+
+}
+
+bool isAmongMany(const Body& body) {
+	return isCrowded(body, body.light || body.loose ? Sparse : Crowded);
 }
 
 void takeOn(const std::vector<int>& indices, bool shown) {
@@ -229,14 +250,13 @@ void tendHolds() {
 			}
 		} else if (body.loose && held.near) {
 			light.push_back(held.index);
-		} else if (held.moves) {
-			if (body.light && held.tumbles && body.echo == nullptr && !meetsSomeone(body, Clear)) {
-				letLoose(body);
-			}
-		} else if (body.loose && rests < MostHeld && settled < MostSettled && held.far < TendedWithin) {
+		} else if (!held.moves && body.loose && settled < MostSettled && rests < MostHeld && held.far < TendedWithin) {
 			light.push_back(held.index);
 			++settled;
-		} else if (body.light && rests > MostHeld + MostSettled && !meetsSomeone(body, Clear)) {
+		} else if (isWorn(body) && settled < MostSettled && held.far < AnewWithin) {
+			showAnew(body);
+			++settled;
+		} else if (!held.moves && body.light && rests > MostHeld + MostSettled && !meetsSomeone(body, Clear)) {
 			letLoose(body);
 		}
 		rests += !held.moves;
@@ -255,18 +275,40 @@ void tendHolds() {
 void turnHeld() {
 	State& s = state();
 	std::vector<Turned> askew;
+	std::vector<int> tumbling;
 	for (int index : s.carriedBodies) {
+		const Body& body = s.bodies[size_t(index)];
 		Turned turned;
-		if (s.bodies[size_t(index)].light && isAskew(s.bodies[size_t(index)], turned)) {
+		if (!body.light || !isAskew(body, turned)) {
+			continue;
+		}
+		if (!turned.rests && breaksLoose(body)) {
+			tumbling.push_back(index);
+		} else {
 			askew.push_back(turned);
 		}
 	}
-	size_t most = std::min(askew.size(), size_t(std::max(TurnsASecond / float(s.settings.rate), 1.0f)));
-	std::partial_sort(askew.begin(), askew.begin() + std::ptrdiff_t(most), askew.end(), [](const Turned& a, const Turned& b) { return a.off > b.off; });
-	for (size_t at = 0; at != most && s.budget >= 1.0; ++at) {
-		turnAlong(s.bodies[size_t(askew[at].index)], askew[at].turn, askew[at].rests ? FLT_MAX : TurnedWithin);
-		++s.updates;
-		s.budget -= 1.0;
+	for (int index : tumbling) {
+		letLoose(s.bodies[size_t(index)]);
+	}
+	auto isLess = [](const Turned& a, const Turned& b) { return a.off < b.off; };
+	std::make_heap(askew.begin(), askew.end(), isLess);
+	int left = std::max(int(TurnsASecond / float(s.settings.rate)), 1);
+	int owed = std::max(int(OwedASecond / float(s.settings.rate)), 1);
+	while (left != 0 && !askew.empty()) {
+		std::pop_heap(askew.begin(), askew.end(), isLess);
+		const Turned& most = askew.back();
+		// The next moves pay for the few that are off the most.
+		if (s.budget < 1.0 && (owed == 0 || most.off < Overdue)) {
+			break;
+		}
+		if (turnAlong(s.bodies[size_t(most.index)], most.turn, most.rests ? FLT_MAX : TurnedWithin, most.off < Overdue ? Rank::Last : Rank::Usual)) {
+			--left;
+			owed -= s.budget < 1.0;
+			++s.updates;
+			s.budget -= 1.0;
+		}
+		askew.pop_back();
 	}
 }
 

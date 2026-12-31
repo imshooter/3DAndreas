@@ -84,6 +84,8 @@ uint32_t bitOf(Kind kind) {
 		return CollideVehicles;
 	case Kind::Actor:
 		return CollideActors;
+	case Kind::Tail:
+		return CollideTails;
 	case Kind::Zone:
 		return 0;
 	}
@@ -258,6 +260,10 @@ QueryFilter::QueryFilter(int world, uint32_t flags, int interior, JPH::BodyID fi
 	flags_(flags),
 	first_(first),
 	second_(second) {
+}
+
+uint32_t metBy(const Body& body) {
+	return (body.collisions & CollideVehicles) != 0 ? body.collisions | CollideTails : body.collisions;
 }
 
 bool QueryFilter::ShouldCollideLocked(const JPH::Body& body) const {

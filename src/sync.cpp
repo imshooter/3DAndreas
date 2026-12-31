@@ -45,7 +45,7 @@ constexpr float Overshoot = 0.01f;
  * a move that comes too often more than one that is too straight. What goes straight may also change its speed
  * by `PaceShare` from one move to the next, which nobody sees.
  */
-constexpr float PathShare = 0.05f;
+constexpr float PathShare = 0.01f;
 constexpr float SwingShare = 0.15f;
 constexpr float PaceShare = 0.05f;
 
@@ -54,7 +54,7 @@ constexpr float PaceShare = 0.05f;
  * its speed adds to that in `Foresight` seconds. Nobody sees `TurnSlack` seconds of a spin. Less than two
  * steps after its last move it waits for the second, unless it is `Shock` times as far.
  */
-constexpr float SurpriseShare = 0.3f;
+constexpr float SurpriseShare = 0.08f;
 constexpr float Foresight = 0.04f;
 constexpr float TurnSlack = 0.03f;
 constexpr float Shock = 4.0f;
@@ -89,12 +89,13 @@ constexpr float StrikeSpeed = 0.5f;
 /**
  * What turns over an edge is looked at `LooksPast` seconds after its next move is due, as a client may be ahead.
  * `LandingLooks` halvings find when it comes down, on every corner that does within `LandsWithin` seconds, and in
- * `StandRounds` rounds over those it is as good as still. What meets anything is looked at again after `SecondLook`
- * of its way there.
+ * `StandRounds` rounds over those it is as good as still. What it meets under it, by `Landing` of the way up at
+ * least, does not give way to it. What meets anything is looked at again after `SecondLook` of its way there.
  */
 constexpr float LooksPast = 0.05f;
 constexpr float SecondLook = 0.6f;
 constexpr int StandRounds = 8;
+constexpr float Landing = 0.7f;
 constexpr int LandingLooks = 8;
 constexpr float LandsWithin = 0.03f;
 
@@ -124,6 +125,13 @@ constexpr float CornerShare = 0.4f;
  */
 constexpr float CatchUp = 0.12f;
 constexpr float SlowestWait = 0.5f;
+
+/**
+ * What a vehicle was about to reach less than `BrushTime` seconds ago it may have touched on the screen of its
+ * driver, who gets the object anew every `AnewEvery` seconds.
+ */
+constexpr double BrushTime = 0.3;
+constexpr double AnewEvery = 0.1;
 
 /**
  * Farther than `NearView` metres from every player the moves of a body come less often, down to one in
@@ -172,7 +180,6 @@ constexpr int BreakableEffect = 200;
  */
 constexpr float LargestTurn = 3.0f;
 constexpr float ClientLag = 0.04f;
-constexpr float ClientFrame = 0.012f;
 constexpr float MostLaps = 720.0f;
 constexpr float SpinMoveTime = 0.14f;
 constexpr float BlurSpin = LargestTurn / (SpinMoveTime + ClientLag);
@@ -209,6 +216,7 @@ struct Plan {
 	float seconds = StillMoveTime;
 	float every = StillMoveTime;
 	float off = 0.0f;
+	bool halts = false;
 };
 
 struct Due {
@@ -216,6 +224,7 @@ struct Due {
 	Motion motion;
 	float urgency;
 	bool moving;
+	bool first;
 };
 
 /**
@@ -410,7 +419,7 @@ float fastestSpin(const Body& body) {
  * How many metres the far end of a body misses in the first frame of a move.
  */
 float missedBy(const Body& body, const Motion& motion) {
-	return std::min(motion.spin.Length(), fastestSpin(body)) * body.reach * ClientFrame;
+	return std::min(motion.spin.Length(), fastestSpin(body)) * body.reach * body.frame;
 }
 
 /**
@@ -484,6 +493,10 @@ bool overshoots(const Body& body, const Motion& motion) {
 	return glm::dot(next - placeAfter(motion, motion.halt), way) > Overshoot * length;
 }
 
+float surpriseOf(const Body& body, const Motion& motion) {
+	return SurpriseShare * body.syncError + MissedShare * missedBy(body, motion);
+}
+
 /**
  * How far a body is, and will be when its next move is due, from where its last one takes it, in shares of
  * what it may be.
@@ -499,7 +512,7 @@ float strayed(const Body& body, const Motion& motion) {
 		gained.SetZ(0.0f);
 	}
 	float off = JPH::Vec3(motion.middle - middleAfter(seen, since)).Length() + gained.Length() * left;
-	if (!body.light && motion.spin.Length() <= fastestSpin(body)) {
+	if (motion.spin.Length() <= fastestSpin(body) && turnsOnItsWay(body)) {
 		JPH::Vec3 spin = halted ? JPH::Vec3::sZero() : seen.spin + seen.twist * since;
 		JPH::Vec3 turning = motion.spin - spin;
 		if (seen.held && !body.round) {
@@ -508,8 +521,16 @@ float strayed(const Body& body, const Motion& motion) {
 		float turned = angleBetween(motion.turn, turnAfter(seen, since)) + turning.Length() * left;
 		off = std::max(off, (turned - TurnSlack * motion.spin.Length()) * body.lever);
 	}
-	float strays = off / (SurpriseShare * body.syncError + MissedShare * missedBy(body, motion));
+	float strays = off / surpriseOf(body, motion);
 	return overshoots(body, motion) ? std::max(strays, 1.0f) : strays;
+}
+
+/**
+ * How far off a body whose next move is late is seen, in the same shares. It stands once its last one is over, however
+ * well that was worked out.
+ */
+float seenOff(const Body& body, const Motion& motion) {
+	return glm::distance(placeNow(body.shown), placeAfter(motion, float(state().now - motion.at))) / surpriseOf(body, motion);
 }
 
 /**
@@ -519,7 +540,7 @@ bool isInside(const Body& body, float depth) {
 	const State& s = state();
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	JPH::ClosestHitCollisionCollector<JPH::CollideShapeCollector> deepest;
-	s.system->GetNarrowPhaseQuery().CollideShape(bodies.GetShape(body.id), JPH::Vec3::sReplicate(1.0f), bodies.GetCenterOfMassTransform(body.id), {}, bodies.GetCenterOfMassPosition(body.id), deepest, {}, {}, QueryFilter(body.world, body.collisions, body.interior, body.id));
+	s.system->GetNarrowPhaseQuery().CollideShape(bodies.GetShape(body.id), JPH::Vec3::sReplicate(1.0f), bodies.GetCenterOfMassTransform(body.id), {}, bodies.GetCenterOfMassPosition(body.id), deepest, {}, {}, QueryFilter(body.world, metBy(body), body.interior, body.id));
 	return deepest.HadHit() && deepest.mHit.mPenetrationDepth > depth;
 }
 
@@ -548,7 +569,7 @@ Meeting nextMeeting(const Body& body, const Motion& motion, float seconds) {
 	JPH::Quat turn = turnAfter(motion, -ago);
 	for (int looks = 0; looks != 2;) {
 		JPH::RMat44 from = JPH::RMat44::sRotationTranslation(turn, centre - came - turn * shape->GetCenterOfMass());
-		FirstImpact impact = castShape(shape, from, way + came, QueryFilter(body.world, body.collisions, body.interior, body.id), {}, &motion);
+		FirstImpact impact = castShape(shape, from, way + came, QueryFilter(body.world, metBy(body), body.interior, body.id), {}, &motion);
 		if (impact.share >= 1.0f) {
 			break;
 		}
@@ -608,7 +629,7 @@ Meeting nextLanding(const Body& body, const Motion& motion, float seconds) {
 	JPH::Quat turn = turnAfter(motion, seconds);
 	JPH::RefConst<JPH::Shape> shape = bodies.GetShape(body.id);
 	JPH::RMat44 from = JPH::RMat44::sRotationTranslation(turn, middle + above - turn * shape->GetCenterOfMass());
-	FirstImpact impact = castShape(shape, from, -above, QueryFilter(body.world, body.collisions & ~CollidePlayers, body.interior, body.id), {}, nullptr, true);
+	FirstImpact impact = castShape(shape, from, -above, QueryFilter(body.world, metBy(body) & ~CollidePlayers, body.interior, body.id), {}, nullptr, true);
 	if (impact.share >= 1.0f) {
 		return landing;
 	}
@@ -647,21 +668,35 @@ Meeting nextLanding(const Body& body, const Motion& motion, float seconds) {
 
 /**
  * How a body goes on from what it meets, which takes what of its pace goes into it and turns it the more, and slows
- * it down the less, the farther from its middle it is.
+ * it down the less, the farther from its middle it is. What is loose gives way, unless it is what the body lands on.
  */
 Onward goOn(const Body& body, const Motion& motion, const Meeting& meeting) {
 	const State& s = state();
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
-	const JPH::MotionProperties& properties = *s.system->GetBodyLockInterfaceNoLock().TryGetBody(body.id)->GetMotionProperties();
+	const JPH::BodyLockInterface& found = s.system->GetBodyLockInterfaceNoLock();
+	const JPH::MotionProperties& properties = *found.TryGetBody(body.id)->GetMotionProperties();
+	const JPH::Body& with = *found.TryGetBody(meeting.with);
+	const JPH::MotionProperties* yields = with.IsDynamic() && meeting.into.GetZ() > -Landing ? with.GetMotionProperties() : nullptr;
 	JPH::Quat turn = turnAfter(motion, meeting.seconds);
 	Onward onward = { motion.velocity + motion.pull * meeting.seconds, motion.spin + motion.twist * meeting.seconds };
-	JPH::Vec3 other = bodies.GetPointVelocity(meeting.with, middleAfter(motion, meeting.seconds) + meeting.arm);
-	auto goesThere = [&](JPH::Vec3Arg arm) { return onward.velocity + onward.spin.Cross(arm) - other; };
+	Onward other = { with.GetLinearVelocity(), with.GetAngularVelocity() };
+	JPH::Vec3 apart(middleAfter(motion, meeting.seconds) - with.GetCenterOfMassPosition());
+	auto goesThere = [&](JPH::Vec3Arg arm) { return onward.velocity + onward.spin.Cross(arm) - other.velocity - other.spin.Cross(apart + arm); };
 	auto brake = [&](JPH::Vec3Arg arm, JPH::Vec3Arg way, float least, float most) {
 		JPH::Vec3 turns = properties.MultiplyWorldSpaceInverseInertiaByVector(turn, arm.Cross(way));
-		float push = std::clamp(way.Dot(goesThere(arm)) / (properties.GetInverseMass() + turns.Cross(arm).Dot(way)), least, most);
+		float gives = properties.GetInverseMass() + turns.Cross(arm).Dot(way);
+		JPH::Vec3 turnsOther = JPH::Vec3::sZero();
+		if (yields != nullptr) {
+			turnsOther = yields->MultiplyWorldSpaceInverseInertiaByVector(with.GetRotation(), (apart + arm).Cross(way));
+			gives += yields->GetInverseMass() + turnsOther.Cross(apart + arm).Dot(way);
+		}
+		float push = std::clamp(way.Dot(goesThere(arm)) / gives, least, most);
 		onward.velocity -= way * (push * properties.GetInverseMass());
 		onward.spin -= turns * push;
+		if (yields != nullptr) {
+			other.velocity += way * (push * yields->GetInverseMass());
+			other.spin += turnsOther * push;
+		}
 		return push;
 	};
 	JPH::CollideShapeResult::Face corners = meeting.corners;
@@ -703,13 +738,14 @@ void hold(const Body& body, Motion& motion) {
 	JPH::RMat44 from = bodies.GetWorldTransform(body.id);
 	from.SetTranslation(from.GetTranslation() + JPH::Vec3(0.0f, 0.0f, MostSunk));
 	JPH::RefConst<JPH::Shape> shape = bodies.GetShape(body.id);
-	FirstImpact impact = castShape(shape, from, JPH::Vec3(0.0f, 0.0f, -MostSunk - HopHeight), QueryFilter(body.world, body.collisions, body.interior, body.id), {}, nullptr, true);
+	FirstImpact impact = castShape(shape, from, JPH::Vec3(0.0f, 0.0f, -MostSunk - HopHeight), QueryFilter(body.world, metBy(body), body.interior, body.id), {}, nullptr, true);
 	if (impact.share >= 1.0f) {
 		return;
 	}
 	float sunk = MostSunk - impact.share * (MostSunk + HopHeight);
 	motion.middle += JPH::Vec3(0.0f, 0.0f, std::max(sunk - Sunk, 0.0f));
-	float speed = impact.into.Dot(motion.velocity);
+	// What it lies on may go too, as a car does.
+	float speed = impact.into.Dot(motion.velocity - bodies.GetPointVelocity(impact.met, impact.point));
 	JPH::Vec3 turns = impact.into * impact.into.Dot(motion.spin);
 	if (motion.flies && std::abs(speed) <= HopSpeed) {
 		motion.pull -= impact.into * impact.into.Dot(motion.pull);
@@ -747,8 +783,8 @@ JPH::Quat turnShown(JPH::QuatArg shown, JPH::Quat real, JPH::Vec3 spin, float fa
  * How far ahead of the place of an object its turn has to aim to be right on average. The game turns it a
  * frame behind its place, and not at all in the first frame of a move.
  */
-float turnAhead(float seconds, float every) {
-	return ClientFrame * (seconds / std::max(every - ClientFrame, ClientFrame) + 0.5f);
+float turnAhead(float seconds, float every, float frame) {
+	return frame * (seconds / std::max(every - frame, frame) + 0.5f);
 }
 
 /**
@@ -771,7 +807,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 	const float step = 1.0f / s.settings.rate;
 	const bool tethered = hangs(body);
 	// What is carried is drawn a frame after what it hangs from.
-	const float lag = float(s.now - motion.at) + (body.carrierid >= 0 && pivotOf(body) != nullptr ? ClientFrame : 0.0f);
+	const float lag = float(s.now - motion.at) + (body.carrierid >= 0 && pivotOf(body) != nullptr ? body.frame : 0.0f);
 	if (!tethered) {
 		hold(body, motion);
 	}
@@ -841,7 +877,8 @@ Plan planMove(Body& body, Motion& motion, float load) {
 		if (meeting.seconds < lag + end) {
 			halts = false;
 			meets = true;
-			if (!meeting.with.IsInvalid() && kindOf(recalledData(meeting.with)) == Kind::Vehicle) {
+			uint64_t met = meeting.with.IsInvalid() ? 0 : recalledData(meeting.with);
+			if (kindOf(met) == Kind::Vehicle && s.system->GetBodyInterfaceNoLock().GetLinearVelocity(meeting.with).Length() >= outrunsFrom(s.vehicleDrivers[size_t(indexOf(met))])) {
 				standAside(body, true);
 			}
 			now = std::min(lag, meeting.seconds);
@@ -885,7 +922,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 	Vector3 from = placeAfter(motion, now);
 	auto goneOn = [&onward](float seconds) { return Vector3(onward.velocity.GetX(), onward.velocity.GetY(), onward.velocity.GetZ()) * seconds; };
 	Vector3 shown = placeNow(body.shown);
-	JPH::Quat turned = turnNow(body.shown);
+	JPH::Quat turned = turnNow(ofCopies(body.shown));
 	Plan plan;
 	plan.from = from + goneOn(lag - now);
 	plan.turnedFrom = turnAfter(motion, now);
@@ -898,6 +935,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 	}
 	float keeps = halts ? 0.0f : std::max(1.0f - plan.seconds / CatchUp, 0.0f);
 	Vector3 behind = plan.from - shown;
+	plan.halts = halts;
 	// What is ahead of its body must not be shown inside of what that meets.
 	JPH::Vec3 ahead(-keeps * JPH::Vec3(behind.x, behind.y, behind.z));
 	ahead -= into * std::max(into.Dot(ahead), 0.0f);
@@ -926,7 +964,7 @@ Plan planMove(Body& body, Motion& motion, float load) {
 		plan.target.y = shown.y;
 	}
 	bool travels = glm::distance(shown, plan.target) >= Nudge;
-	float reached = exact ? end + past : plan.seconds + (travels ? turnAhead(plan.seconds, every) : 0.0f);
+	float reached = exact ? end + past : plan.seconds + (travels ? turnAhead(plan.seconds, every, body.frame) : 0.0f);
 	if (past > 0.0f) {
 		spin = (spin * end + onward.spin * past) / reached;
 	}
@@ -995,7 +1033,6 @@ void place(Body& body, Vector3 position, Vector3 rotation) {
 		} else {
 			host::placeObject(objectid, position, turnOfMover(body, rotation));
 		}
-		body.adrift = false;
 		s.updates += 2;
 		tellRest(body, position, rotation);
 	} else if (body.sync == Sync::Script) {
@@ -1026,11 +1063,8 @@ void moveOn(Body& body, const Plan& plan) {
 	s.budget -= 1.0;
 }
 
-/**
- * Whether what is shown of a body is turned as the body is. What is held light turns as it is held anew.
- */
 bool turnedAs(const Body& body, JPH::QuatArg shown, JPH::QuatArg turn) {
-	return body.light || angleBetween(shown, turn) <= restTurn(body);
+	return angleBetween(shown, turn) <= restTurn(body) || !turnsOnItsWay(body);
 }
 
 Plan staying(Vector3 place, JPH::QuatArg turn, float seconds = StillMoveTime, float off = 0.0f) {
@@ -1045,7 +1079,7 @@ float gatherTime(float off) {
  * Brings who shows a body `off` its way to where it stands.
  */
 void gather(Body& body, Vector3 place, JPH::QuatArg turn, float off) {
-	JPH::Quat shown = turnNow(body.shown);
+	JPH::Quat shown = turnNow(ofCopies(body.shown));
 	JPH::Quat turned = shown.SLERP(turn, std::min(GatherTurn / std::max(angleBetween(shown, turn), 0.001f), 1.0f)).Normalized();
 	float seconds = gatherTime(glm::distance(placeNow(body.shown), place) + off);
 	body.nextAt = state().now + seconds;
@@ -1102,7 +1136,7 @@ bool comeToRest(Body& body) {
 		gather(body, rest, turn, off);
 		return true;
 	}
-	if (body.shown.gathers || glm::distance(body.shown.to, rest) >= Nudge || !turnedAs(body, body.shown.heading, turn)) {
+	if (body.shown.gathers || glm::distance(body.shown.to, rest) >= Nudge || !turnedAs(body, body.shown.copies.heading, turn)) {
 		moveOn(body, staying(rest, turn));
 	}
 	return false;
@@ -1148,7 +1182,7 @@ Vector3 placeNow(const Shown& shown) {
 
 JPH::Quat turnAt(const Shown& shown, double at) {
 	double elapsed = at - shown.sentAt;
-	double turning = std::max(shown.placed ? elapsed : elapsed - ClientFrame, 0.0);
+	double turning = std::max(shown.placed ? elapsed : elapsed - shown.frame, 0.0);
 	return elapsed >= shown.duration ? shown.heading : shown.turnedFrom.SLERP(shown.heading, float(turning / shown.duration));
 }
 
@@ -1172,6 +1206,14 @@ Vector3 anglesOf(const Shown& shown, JPH::QuatArg turn) {
 	return Vector3(nearestAngle(angles.x, shown.rotation.x), nearestAngle(angles.y, shown.rotation.y), nearestAngle(angles.z, shown.rotation.z));
 }
 
+Shown ofCopies(const Shown& shown) {
+	Shown copies = shown;
+	copies.rotation = shown.copies.rotation;
+	copies.turnedFrom = shown.copies.turnedFrom;
+	copies.heading = shown.copies.heading;
+	return copies;
+}
+
 Shown standing(Vector3 place, Vector3 rotation) {
 	Shown shown;
 	shown.from = place;
@@ -1179,6 +1221,7 @@ Shown standing(Vector3 place, Vector3 rotation) {
 	shown.rotation = rotation;
 	shown.heading = toJolt(rotation);
 	shown.turnedFrom = shown.heading;
+	shown.copies = { rotation, shown.heading, shown.heading };
 	shown.sentAt = state().now;
 	return shown;
 }
@@ -1189,17 +1232,26 @@ void restShown(Body& body, Vector3 place, Vector3 rotation) {
 	body.every = 0.0f;
 }
 
+bool isFollowed(const Body& body) {
+	return body.every > 0.0f && body.every <= LostLead && !body.halts;
+}
+
 void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg turn, float off) {
 	Shown next;
 	next.from = placeNow(shown);
+	Shown copies = ofCopies(shown);
+	next.copies.turnedFrom = turnNow(copies);
+	next.copies.rotation = anglesOf(copies, turn);
+	next.copies.heading = toJolt(next.copies.rotation);
 	next.turnedFrom = turnNow(shown);
 	next.rotation = body.light ? shown.rotation : anglesOf(shown, turn);
 	next.heading = toJolt(next.rotation);
 	next.sentAt = state().now;
 	next.duration = seconds;
+	next.frame = body.frame;
 	float way = glm::distance(next.from, target);
 	bool still = way < Nudge;
-	bool leaps = showsTurn(body) && way < shown.fastest * LeapTime && angleBetween(next.turnedFrom, next.heading) * body.lever > LeapTurn * way;
+	bool leaps = showsTurn(body) && turnsOnItsWay(body) && way < shown.fastest * LeapTime && angleBetween(next.copies.turnedFrom, next.copies.heading) * body.lever > LeapTurn * way;
 	if (still) {
 		target.z = nudged(next.from.z, target.z);
 	}
@@ -1208,7 +1260,12 @@ void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg 
 	next.gathers = off > 0.0f;
 	next.placed = !next.gathers && (still || leaps || (shown.gathers && behind < Nudge));
 	// The game turns an object by the way it had gone a frame before, so not at all in the first one.
-	Move told{ next.from, target, next.rotation, seconds, next.placed ? std::min(ClientFrame / seconds, 1.0f) : 0.0f, off };
+	next.fleeting = isFollowed(body);
+	Move told{ next.from, target, next.rotation, seconds, next.placed ? std::min(body.frame / seconds, 1.0f) : 0.0f, off, next.fleeting, false, next.copies.rotation };
+	if (next.fleeting && &shown == &body.shown && next.sentAt < body.firstUntil + BrushTime && next.sentAt >= body.anewAt + AnewEvery) {
+		told.anew = true;
+		body.anewAt = next.sentAt;
+	}
 	next.fastest = next.gathers ? 0.0f : std::max(told.speed(), next.placed ? 0.0f : shown.fastest);
 	float hurries = shown.pace() * UsualFrame > LeastBehind ? Hurry * FrameSlack * shown.pace() : 0.0f;
 	if (next.gathers) {
@@ -1266,48 +1323,53 @@ void syncBodies() {
 		}
 		if (moving || body->every > 0.0f) {
 			float late = float(s.now + 0.5 * step - body->nextAt);
-			urgency = late >= 0.0f ? std::max(urgency, 1.0f + late / Lead) : urgency;
+			urgency = late >= 0.0f ? std::max({ urgency, 1.0f + late / Lead, seenOff(*body, motion) }) : urgency;
 		} else if (s.now >= body->nextAt) {
 			repaint(*body, motion);
 			float lag = float(s.now - motion.at);
-			bool rests = !body->shown.gathers && glm::distance(body->shown.to, placeAfter(motion, lag)) <= RestSlack && turnedAs(*body, body->shown.heading, motion.turn);
+			bool rests = !body->shown.gathers && glm::distance(body->shown.to, placeAfter(motion, lag)) <= RestSlack && turnedAs(*body, body->shown.copies.heading, motion.turn);
 			urgency = rests ? 0.0f : 1.0f;
 		}
 		bool early = s.now + 0.5 * step < body->nextAt && s.now - body->shown.sentAt < 1.5 * step;
 		if (urgency < 1.0f || (urgency < Shock && early)) {
 			continue;
 		}
-		due.push_back({ body, motion, urgency, moving });
+		due.push_back({ body, motion, urgency, moving, rankOf(*body) == Rank::First });
 	}
-	std::sort(due.begin(), due.end(), [](const Due& first, const Due& second) {
-		return first.urgency > second.urgency;
+	std::sort(due.begin(), due.end(), [](const Due& one, const Due& other) {
+		return one.first != other.first ? one.first : one.urgency > other.urgency;
 	});
+	double burst = double(s.settings.maxUpdates) * BurstTime;
+	double kept = std::max(std::min(double(keptShare()) * burst, burst - 1.0), 0.0);
 	for (Due& entry : due) {
-		if (s.budget < 1.0) {
+		if (s.budget < (entry.first ? 1.0 : kept + 1.0)) {
 			break;
 		}
 		Body& body = *entry.body;
 		Motion& motion = entry.motion;
 		Plan plan;
 		repaint(body, motion);
+		body.frame = frameSeen(body);
 		if (entry.moving) {
 			plan = planMove(body, motion, load);
 		} else {
 			motion.velocity = motion.pull = motion.spin = motion.twist = JPH::Vec3::sZero();
 			plan = staying(placeAfter(motion, 0.0f), motion.turn);
 		}
-		float turning = body.light ? 0.0f : motion.spin.Length() * body.reach;
+		float turning = turnsOnItsWay(body) ? motion.spin.Length() * body.reach : 0.0f;
 		float off = mostOff(body.shown);
 		bool stays = glm::distance(placeNow(body.shown), plan.target) < Nudge;
 		body.motion = motion;
 		if ((stays || !entry.moving) && off > Nudge && (body.round || turning * gatherTime(off) < off)) {
 			body.every = entry.moving ? gatherTime(off) / load : 0.0f;
+			body.halts = false;
 			gather(body, plan.target, plan.turn, off);
 			continue;
 		}
 		body.every = entry.moving ? plan.every / load : 0.0f;
 		body.nextAt = s.now + plan.every;
-		if (stays && !body.shown.gathers && turning <= StillSpeed && turnedAs(body, turnNow(body.shown), plan.turn)) {
+		body.halts = plan.halts;
+		if (stays && !body.shown.gathers && turning <= StillSpeed && turnedAs(body, turnNow(ofCopies(body.shown)), plan.turn)) {
 			continue;
 		}
 		moveOn(body, plan);

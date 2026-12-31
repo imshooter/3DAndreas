@@ -544,7 +544,7 @@ public:
 
 	void AddHit(const JPH::CollideShapeResult& hit) override {
 		Kind kind = kindOf(recalledData(hit.mBodyID2));
-		bool holds = turned_ && (kind == Kind::Player || kind == Kind::Vehicle || kind == Kind::Actor);
+		bool holds = turned_ && (kind == Kind::Player || kind == Kind::Vehicle || kind == Kind::Tail || kind == Kind::Actor);
 		if (!holds && hit.mPenetrationDepth <= Graze) {
 			return;
 		}

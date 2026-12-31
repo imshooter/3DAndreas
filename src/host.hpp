@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -123,10 +124,11 @@ float ping(int playerid);
 
 /**
  * What waits to be sent to a player: how many messages, how many bits a second their connection is given, and how
- * many messages a second the server lets them acknowledge.
+ * many messages a second the server lets them acknowledge. `resends` counts those that got lost and were sent again.
  */
 struct Queue {
 	int waiting = 0;
+	int resends = 0;
 	float bits = 0.0f;
 	float acks = 0.0f;
 };
@@ -182,8 +184,15 @@ void stopObject(int objectid);
 void placeObject(int objectid, Vector3 position, Vector3 rotation);
 void moveObject(int objectid, Vector3 target, Vector3 rotation, float speed);
 
+void turnObject(int objectid, Vector3 rotation);
+
 /**
- * Puts an object somewhere for the server, which no client hears of.
+ * Does something that stops, places and turns objects, which no client hears of.
+ */
+void silently(const std::function<void()>& change);
+
+/**
+ * Puts an object somewhere for the server alone.
  */
 void settleObject(int objectid, Vector3 position, Vector3 rotation);
 
@@ -191,6 +200,11 @@ void settleObject(int objectid, Vector3 position, Vector3 rotation);
  * Put an object elsewhere on its way without stopping it.
  */
 void shiftObject(int objectid, Vector3 position);
+
+/**
+ * Moves an object for the server alone.
+ */
+void moveSilently(int objectid, Vector3 from, Vector3 target, Vector3 rotation, float speed);
 void destroyObject(int objectid);
 
 /**
@@ -213,17 +227,34 @@ bool tellsApart();
 
 /**
  * Who hears of an object: the player `only`, or everyone `but` some. The server itself does not, and takes
- * the object to be where it was.
+ * the object to be where it was. What is `unordered` does not wait for a message that got lost on its way, and
+ * a lost one gets there after what was told later. What is `fleeting` is not sent again, for something newer follows.
  */
 struct Audience {
 	int only = -1;
 	std::vector<int> but;
+	bool unordered = false;
+	bool fleeting = false;
 };
 
 void tellStop(const Audience& audience, int objectid);
 void tellPlace(const Audience& audience, int objectid, Vector3 position);
 void tellTurn(const Audience& audience, int objectid, Vector3 rotation);
-void tellMove(const Audience& audience, int objectid, Vector3 from, Vector3 target, Vector3 rotation, float speed);
+
+/**
+ * Stops an object, turns it where `turned` says if it does, and moves it from there. The game first puts what is
+ * told another move without a stop where it was going, and has what is only stopped stand, so to who does not wait
+ * for a message that got lost it goes in one datagram: they get all of it or nothing.
+ */
+void tellMove(const Audience& audience, int objectid, const Vector3* turned, Vector3 from, Vector3 target, Vector3 rotation, float speed);
+
+/**
+ * Makes an object of a player anew, as it is `turned` now, and moves it from there, all in one datagram that is not
+ * sent again. What the game did to the one before is gone.
+ *
+ * @return     false for one with materials or attached to something, which a player is not told of so
+ */
+bool tellAnew(int playerid, int objectid, Vector3 turned, Vector3 from, Vector3 target, Vector3 rotation, float speed);
 
 /**
  * An object and all that is attached to it, each one after what it is attached to. It is a global one, or one that
