@@ -50,6 +50,11 @@ constexpr float Beside = 0.3f;
 constexpr float Touching = 0.35f;
 
 /**
+ * What is carried hurts somebody on foot from so many metres a second.
+ */
+constexpr float HurtsFrom = 1.0f;
+
+/**
  * A copy is made `OutOfSight`, for the game knocks away one that a moving object is in, and from then on goes
  * twice as fast. It is ready to be drawn after `SwapTime` seconds and takes the place of the carried one,
  * which goes there, from one frame to the next. One that is destroyed is missed a frame before the other is
@@ -1015,6 +1020,28 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 			standAside(body, presses(shape->GetLocalBounds(), back * from, comes, body.reach, early));
 		}
 	}
+}
+
+bool mayHurt(const Body& body) {
+	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
+	JPH::Vec3 velocity = bodies.GetLinearVelocity(body.id);
+	if (velocity.Length() >= HarmSpeed) {
+		return false;
+	}
+	JPH::AABox ped = pedShape()->GetLocalBounds();
+	JPH::RVec3 middle = bodies.GetCenterOfMassPosition(body.id);
+	int near = 0;
+	for (const JPH::BodyID& id : onItsWay(body, velocity, Approach)) {
+		JPH::Vec3 from(middle - bodies.GetCenterOfMassPosition(id));
+		if (!nears(ped, from, velocity - bodies.GetLinearVelocity(id), body.reach + Beside)) {
+			continue;
+		}
+		JPH::Vec3 way = (ped.GetClosestPoint(from) - from).NormalizedOr(JPH::Vec3::sZero());
+		if (++near == 2 || way.Dot(velocity) > HurtsFrom) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void spare() {

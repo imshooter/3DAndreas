@@ -7,7 +7,7 @@
  * those that somebody may touch are carried without that, turned as each of them is, and the rest go loose, as
  * the game slows down for hundreds that turn as they are carried. They change over as somebody comes, and one beside
  * them stays carried as it tumbles. One that flies at a crowd stops turning along before it hits any, as the game
- * would wake those.
+ * would wake those, and so does one that comes at somebody, whom it would hurt.
  */
 
 #define BASE_X (500.0)
@@ -24,6 +24,8 @@ static
     Physic:gCrowd[CROWD],
     Physic:gFew[FEW],
     Physic:gFlying,
+    Physic:gComing,
+    Physic:gLeaving,
     gVisitor,
     gChecks,
     gFailures
@@ -153,6 +155,17 @@ public @Holds_Fly() {
 forward @Holds_Come();
 public @Holds_Come() {
     Check(!IsCarried(gFlying) || !GetObjectSyncRotation(A3D_GetObjectID(gFlying)), "one that flies at a crowd does not turn along any more");
+    gComing = A3D_CreateObject(1220, BASE_X + 197.0, BASE_Y, BASE_Z + 0.8, 0.0, 0.0, TURN, 10.0);
+    A3D_SetVelocity(gComing, 4.0, 0.0, 2.0);
+    gLeaving = A3D_CreateObject(1220, BASE_X + 201.5, BASE_Y, BASE_Z + 0.8, 0.0, 0.0, TURN, 10.0);
+    A3D_SetVelocity(gLeaving, 4.0, 0.0, 2.0);
+    SetTimer("@Holds_Slide", 300, false);
+}
+
+forward @Holds_Slide();
+public @Holds_Slide() {
+    Check(IsCarried(gComing) && !GetObjectSyncRotation(A3D_GetObjectID(gComing)), "one that comes at somebody does not turn along");
+    Check(IsCarried(gLeaving) && GetObjectSyncRotation(A3D_GetObjectID(gLeaving)), "one that leaves them does");
     printf("[holds] DONE checks %i failures %i", gChecks, gFailures);
     SendRconCommand("exit");
 }

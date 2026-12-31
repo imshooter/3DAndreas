@@ -14,6 +14,11 @@ namespace {
 constexpr double HoldEvery = 0.1;
 
 /**
+ * For so many seconds after something could have hurt somebody it is still held so that it does not.
+ */
+constexpr double TameTime = 0.6;
+
+/**
  * The frames of the game take the longer for all that turn as they are carried the more of them are together, and
  * one of those wakes the loose ones it hits. So none does where `Crowded` are within `Crowd` metres of each other,
  * until there are fewer than `Sparse`.
@@ -138,6 +143,17 @@ bool isCrowded(const Body& body, int enough) {
 	return counting.isEnough();
 }
 
+/**
+ * Whether something is to be held light so as not to hurt anybody on foot.
+ */
+bool isTame(Body& body) {
+	double now = state().now;
+	if (mayHurt(body)) {
+		body.tameUntil = now + TameTime;
+	}
+	return now < body.tameUntil;
+}
+
 bool falls(const Body& body) {
 	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
 	return freeWay(bodies.GetShape(body.id), bodies.GetWorldTransform(body.id), JPH::Vec3(0.0f, 0.0f, -Falls), QueryFilter(body.world, metBy(body), body.interior, body.id)) >= 1.0f;
@@ -197,7 +213,7 @@ void takeOn(const std::vector<int>& indices, bool shown) {
 	std::vector<int> light;
 	for (int index : indices) {
 		Body& body = s.bodies[size_t(index)];
-		if (!gameMoves(body.shownModel) || hangs(body) || !isCrowded(body, Crowded)) {
+		if (!gameMoves(body.shownModel) || hangs(body) || (!isCrowded(body, Crowded) && !isTame(body))) {
 			turned.push_back(index);
 		} else if (shown || (falls(body) && !meetsSomeone(body))) {
 			body.loose = true;
@@ -243,7 +259,7 @@ void tendHolds() {
 	size_t settled = 0;
 	for (const Held& held : all) {
 		Body& body = s.bodies[size_t(held.index)];
-		if (held.near && held.moves && !isCrowded(body, Sparse)) {
+		if (held.near && held.moves && !isTame(body) && !isCrowded(body, Sparse)) {
 			if (body.loose) {
 				turned.push_back(held.index);
 			} else {
@@ -263,7 +279,7 @@ void tendHolds() {
 		rests += !held.moves;
 	}
 	for (int index : turning) {
-		if (isCrowded(s.bodies[size_t(index)], Crowded)) {
+		if (isTame(s.bodies[size_t(index)]) || isCrowded(s.bodies[size_t(index)], Crowded)) {
 			holdAnew(s.bodies[size_t(index)], true);
 		}
 	}

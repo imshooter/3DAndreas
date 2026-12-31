@@ -39,10 +39,12 @@ constexpr float PlayerMass = 70.0f;
 constexpr float PushedMass = 10.0f;
 
 /**
- * A ped who goes at an object by less than `StandingSpeed` metres a second, or slower than it comes, does
- * not push it. The game has them stay where they are, so there it stops.
+ * A ped who goes at an object by less than `LeaningSpeed` metres a second, or by `StandingSpeed` slower than it
+ * comes, does not push it. The game has them stay where they are, so there it stops. Two of those with one between
+ * them would crush it, so who leans on it gives in.
  */
 constexpr float StandingSpeed = 0.5f;
+constexpr float LeaningSpeed = 0.05f;
 
 /**
  * The body of a player stands where the player is, to `PlayerSlack` metres, and goes as fast, so it pushes
@@ -426,7 +428,7 @@ private:
 			return;
 		}
 		float goes = way.Dot(ped.GetLinearVelocity());
-		bool pushes = goes > std::max(StandingSpeed, -way.Dot(object.GetLinearVelocity()));
+		bool pushes = goes > std::max(LeaningSpeed, -way.Dot(object.GetLinearVelocity()) - StandingSpeed);
 		if (!pushes) {
 			pedMass = 0.0f;
 			return;

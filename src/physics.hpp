@@ -442,6 +442,7 @@ struct Body {
 	bool loose = false;
 	double nearUntil = 0.0;
 	double heldUntil = 0.0;
+	double tameUntil = 0.0;
 	double firstUntil = 0.0;
 	double anewFrom = 0.0;
 	double anewAt = 0.0;
@@ -2013,6 +2014,12 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity);
  * second, a ball too.
  */
 constexpr float HarmSpeed = 6.0f;
+
+/**
+ * @brief      Whether a body that is slower than that may still hurt someone on foot unless it is held light, as it comes at them or
+ *             more than one are at it. The game has who was hurt go through what did it.
+ */
+bool mayHurt(const Body& body);
 
 /**
  * @brief      Give a copy of the bodies that fly at someone to who they would hurt as a wall. What is held light
