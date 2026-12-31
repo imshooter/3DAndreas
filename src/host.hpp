@@ -272,6 +272,11 @@ std::vector<int> copyObjects(int playerid, const std::vector<int>& objectids, bo
 void destroyCopies(int playerid, const std::vector<int>& copies);
 
 /**
+ * Have the client of a player make copies again, the first of them at a place.
+ */
+void renewCopies(int playerid, const std::vector<int>& copies, Vector3 position, Vector3 rotation);
+
+/**
  * Show one player a square of the map, as a gang zone of its own.
  *
  * @param      colour  RGBA.

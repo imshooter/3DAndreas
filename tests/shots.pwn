@@ -158,7 +158,7 @@ public @Shots_Trolley() {
 
     gBefore = Updates();
 
-    for (new i = 0; i != 5; ++i) {
+    for (new i = 0; i != 3; ++i) {
         Shoot(LYING_BOX);
     }
 
@@ -167,7 +167,7 @@ public @Shots_Trolley() {
 
 forward @Shots_Box();
 public @Shots_Box() {
-    Check(Updates() == gBefore + 3 * gReturns, "a box shot five times goes back once");
+    Check(Updates() == gBefore + 3 * gReturns, "a box shot three times goes back once");
     gBefore = Updates();
     Shoot(LYING_CONE);
     SetTimer("@Shots_Cone", 600, false);

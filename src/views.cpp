@@ -992,6 +992,7 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 				keepCopies(body);
 				if (late) {
 					body.nearUntil = std::max(body.nearUntil, s.now + NearTime);
+					body.anewFrom = s.now + NearTime;
 				}
 			}
 			continue;
@@ -1000,6 +1001,9 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 			body.firstUntil = s.firstUntil = s.now + Meeting;
 		}
 		body.nearUntil = s.now + (isAmongMany(body) ? NearTime : FreeTime);
+		if (late) {
+			body.anewFrom = s.now + NearTime;
+		}
 		if (s.now < body.heldUntil && pace.Length() >= PushSpeed) {
 			body.heldUntil = std::max(body.heldUntil, s.now + FreeTime);
 		} else {
@@ -1100,12 +1104,30 @@ bool turnsOnItsWay(const Body& body) {
 	return !body.light || hasStandIn(body);
 }
 
+void mendStandIns(const Body& body) {
+	for (const StandIn& standIn : state().standIns) {
+		if (standIn.phys != slotOf(body) || standIn.stage != Stage::Stands) {
+			continue;
+		}
+		const Shown& shown = shownTo(body, standIn.playerid);
+		Shown copies = ofCopies(shown);
+		JPH::Quat turn = turnNow(copies);
+		host::renewCopies(standIn.playerid, standIn.objectids, placeNow(shown) + originFrom(body, turn), anglesOf(copies, turn));
+		bring(body, standIn.playerid, standIn.objectids.front(), shown);
+	}
+}
+
 void settleRams() {
 	State& s = state();
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	for (const Ram& ram : s.rams) {
 		Body& body = *findBody(ram.phys);
 		int playerid = ram.kind == Kind::Player ? ram.id : -1;
+		bool drives = ram.kind == Kind::Vehicle || ram.kind == Kind::Tail;
+		// What a copy took goes with it, but in a crowd that stays and wears out on the others.
+		if (drives && (!hasStandIn(body) || isAmongMany(body))) {
+			mayBreak(body);
+		}
 		if (ram.kind == Kind::Tail) {
 			continue;
 		}

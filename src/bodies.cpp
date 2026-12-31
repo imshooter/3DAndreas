@@ -1438,6 +1438,7 @@ void step(double elapsed) {
 		}
 		breakJoints();
 		turnHeld();
+		mendBroken();
 		finishRests();
 		tellOwed();
 		returnShot();
@@ -1456,6 +1457,7 @@ void step(double elapsed) {
 	s.struckDoors.clear();
 	syncBodies();
 	turnHeld();
+	mendBroken();
 	finishRests();
 	tellOwed();
 	returnShot();

@@ -254,6 +254,7 @@ void showAnew(Body& body) {
 		letGo(body);
 		body.loose = loose;
 	}
+	body.health = WholeHealth;
 }
 
 bool turnAlong(Body& body, JPH::QuatArg turn, float within, Rank rank) {

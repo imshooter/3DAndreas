@@ -76,6 +76,7 @@ add_library(3DAndreasCore STATIC
     src/actors.cpp
     src/amxapi.cpp
     src/bodies.cpp
+    src/breaking.cpp
     src/columns.cpp
     src/core.cpp
     src/database.cpp

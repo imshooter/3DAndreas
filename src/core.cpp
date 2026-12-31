@@ -11,6 +11,11 @@ namespace {
 constexpr int FewestExtraBodies = 1000;
 constexpr int MostExtraBodies = 1000000;
 
+/**
+ * How far the explosion of an aircraft or a boat harms objects, the farthest of all.
+ */
+constexpr float VehicleBlast = 25.0f;
+
 const char* const OwnDatabase = "scriptfiles/3dandreas/world.db";
 const char* const ColAndreasDatabase = "scriptfiles/colandreas/ColAndreas.cadb";
 
@@ -129,6 +134,12 @@ void objectShot(int objectid, const Bullet& bullet) {
 
 void playerObjectShot(int modelid, Vector3 position, const Bullet& bullet) {
 	shootObject(modelid, position, bullet);
+}
+
+void vehicleExploded(Vector3 position) {
+	if (finite(position)) {
+		blast(position, VehicleBlast);
+	}
 }
 
 void restarted() {

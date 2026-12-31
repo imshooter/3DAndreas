@@ -59,6 +59,11 @@ void objectShot(int objectid, const Bullet& bullet);
 void playerObjectShot(int modelid, Vector3 position, const Bullet& bullet);
 
 /**
+ * A vehicle exploded on the screens of the players.
+ */
+void vehicleExploded(Vector3 position);
+
+/**
  * The gamemode restarted, which destroyed every global object.
  */
 void restarted();

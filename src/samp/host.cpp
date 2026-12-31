@@ -574,6 +574,9 @@ std::vector<int> copyObjects(int, const std::vector<int>&, bool, Vector3) {
 void destroyCopies(int, const std::vector<int>&) {
 }
 
+void renewCopies(int, const std::vector<int>&, Vector3, Vector3) {
+}
+
 int showSquare(int playerid, float x, float y, float size, uint32_t colour) {
 	float half = size * 0.5f;
 	cell zone = call(Native::GangZoneCreate, { toCell(x - half), toCell(y - half), toCell(x + half), toCell(y + half) });

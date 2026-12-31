@@ -383,6 +383,11 @@ struct Behind {
 };
 
 /**
+ * What an object of the game has of health as it is made.
+ */
+constexpr float WholeHealth = 1000.0f;
+
+/**
  * @brief      A body created by a script: a moving object, a static object or a zone.
  *
  * `objectid` is the object players see, of `shownModel`, and one that is `split` may be shown to some of them in
@@ -401,8 +406,9 @@ struct Behind {
  * `reach` is how far the shape reaches from its centre, which turns an angle into a distance, and `lever`
  * how far the body does with the rope it hangs from, which a small turn shows more. What is `round` looks the
  * same however it is turned.
- * Until `firstUntil` a vehicle is about to reach it, so its moves go before those of the others. It was
- * last made anew with a move at `anewAt`.
+ * Until `firstUntil` a vehicle is about to reach it, so its moves go before those of the others. One whose driver
+ * hears late would run into it as it is made anew, which waits for `anewFrom`. With a move it was so at `anewAt`.
+ * The game of a player may have broken an object without `health`, which is what theirs count down from.
  * It has been about `restPlace`, turned as `restTurn`, for `restedFor` seconds.
  * A static object or zone that `A3D_MoveObject` moves goes from `travelFrom` to `travelTo` and turns
  * from `travelTurnFrom` to `travelTurnTo`, `travelled` of `travelLength` metres at `travelSpeed`.
@@ -437,9 +443,11 @@ struct Body {
 	double nearUntil = 0.0;
 	double heldUntil = 0.0;
 	double firstUntil = 0.0;
+	double anewFrom = 0.0;
 	double anewAt = 0.0;
 	float frame = ClientFrame;
 	bool halts = false;
+	float health = WholeHealth;
 	bool adrift = false;
 	Shown shown;
 	std::unique_ptr<Echo> echo;
@@ -694,6 +702,17 @@ struct Shot {
 };
 
 /**
+ * @brief      A body whose object the game may have broken `at`, on the screens of some players. Whoever has a copy
+ *             of it gets that anew first, and the object is once nobody has one.
+ */
+struct Broken {
+	int phys;
+	JPH::BodyID id;
+	double at;
+	bool copiesMended = false;
+};
+
+/**
  * @brief      A body that fell asleep before its last move went out.
  */
 struct Rest {
@@ -921,6 +940,7 @@ struct State {
 	std::vector<uint8_t> actorNear;
 	std::vector<int> orphans;
 	std::vector<Shot> shots;
+	std::vector<Broken> broken;
 	bool restarted = false;
 	std::vector<JPH::BodyID> playerBodies;
 	std::vector<int> playerWorlds;
@@ -1853,6 +1873,27 @@ void holdAnew(Body& body, bool light);
 void showAnew(Body& body);
 
 /**
+ * @brief      Have the object of a body shown anew soon if its model is one the game breaks, as it may have done so
+ *             on the screens of some players without a word to the server.
+ */
+void mayBreak(Body& body);
+
+/**
+ * @brief      The same once bullets that hit a body took enough from the health its object has in the game.
+ */
+void harm(Body& body, const Bullet& bullet);
+
+/**
+ * @brief      The same for all that an explosion of the game reaches.
+ */
+void blast(Vector3 centre, float radius);
+
+/**
+ * @brief      Show what may be broken anew, a few at a time.
+ */
+void mendBroken();
+
+/**
  * @brief      Take the carrier of a body, whose object stands by itself then. Also of one that has none, which
  *             the clients make anew.
  */
@@ -1951,6 +1992,11 @@ bool turnsUnseen(const Body& body, int playerid);
  * @brief      Whether a move of a body turns what anybody sees of it.
  */
 bool turnsOnItsWay(const Body& body);
+
+/**
+ * @brief      Give everyone who has a copy of a body that one anew, where they see it.
+ */
+void mendStandIns(const Body& body);
 
 /**
  * @brief      Have the bodies a vehicle may reach in the next moments stand aside, but for what one rammed and

@@ -64,6 +64,11 @@ constexpr float ToppleHeight = 0.5f;
 constexpr float FastestThrown = 500.0f;
 
 /**
+ * How far most explosions of the game harm objects, however far the push of a script reaches.
+ */
+constexpr float UsualBlast = 10.0f;
+
+/**
  * Whether there is a way to cast something along: some length, no longer than its square can hold.
  */
 bool castable(JPH::Vec3Arg way) {
@@ -1037,6 +1042,7 @@ cell AMX_NATIVE_CALL A3D_CreateExplosion(AMX* amx, const cell* params) {
 	sphere.SetEmbedded();
 	std::vector<JPH::BodyID> found = overlapping(&sphere, JPH::RMat44::sTranslation(toJoltPoint(centre)), params[6], CollideObjects, optional(params, 7, -1), s.bodies.size());
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	blast(centre, std::max(radius, UsualBlast));
 	cell pushed = 0;
 	for (const JPH::BodyID& id : found) {
 		JPH::Vec3 offset = JPH::Vec3(bodies.GetCenterOfMassPosition(id) - toJoltPoint(centre));

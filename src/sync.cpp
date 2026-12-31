@@ -1434,20 +1434,28 @@ void shootObject(int objectid, const Bullet& bullet) {
 		return;
 	}
 	int index = s.objectBodies[size_t(objectid)];
-	const Body* body = findBody(index);
-	if (body != nullptr && gameThrows(body->shownModel)) {
+	Body* body = findBody(index);
+	if (body == nullptr) {
+		return;
+	}
+	harm(*body, bullet);
+	if (gameThrows(body->shownModel)) {
 		rememberShot(index, *body);
 		shootDoor(*body, bullet);
 	}
 }
 
 void shootObject(int modelid, Vector3 position, const Bullet& bullet) {
-	if (!gameThrows(modelid)) {
+	if (!gameMoves(modelid)) {
 		return;
 	}
 	for (int index = 0; index != int(state().bodies.size()); ++index) {
-		const Body* body = findBody(index);
-		if (body != nullptr && body->sync == Sync::Script && glm::distance(body->shown.to, position) < Nudge) {
+		Body* body = findBody(index);
+		if (body == nullptr || body->sync != Sync::Script || glm::distance(body->shown.to, position) >= Nudge) {
+			continue;
+		}
+		harm(*body, bullet);
+		if (gameThrows(modelid)) {
 			rememberShot(index, *body);
 			shootDoor(*body, bullet);
 		}

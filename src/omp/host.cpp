@@ -879,6 +879,28 @@ void destroyCopies(int playerid, const std::vector<int>& copies) {
 	}
 }
 
+void renewCopies(int playerid, const std::vector<int>& copies, Vector3 position, Vector3 rotation) {
+	IPlayerObjectData* own = objectsOf(playerid);
+	IPlayerObject* first = own != nullptr ? own->get(copies.front()) : nullptr;
+	if (first == nullptr) {
+		return;
+	}
+	{
+		Silence silence{ SetObjectPositionRPC, SetObjectRotationRPC };
+		first->setPosition(position);
+		first->setRotation(GTAQuat(rotation));
+	}
+	first->resetAttachment();
+	for (size_t at = 1; at < copies.size(); ++at) {
+		IPlayerObject* copy = own->get(copies[at]);
+		IPlayerObject* parent = copy != nullptr ? own->get(copy->getAttachmentData().ID) : nullptr;
+		if (parent != nullptr) {
+			ObjectAttachmentData tie = copy->getAttachmentData();
+			copy->attachToObject(*parent, tie.offset, tie.rotation, tie.syncRotation);
+		}
+	}
+}
+
 int showSquare(int playerid, float x, float y, float size, uint32_t colour) {
 	omp::Server& s = omp::server();
 	IPlayer* player = s.players == nullptr ? nullptr : s.players->get(playerid);

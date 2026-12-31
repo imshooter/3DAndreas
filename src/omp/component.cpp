@@ -40,7 +40,7 @@ int pelletsOf(uint8_t weapon) {
 
 }
 
-class PhysicsComponent final : public IComponent, public PawnEventHandler, public CoreEventHandler, public PlayerConnectEventHandler, public PlayerShotEventHandler, public PoolEventHandler<IVehicle>, public PoolEventHandler<IActor>, public PoolEventHandler<IObject> {
+class PhysicsComponent final : public IComponent, public PawnEventHandler, public CoreEventHandler, public PlayerConnectEventHandler, public PlayerShotEventHandler, public PoolEventHandler<IVehicle>, public VehicleEventHandler, public PoolEventHandler<IActor>, public PoolEventHandler<IObject> {
 public:
 	PROVIDE_UID(0x3d5c0e8a92b7f461);
 
@@ -163,6 +163,7 @@ public:
 		s.vehicles = components->queryComponent<IVehiclesComponent>();
 		if (s.vehicles != nullptr) {
 			s.vehicles->getPoolEventDispatcher().addEventHandler(this);
+			s.vehicles->getEventDispatcher().addEventHandler(this);
 		}
 		s.actors = components->queryComponent<IActorsComponent>();
 		if (s.actors != nullptr) {
@@ -219,6 +220,10 @@ public:
 		vehicleGone(vehicle.getID());
 	}
 
+	void onVehicleDeath(IVehicle& vehicle, IPlayer&) override {
+		vehicleExploded(vehicle.getPosition());
+	}
+
 	void onPoolEntryCreated(IActor& actor) override {
 		actorMade(actor.getID());
 	}
@@ -239,6 +244,7 @@ public:
 		}
 		if (component == s.vehicles) {
 			s.vehicles->getPoolEventDispatcher().removeEventHandler(this);
+			s.vehicles->getEventDispatcher().removeEventHandler(this);
 			s.vehicles = nullptr;
 		}
 		if (component == s.actors) {
@@ -275,6 +281,7 @@ public:
 		}
 		if (s.vehicles != nullptr) {
 			s.vehicles->getPoolEventDispatcher().removeEventHandler(this);
+			s.vehicles->getEventDispatcher().removeEventHandler(this);
 			s.vehicles = nullptr;
 		}
 		if (s.actors != nullptr) {
