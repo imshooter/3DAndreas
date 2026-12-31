@@ -14,8 +14,9 @@ namespace {
 constexpr double HoldEvery = 0.1;
 
 /**
- * The frames of the game take the longer for all that turn as they are carried the more of them are together. So
- * none does where `Crowded` are within `Crowd` metres of each other, until there are fewer than `Sparse`.
+ * The frames of the game take the longer for all that turn as they are carried the more of them are together, and
+ * one of those wakes the loose ones it hits. So none does where `Crowded` are within `Crowd` metres of each other,
+ * until there are fewer than `Sparse`.
  */
 constexpr float Crowd = 8.0f;
 constexpr int Crowded = 40;
@@ -261,11 +262,9 @@ void tendHolds() {
 		}
 		rests += !held.moves;
 	}
-	if (turning.size() >= size_t(Crowded)) {
-		for (int index : turning) {
-			if (isCrowded(s.bodies[size_t(index)], Crowded)) {
-				holdAnew(s.bodies[size_t(index)], true);
-			}
+	for (int index : turning) {
+		if (isCrowded(s.bodies[size_t(index)], Crowded)) {
+			holdAnew(s.bodies[size_t(index)], true);
 		}
 	}
 	carry(turned);

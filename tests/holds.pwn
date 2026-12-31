@@ -6,7 +6,8 @@
  * How what the game would throw by itself is held. A few crates turn with what carries them. Among many together
  * those that somebody may touch are carried without that, turned as each of them is, and the rest go loose, as
  * the game slows down for hundreds that turn as they are carried. They change over as somebody comes, and one beside
- * them stays carried as it tumbles.
+ * them stays carried as it tumbles. One that flies at a crowd stops turning along before it hits any, as the game
+ * would wake those.
  */
 
 #define BASE_X (500.0)
@@ -22,6 +23,7 @@
 static
     Physic:gCrowd[CROWD],
     Physic:gFew[FEW],
+    Physic:gFlying,
     gVisitor,
     gChecks,
     gFailures
@@ -136,6 +138,21 @@ forward @Holds_Thrown();
 public @Holds_Thrown() {
     printf("[holds] one that tumbles beside somebody is shown %.2f degrees off", TurnedOff(gCrowd[BESIDE]));
     Check(IsCarried(gCrowd[BESIDE]) && TurnedOff(gCrowd[BESIDE]) < 10.0, "one that tumbles beside somebody stays carried, turned as it is");
+    NPC_SetPos(gVisitor, BASE_X + 200.0, BASE_Y, BASE_Z + 1.0);
+    gFlying = A3D_CreateObject(1220, BASE_X - 20.0, BASE_Y, BASE_Z + 2.5, 0.0, 0.0, TURN, 200.0);
+    A3D_SetVelocity(gFlying, 12.0, 0.0, 4.0);
+    SetTimer("@Holds_Fly", 300, false);
+    SetTimer("@Holds_Come", 1050, false);
+}
+
+forward @Holds_Fly();
+public @Holds_Fly() {
+    Check(IsCarried(gFlying) && GetObjectSyncRotation(A3D_GetObjectID(gFlying)), "one that flies by itself turns with what carries it");
+}
+
+forward @Holds_Come();
+public @Holds_Come() {
+    Check(!IsCarried(gFlying) || !GetObjectSyncRotation(A3D_GetObjectID(gFlying)), "one that flies at a crowd does not turn along any more");
     printf("[holds] DONE checks %i failures %i", gChecks, gFailures);
     SendRconCommand("exit");
 }
