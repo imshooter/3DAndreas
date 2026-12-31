@@ -1,35 +1,29 @@
 """
 Writes src/vehicleshapes.hpp, the shape of each vehicle as the game collides with it:
 
-    python tools/vehicleshapes.py <gta folder> src/vehicleshapes.hpp
+    python tools/vehicleshapes.py <gta folder> <open.mp SDK folder> src/vehicleshapes.hpp
 
-Each vehicle model of data/vehicles.ide keeps its collision inside its DFF in models/gta3.img. The
-points written are the farthest of its spheres, boxes and faces along 42 directions round it, in
-centimetres from the origin of the model, which is where open.mp places the vehicle; the component
-builds their convex hull. A model without collision gets none, and keeps the box of its size.
+Each vehicle model of data/vehicles.ide keeps its collision inside its DFF in models/gta3.img, and the
+game raises the low spheres of those that handling.cfg asks to be clear of the ground. The
+points written are as few of its spheres, boxes and faces as have a convex hull that is nowhere more
+than `SLACK` metres off theirs, in centimetres from the origin of the model, which is where open.mp
+places the vehicle. A model without collision gets none, and keeps the box of its size.
 """
 
 import math
-import re
 import struct
 import sys
 
+from vehicledata import handling, models, wheels
+
 COLLISION = 0x0253F2FA
 CONTAINERS = {0x03, 0x0E, 0x10, 0x14, 0x1A}
-
-
-def models(path):
-    table = {}
-    inside = False
-    for line in open(path, encoding="latin-1"):
-        line = line.split("#")[0].strip()
-        if line in ("cars", "end"):
-            inside = line == "cars"
-            continue
-        parts = re.split(r"[,\s]+", line)
-        if inside and len(parts) > 2:
-            table[int(parts[0])] = parts[1].lower()
-    return table
+SLACK = 0.025
+WAYS = 1000
+FORCE_GROUND_CLEARANCE = 0x40000000
+CLEARANCE, CLEARANCES = 0.25, {571: 0.12}
+RAISED = {"car", "quad", "bike", "bmx", "heli", "plane"}
+SMALLEST = 0.4
 
 
 def archive(path):
@@ -74,58 +68,82 @@ def primitives(col):
     return round_, square, points
 
 
+def raised(spheres, model, car, spec, wheel):
+    """As the game leaves the spheres when it sets the suspension up: none of a car that asks for clearance
+    goes lower than that over the ground, a big one shrinking before it goes up."""
+    if not spec["flags"] & FORCE_GROUND_CLEARANCE or car["type"] not in RAISED:
+        return spheres
+    stands = (1 - 1 / (4 * spec["force"])) * (spec["upper"] - spec["lower"]) + car["front"] / 2 - wheel - spec["upper"]
+    lowest = CLEARANCES.get(model, CLEARANCE) - stands
+    moved = []
+    for x, y, z, r in spheres:
+        if z - r < lowest:
+            r = max(z - lowest, SMALLEST) if r > SMALLEST else r
+            z = lowest + r
+        moved.append((x, y, z, r))
+    return moved
+
+
 def directions():
-    t = (1 + math.sqrt(5)) / 2
-    points = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
-    faces = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
-    for _ in range(1):
-        middle = {}
-        split = []
-        for a, b, c in faces:
-            ab, bc, ca = [middle.setdefault(tuple(sorted(pair)), len(points) + len(middle)) for pair in ((a, b), (b, c), (c, a))]
-            split += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
-        for (a, b), index in sorted(middle.items(), key=lambda item: item[1]):
-            points.append(tuple((points[a][i] + points[b][i]) / 2 for i in range(3)))
-        faces = split
-    return [tuple(v / math.sqrt(sum(x * x for x in p)) for v in p) for p in points]
+    """The six axes, and then so many ways all round."""
+    ways = [(1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, -1.0)]
+    for i in range(WAYS):
+        z = 1 - (2 * i + 1) / WAYS
+        across, turn = math.sqrt(1 - z * z), math.pi * (1 + math.sqrt(5)) * i
+        ways.append((across * math.cos(turn), across * math.sin(turn), z))
+    return ways
+
+
+def along(way, point):
+    return way[0] * point[0] + way[1] * point[1] + way[2] * point[2]
 
 
 def support(shapes, way):
     round_, square, points = shapes
-    best = None
-    for x, y, z, r in round_:
-        candidate = (x + way[0] * r, y + way[1] * r, z + way[2] * r)
-        best = max(best, candidate, key=lambda p: -1e9 if p is None else sum(p[i] * way[i] for i in range(3)))
-    for x1, y1, z1, x2, y2, z2 in square:
-        candidate = (x2 if way[0] > 0 else x1, y2 if way[1] > 0 else y1, z2 if way[2] > 0 else z1)
-        best = max(best, candidate, key=lambda p: -1e9 if p is None else sum(p[i] * way[i] for i in range(3)))
-    for point in points:
-        best = max(best, point, key=lambda p: -1e9 if p is None else sum(p[i] * way[i] for i in range(3)))
-    return best
+    ends = [(x + way[0] * r, y + way[1] * r, z + way[2] * r) for x, y, z, r in round_]
+    ends += [tuple(box[i + 3] if way[i] > 0 else box[i] for i in range(3)) for box in square]
+    return max(ends + points, key=lambda point: along(way, point))
 
 
-def main(game, out):
+def hull(shapes, ways):
+    """Each point is the one that is missed the most by those before it, `SLACK` farther out so that the rest is
+    missed by as much as this one is too far."""
+    ends = [support(shapes, way) for way in ways]
+    far = [along(way, end) for way, end in zip(ways, ends)]
+    kept, reached = [], [-math.inf] * len(ways)
+    while True:
+        worst = max(range(len(ways)), key=lambda i: far[i] - reached[i])
+        if far[worst] - reached[worst] <= SLACK:
+            return kept
+        point = tuple(round((ends[worst][i] + ways[worst][i] * SLACK) * 100) for i in range(3))
+        if point in kept:
+            return kept
+        kept.append(point)
+        for i, way in enumerate(ways):
+            reached[i] = max(reached[i], along(way, point) / 100)
+
+
+def main(game, sdk, out):
     file, entries = archive(game + "/models/gta3.img")
     cars = models(game + "/data/vehicles.ide")
+    specs = handling(game + "/data/handling.cfg")
+    places = wheels(sdk + "/include/Server/Components/Vehicles/Impl/vehicle_models.hpp")
     ways = directions()
     starts = [0]
     rows = []
     for model in range(400, 612):
-        name = cars.get(model)
-        entry = entries.get(name + ".dff") if name else None
+        car = cars.get(model)
+        entry = entries.get(car["name"] + ".dff") if car else None
         shapes = None
         if entry is not None:
             file.seek(entry[0])
             col = collision(file.read(entry[1]))
             shapes = primitives(col) if col is not None else None
-        hull = []
-        if shapes is not None and (shapes[0] or shapes[1] or shapes[2]):
-            for way in ways:
-                point = tuple(int(round(v * 100)) for v in support(shapes, way))
-                if point not in hull:
-                    hull.append(point)
-        rows += ["\t{ %d, %d, %d }," % point for point in hull]
-        starts.append(starts[-1] + len(hull))
+        if shapes is not None and car["handling"] in specs:
+            shapes = (raised(shapes[0], model, car, specs[car["handling"]], places[model][0]), *shapes[1:])
+        points = hull(shapes, ways) if shapes is not None and any(shapes) else []
+        rows += ["\t{ %d, %d, %d }," % point for point in points]
+        starts.append(starts[-1] + len(points))
     with open(out, "w", newline="\n") as file:
         file.write("""#pragma once
 

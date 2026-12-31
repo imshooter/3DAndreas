@@ -174,10 +174,10 @@ public AfterStep() {
     new Float:placeZ, Float:rx, Float:ry, Float:rz, A3D_FIT:result;
     Check(!A3D_FitVehicle(CAR, CARS_X, SLAB_Y, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result) && result == A3D_FIT_TAKEN, "after a step its body takes the room");
     Check(A3D_FitVehicle(CAR, CARS_X, SLAB_Y, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result, .flags = A3D_COLLIDE_MAP | A3D_COLLIDE_STATIC | A3D_COLLIDE_OBJECTS), "vehicles left out of the flags take no room");
-    Check(A3D_FitVehicle(CAR, CARS_X, SLAB_Y + 6.0, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result), "45 cm behind the car there is room");
+    Check(A3D_FitVehicle(CAR, CARS_X, SLAB_Y + 6.0, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result), "48 cm behind the car there is room");
     Check(!A3D_FitVehicle(CAR, CARS_X, SLAB_Y + 6.0, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result, .ends = 0.5) && result == A3D_FIT_TAKEN, "not with 50 cm kept clear at the ends");
-    Check(A3D_FitVehicle(CAR, CARS_X + 2.6, SLAB_Y, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result), "21 cm beside the car there is room");
-    Check(!A3D_FitVehicle(CAR, CARS_X + 2.6, SLAB_Y, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result, .sides = 0.3) && result == A3D_FIT_TAKEN, "not with 30 cm kept clear at the sides");
+    Check(A3D_FitVehicle(CAR, CARS_X + 2.5, SLAB_Y, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result), "21 cm beside the car there is room");
+    Check(!A3D_FitVehicle(CAR, CARS_X + 2.5, SLAB_Y, SLAB_TOP, 0.0, placeZ, rx, ry, rz, result, .sides = 0.3) && result == A3D_FIT_TAKEN, "not with 30 cm kept clear at the sides");
     DestroyVehicle(gMade);
     printf("[vehiclefit] DONE checks %d failures %d", gChecks, gFailures);
     SendRconCommand("exit");

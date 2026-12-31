@@ -24,6 +24,7 @@ def handling(path):
         table[parts[0]] = {
             "mass": float(parts[1]), "top": float(parts[12]), "acceleration": float(parts[13]), "brake": float(parts[17]), "lock": float(parts[20]),
             "force": float(parts[21]), "upper": float(parts[24]), "lower": float(parts[25]),
+            "flags": int(parts[31], 16) & 0xFFFFFFFF,
         }
     return table
 
@@ -38,7 +39,7 @@ def models(path):
             continue
         parts = re.split(r"[,\s]+", line)
         if inside and len(parts) > 4:
-            table[int(parts[0])] = {"type": parts[3], "handling": parts[4], "front": float(parts[12]) if len(parts) > 14 else 0.0, "rear": float(parts[13]) if len(parts) > 14 else 0.0}
+            table[int(parts[0])] = {"name": parts[1].lower(), "type": parts[3], "handling": parts[4], "front": float(parts[12]) if len(parts) > 14 else 0.0, "rear": float(parts[13]) if len(parts) > 14 else 0.0}
     return table
 
 
@@ -97,4 +98,5 @@ constexpr std::array<uint16_t, 212> VehicleMassTable = { {
 """ % ("\n".join(rows), "\n".join("\t" + ", ".join(masses[i:i + 16]) + "," for i in range(0, 212, 16))))
 
 
-main(*sys.argv[1:])
+if __name__ == "__main__":
+    main(*sys.argv[1:])
