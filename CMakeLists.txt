@@ -53,7 +53,7 @@ FetchContent_Declare(pawn
 
 FetchContent_Declare(jolt
     GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
-    GIT_TAG d902b06c3bceb17ce8132031f7dfd41c2febf06f
+    GIT_TAG 89f6709ac5f0b6fdcde58a0adab966ca74ed3fda
     SOURCE_SUBDIR Build
 )
 
