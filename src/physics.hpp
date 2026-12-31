@@ -1008,6 +1008,7 @@ struct State {
 	std::mutex eventLock;
 	std::vector<Collision> collisions;
 	std::vector<Stop> stops;
+	std::vector<JPH::BodyID> wokenOrRested;
 	std::vector<Stop> arrivals;
 	std::vector<Break> breaks;
 	std::vector<Crossing> crossings;
@@ -1277,6 +1278,7 @@ JPH::ObjectLayer staticLayer();
  */
 const JPH::BroadPhaseLayerFilter& withoutMap();
 JPH::ObjectLayer movingLayer();
+JPH::ObjectLayer restingLayer();
 JPH::ObjectLayer playerLayer();
 
 /**

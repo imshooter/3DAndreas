@@ -30,6 +30,7 @@ constexpr JPH::ObjectLayer StaticLayer = 0;
 constexpr JPH::ObjectLayer MovingLayer = 1;
 constexpr JPH::ObjectLayer PlayerLayer = 2;
 constexpr JPH::ObjectLayer MapLayer = 3;
+constexpr JPH::ObjectLayer RestingLayer = 4;
 constexpr uint32_t ClumpChunk = 0x10;
 constexpr uint32_t ExtensionChunk = 0x03;
 constexpr uint32_t CollisionChunk = 0x0253F2FF;
@@ -44,6 +45,11 @@ const JPH::BroadPhaseLayer MapBroadPhase(2);
  * the physics objects again, the sleeping ones included.
  */
 const JPH::BroadPhaseLayer PlayerBroadPhase(3);
+
+/**
+ * So do the physics objects that sleep, whose tree is only built again as some of them wake or come to rest.
+ */
+const JPH::BroadPhaseLayer RestingBroadPhase(4);
 
 constexpr float MinimumHalfExtent = 0.005f;
 
@@ -64,7 +70,7 @@ constexpr uint32_t MaterialGlass = 1u << 8;
 class BroadPhaseLayers final : public JPH::BroadPhaseLayerInterface {
 public:
 	JPH::uint GetNumBroadPhaseLayers() const override {
-		return 4;
+		return 5;
 	}
 
 	JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer layer) const override {
@@ -75,6 +81,8 @@ public:
 			return PlayerBroadPhase;
 		case MapLayer:
 			return MapBroadPhase;
+		case RestingLayer:
+			return RestingBroadPhase;
 		default:
 			return MovingBroadPhase;
 		}
@@ -88,10 +96,21 @@ public:
 		if (layer == PlayerBroadPhase) {
 			return "player";
 		}
+		if (layer == RestingBroadPhase) {
+			return "resting";
+		}
 		return layer == StaticBroadPhase ? "static" : "moving";
 	}
 #endif
 };
+
+bool isOfObjects(JPH::BroadPhaseLayer layer) {
+	return layer == MovingBroadPhase || layer == RestingBroadPhase;
+}
+
+bool isOfObjects(JPH::ObjectLayer layer) {
+	return layer == MovingLayer || layer == RestingLayer;
+}
 
 /**
  * Lets queries pass over the map, for what the columns already answered.
@@ -111,7 +130,7 @@ const WithoutMap withoutMapFilter;
 class OnlyMoving final : public JPH::BroadPhaseLayerFilter {
 public:
 	bool ShouldCollide(JPH::BroadPhaseLayer layer) const override {
-		return layer == MovingBroadPhase || layer == PlayerBroadPhase;
+		return isOfObjects(layer) || layer == PlayerBroadPhase;
 	}
 };
 
@@ -128,17 +147,14 @@ const OnlyPlayerLayer onlyPlayerLayerFilter;
 class LayerBroadPhaseFilter final : public JPH::ObjectVsBroadPhaseLayerFilter {
 public:
 	bool ShouldCollide(JPH::ObjectLayer layer, JPH::BroadPhaseLayer broadPhase) const override {
-		if (layer == MovingLayer) {
-			return true;
-		}
-		return broadPhase == MovingBroadPhase;
+		return isOfObjects(layer) || isOfObjects(broadPhase);
 	}
 };
 
 class LayerPairFilter final : public JPH::ObjectLayerPairFilter {
 public:
 	bool ShouldCollide(JPH::ObjectLayer first, JPH::ObjectLayer second) const override {
-		return first == MovingLayer || second == MovingLayer;
+		return isOfObjects(first) || isOfObjects(second);
 	}
 };
 
@@ -546,6 +562,10 @@ const JPH::BroadPhaseLayerFilter& withoutMap() {
 
 JPH::ObjectLayer movingLayer() {
 	return MovingLayer;
+}
+
+JPH::ObjectLayer restingLayer() {
+	return RestingLayer;
 }
 
 JPH::ObjectLayer playerLayer() {

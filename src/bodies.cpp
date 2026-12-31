@@ -19,6 +19,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <utility>
 
 namespace physics {
 
@@ -472,9 +473,13 @@ private:
 class Activation final : public JPH::BodyActivationListener {
 public:
 	void OnBodyActivated(const JPH::BodyID& id, JPH::uint64 data) override {
-		if (kindOf(data) == Kind::Object) {
-			state().bodies[size_t(indexOf(data))].restedFor = 0.0f;
+		if (kindOf(data) != Kind::Object) {
+			return;
 		}
+		State& s = state();
+		s.bodies[size_t(indexOf(data))].restedFor = 0.0f;
+		std::lock_guard<std::mutex> guard(s.eventLock);
+		s.wokenOrRested.push_back(id);
 	}
 
 	void OnBodyDeactivated(const JPH::BodyID& id, JPH::uint64 data) override {
@@ -484,6 +489,7 @@ public:
 		State& s = state();
 		std::lock_guard<std::mutex> guard(s.eventLock);
 		s.stops.push_back({ indexOf(data), id });
+		s.wokenOrRested.push_back(id);
 	}
 };
 
@@ -893,6 +899,19 @@ void finishTravel() {
 			s.arrivals.push_back({ *at, body.id });
 		}
 		at = s.travelling.erase(at);
+	}
+}
+
+/**
+ * Moves what woke or came to rest over to the tree of those that do as it does.
+ */
+void sortRested() {
+	State& s = state();
+	JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
+	for (const JPH::BodyID& id : std::exchange(s.wokenOrRested, {})) {
+		if (bodies.IsAdded(id)) {
+			bodies.SetObjectLayer(id, bodies.IsActive(id) ? movingLayer() : restingLayer());
+		}
 	}
 }
 
@@ -1427,6 +1446,7 @@ void step(double elapsed) {
 		s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
 		s.unsorted = 0;
 		s.detours = 0;
+		sortRested();
 		settleRams();
 		settleKnocks();
 		settleTouches();
