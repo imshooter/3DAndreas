@@ -81,11 +81,6 @@ constexpr double Unsteady = 0.03;
  */
 constexpr float LightShare = 0.05f;
 
-/**
- * A heavy vehicle in light things takes this many rounds of the solver to push all of them as one.
- */
-constexpr unsigned PushRounds = 20;
-
 float vehicleMass(int modelid) {
 	int index = modelid - 400;
 	return index >= 0 && index < int(VehicleMassTable.size()) ? float(VehicleMassTable[size_t(index)]) : UnknownMass;
@@ -101,7 +96,6 @@ void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector
 	settings.mGravityFactor = 0.0f;
 	settings.mLinearDamping = 0.0f;
 	settings.mAngularDamping = 0.0f;
-	settings.mNumVelocityStepsOverride = PushRounds;
 	JPH::BodyID id = addBody(settings, world, interior, JPH::EActivation::DontActivate);
 	s.vehicleBodies[vehicleid] = id;
 	s.vehicleModels[vehicleid] = model;
