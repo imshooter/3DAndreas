@@ -57,9 +57,9 @@ struct AimView {
 };
 
 /**
- * A vehicle. Its rotation, the one the game syncs, its velocity in the units of the game and the player
- * who drives it, `-1` for nobody or a bot, hold something only when it was read with its motion, which
- * few ask for.
+ * A vehicle. Its rotation, the one the game syncs, its velocity in the units of the game, the player who
+ * drives it, `-1` for nobody or a bot, and whether anybody does, a bot too, hold something only when it was
+ * read with its motion, which few ask for.
  */
 struct VehicleView {
 	int id = -1;
@@ -70,6 +70,7 @@ struct VehicleView {
 	glm::quat rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 	Vector3 velocity = Vector3(0.0f);
 	int driver = -1;
+	bool driven = false;
 };
 
 /**

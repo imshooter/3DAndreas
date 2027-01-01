@@ -174,7 +174,8 @@ void fill(IVehicle& vehicle, VehicleView& view, bool motion) {
 		view.rotation = vehicle.getRotation().q;
 		view.velocity = vehicle.getVelocity();
 		IPlayer* driver = vehicle.getDriver();
-		view.driver = driver != nullptr && !driver->isBot() ? driver->getID() : -1;
+		view.driven = driver != nullptr;
+		view.driver = view.driven && !driver->isBot() ? driver->getID() : -1;
 	}
 }
 

@@ -1682,6 +1682,18 @@ JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since, flo
 float leadOf(int playerid);
 
 /**
+ * @brief      How much sooner than they see someone reach it the others see a body leave, in seconds, so that on
+ *             their screens nothing runs into it first.
+ */
+constexpr float Early = 0.045f;
+
+/**
+ * @brief      How many seconds ahead of where the server has it the body of a vehicle goes, `Early` for a bot, which
+ *             has no screen of its own.
+ */
+float leadOf(const host::VehicleView& vehicle);
+
+/**
  * @brief      How long a frame of a player's game takes, in seconds, or `0.0` when it is not known.
  */
 float frameOf(int playerid);

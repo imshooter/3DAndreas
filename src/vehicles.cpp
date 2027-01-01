@@ -115,8 +115,10 @@ void createVehicleBody(int vehicleid, const JPH::Shape* shape, int model, Vector
 }
 
 /**
- * The convex hull of the collision of a model, `room` metres wider on both sides and higher, or `nullptr` for one
- * without a collision.
+ * The convex hull of the collision of a model, or `nullptr` for one without a collision. With `room` it is that many
+ * metres wider on both sides and higher, and what drives on land goes straight down below its widest, to halfway
+ * between its bottom and the ground: a front that leans over what it pushes, or ends above the middle of that, would
+ * press it into the ground and go over it.
  */
 JPH::ShapeRefC hullOf(int model, float room = 0.0f) {
 	int index = model - 400;
@@ -128,10 +130,19 @@ JPH::ShapeRefC hullOf(int model, float room = 0.0f) {
 		rooms = { JPH::Vec3(-room, 0.0f, 0.0f), JPH::Vec3(room, 0.0f, 0.0f), JPH::Vec3(-room, 0.0f, room), JPH::Vec3(room, 0.0f, room) };
 	}
 	JPH::Array<JPH::Vec3> points;
+	float lowest = 0.0f;
 	for (size_t i = VehicleShapeStarts[size_t(index)]; i != VehicleShapeStarts[size_t(index) + 1]; ++i) {
 		JPH::Vec3 point = JPH::Vec3(float(VehicleShapePoints[i][0]), float(VehicleShapePoints[i][1]), float(VehicleShapePoints[i][2])) * 0.01f;
 		for (const JPH::Vec3& aside : rooms) {
 			points.push_back(point + aside);
+		}
+		lowest = std::min(lowest, point.GetZ());
+	}
+	const VehicleTraits* traits = vehicleTraits(model);
+	if (room > 0.0f && traits != nullptr) {
+		float foot = std::min(lowest, 0.5f * (lowest - traits->height));
+		for (size_t i = 0, count = points.size(); i != count; ++i) {
+			points.push_back(JPH::Vec3(points[i].GetX(), points[i].GetY(), foot));
 		}
 	}
 	JPH::ConvexHullShapeSettings settings(points, JPH::cDefaultConvexRadius, surfaceMaterial(SurfaceCar));
@@ -396,14 +407,14 @@ void updateVehicles(float elapsed) {
 			s.vehicleRotations[vehicleid] = synced;
 			s.vehicleVelocities[vehicleid] = velocity;
 		}
-		if (pushes && vehicle.driver >= 0) {
+		if (pushes && vehicle.driven) {
 			s.pushers.push_back(vehicleid);
 		}
 		if (!pushes || vehicle.driver < 0 || holds(id)) {
 			removeTail(vehicleid);
 		}
 		if (pushes || wasNear) {
-			resize(id, pushes && vehicle.driver >= 0 ? roomyShape(model) : vehicleShape(model));
+			resize(id, pushes && vehicle.driven ? roomyShape(model) : vehicleShape(model));
 		}
 		if (!pushes) {
 			if (fresh || s.vehicleMoving[vehicleid] != 0) {
@@ -417,7 +428,7 @@ void updateVehicles(float elapsed) {
 		}
 		double since = moment - s.vehicleSeenAt[vehicleid];
 		float speed = glm::length(velocity);
-		Vector3 way = vehicle.driver >= 0 ? wayOf(vehicle, velocity) : Vector3(0.0f);
+		Vector3 way = vehicle.driven ? wayOf(vehicle, velocity) : Vector3(0.0f);
 		bool stuck = way != Vector3(0.0f) && speed <= RoomSpeed;
 		s.vehicleHeld[vehicleid] = std::clamp(s.vehicleHeld[vehicleid] + (stuck ? elapsed : -elapsed), 0.0f, HeldTime + MostFreed / FreePace);
 		float freed = std::max(s.vehicleHeld[vehicleid] - HeldTime, 0.0f) * FreePace;
@@ -428,7 +439,7 @@ void updateVehicles(float elapsed) {
 		}
 		Pace pace = s.vehiclePace[vehicleid];
 		pace.speed = std::max(pace.speed, speed);
-		float lead = vehicle.driver >= 0 ? leadOf(vehicle.driver) : 0.0f;
+		float lead = leadOf(vehicle);
 		float ping = vehicle.driver >= 0 ? host::ping(vehicle.driver) : 0.0f;
 		auto turned = [&](float ahead) {
 			return (turnBy(s.vehicleSpins[vehicleid], since < SyncLead ? float(since) + ahead : 0.0f) * vehicleRotation(synced)).Normalized();
@@ -446,7 +457,7 @@ void updateVehicles(float elapsed) {
 		if (vehicle.driver >= 0 && !holds(id)) {
 			trail(vehicleid, carriedPosition(position, velocity, since, ping), turned(ping), pace, elapsed);
 		}
-		if (vehicle.driver >= 0 && s.vehicleMoving[vehicleid] != 0 && !holds(id)) {
+		if (vehicle.driven && s.vehicleMoving[vehicleid] != 0 && !holds(id)) {
 			JPH::BodyInterface& bodies = s.system->GetBodyInterface();
 			closeUp(id, { world, interior }, knocked ? knock.before + knock.change : velocity, way, elapsed);
 			s.looseVehicles.push_back({ vehicleid, bodies.GetLinearVelocity(id) });

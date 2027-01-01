@@ -77,12 +77,6 @@ constexpr float ShortWay = 0.02f;
 constexpr float SeenFrom = 200.0f;
 
 /**
- * How much sooner than they see someone reach it the others see a body leave, so that on their screens
- * nothing runs into it first.
- */
-constexpr float Early = 0.045f;
-
-/**
  * Nobody sees that something goes by a clock that is `Slip` too fast or too slow, so what moves gets as late
  * as it is to be, or catches up, by that much of the time. It is touched no longer after `TouchTime` seconds.
  */
@@ -1009,7 +1003,7 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 	JPH::Quat back = turn.Conjugated();
 	JPH::RVec3 middle = toJoltPoint(vehicle.position) + turn * shape->GetCenterOfMass();
 	JPH::Vec3 pace(velocity.x, velocity.y, velocity.z);
-	float soon = Meeting + (vehicle.driver >= 0 ? leadOf(vehicle.driver) : 0.0f);
+	float soon = Meeting + leadOf(vehicle);
 	float early = lateFor(vehicle.driver);
 	bool outruns = pace.Length() >= outrunsFrom(vehicle.driver);
 	bool late = pace.Length() * early >= LateWay;

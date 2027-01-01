@@ -1049,6 +1049,10 @@ float leadOf(int playerid) {
 	return std::min(host::ping(playerid) + (walks ? PedReaction : ClientReaction) + waits, MostLead);
 }
 
+float leadOf(const host::VehicleView& vehicle) {
+	return vehicle.driver >= 0 ? leadOf(vehicle.driver) : vehicle.driven ? Early : 0.0f;
+}
+
 float frameOf(int playerid) {
 	const std::vector<Frames>& frames = state().playerFrames;
 	return playerid >= 0 && playerid < int(frames.size()) ? frames[size_t(playerid)].seconds : 0.0f;

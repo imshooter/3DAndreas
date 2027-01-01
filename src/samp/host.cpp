@@ -199,6 +199,7 @@ void readVehicles() {
 			}
 			view.interior = ridden ? interiors[size_t(vehicleid)] : before != nullptr ? before->interior : 0;
 			view.driver = drivers[size_t(vehicleid)];
+			view.driven = view.driver >= 0;
 			if (!ridden && before != nullptr && before->model == view.model && before->position == view.position) {
 				view.rotation = before->rotation;
 				view.velocity = before->velocity;
