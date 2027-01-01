@@ -44,6 +44,13 @@ constexpr double BrushTime = 0.3;
 constexpr float LateWay = 1.0f;
 
 /**
+ * The game reads what it is told `ReadAfter` seconds after it moved its objects, as it simulates everything between
+ * the two, and `ReadInCrowd` where many of them are, which are the ones that are held light or loose.
+ */
+constexpr float ReadAfter = 0.0013f;
+constexpr float ReadInCrowd = 0.0033f;
+
+/**
  * Nobody runs faster than this many metres a second.
  */
 constexpr float FastestFeet = 10.0f;
@@ -230,11 +237,11 @@ bool turnsFirst(const Body& body, int objectid, JPH::QuatArg from, const Move& m
 	return true;
 }
 
-void tell(const host::Audience& audience, int objectid, const Move& move, float frame, const Vector3* turned = nullptr) {
+void tell(const host::Audience& audience, int objectid, const Move& move, float behind, const Vector3* turned = nullptr) {
 	if (move.ahead > 0.0f) {
 		host::tellPlace(audience, objectid, move.from);
 	}
-	host::tellMove(audience, objectid, turned, move.from, move.target, move.rotation, move.toldSpeed(frame));
+	host::tellMove(audience, objectid, turned, move.from, move.target, move.rotation, move.toldSpeed(behind));
 	if (move.ahead > 0.0f) {
 		host::tellPlace(audience, objectid, move.from + (move.target - move.from) * move.ahead);
 	}
@@ -243,21 +250,25 @@ void tell(const host::Audience& audience, int objectid, const Move& move, float 
 /**
  * Tells one player a move of the carried object or the copy of a body.
  */
-void tellOne(const Body& body, int playerid, int objectid, const Shown& shown, const Move& move, float frame) {
+void tellOne(const Body& body, int playerid, int objectid, const Shown& shown, const Move& move, float behind) {
 	int seen = idFor(body, objectid, playerid);
 	if (seen >= 0) {
 		Vector3 turned;
-		tell({ playerid, {}, true, move.fleeting }, seen, move, frame, turnsFirst(body, objectid, turnNow(shown), move, turned) ? &turned : nullptr);
+		tell({ playerid, {}, true, move.fleeting }, seen, move, behind, turnsFirst(body, objectid, turnNow(shown), move, turned) ? &turned : nullptr);
 	}
 }
 
 /**
- * What the frames of a player who sees a body take. Where that is not known most have long ones, but it
- * must not fall behind the vehicle that pushes it, which touched it less than `TouchTime` seconds ago.
+ * What is left of a frame of a player who sees a body once their game reads its move. Where their frames are not
+ * known most have long ones, but it must not fall behind the vehicle that pushes it, which touched it less than
+ * `TouchTime` seconds ago.
  */
-float frameFor(const Body& body, int playerid) {
+float restOfFrame(const Body& body, int playerid) {
 	float frame = frameOf(playerid);
-	return frame > 0.0f ? frame : body.heldUntil - state().now > RamTime - TouchTime ? QuickFrame : UsualFrame;
+	if (frame <= 0.0f) {
+		frame = body.heldUntil - state().now > RamTime - TouchTime ? QuickFrame : UsualFrame;
+	}
+	return frame - (body.light || body.loose ? ReadInCrowd : ReadAfter);
 }
 
 /**
@@ -293,7 +304,7 @@ void bring(const Body& body, int playerid, int objectid, const Shown& told) {
 	turnsFirst(body, objectid, turn, rest, rotation);
 	host::tellTurn(player, seen, rotation);
 	if (!stands(shown) && rest.from != rest.target) {
-		host::tellMove(player, seen, nullptr, rest.from, rest.target, rest.rotation, rest.toldSpeed(frameFor(body, playerid)));
+		host::tellMove(player, seen, nullptr, rest.from, rest.target, rest.rotation, rest.toldSpeed(restOfFrame(body, playerid)));
 	}
 }
 
@@ -497,10 +508,10 @@ void addMover(Body& body, int playerid) {
 		const StandIn* standIn = standInOf(body, playerid);
 		if (standIn != nullptr && standIn->stage == Stage::Stands) {
 			Shown copies = ofCopies(echo.shown);
-			tellOne(body, playerid, standIn->objectids.front(), copies, copied(body, move, turnNow(copies)), frameFor(body, playerid));
+			tellOne(body, playerid, standIn->objectids.front(), copies, copied(body, move, turnNow(copies)), restOfFrame(body, playerid));
 		} else {
 			move.rotation = turnOfMover(body, move.rotation);
-			tellOne(body, playerid, moverOf(body), echo.shown, move, frameFor(body, playerid));
+			tellOne(body, playerid, moverOf(body), echo.shown, move, restOfFrame(body, playerid));
 		}
 	}
 	echo.movers.push_back(playerid);
@@ -833,7 +844,7 @@ void goOn(const Body& body, const std::vector<int>& players) {
 			Move rest = restOf(shown);
 			rest.rotation = turnOfMover(body, rest.rotation);
 			rest.fleeting = shown.fleeting;
-			tellOne(body, playerid, moverOf(body), shown, rest, frameFor(body, playerid));
+			tellOne(body, playerid, moverOf(body), shown, rest, restOfFrame(body, playerid));
 		}
 	}
 }
@@ -852,16 +863,16 @@ float frameSeen(const Body& body) {
 	return players > 0 ? frames / float(players) : ClientFrame;
 }
 
-float frameOfAll(const Body& body, const std::vector<int>& but) {
-	float frames = 0.0f;
+float restOfFrames(const Body& body, const std::vector<int>& but) {
+	float rests = 0.0f;
 	int players = 0;
 	for (int playerid : onlookers(body)) {
 		if (!has(but, playerid)) {
-			frames += frameFor(body, playerid);
+			rests += restOfFrame(body, playerid);
 			++players;
 		}
 	}
-	return players > 0 ? frames / float(players) : UsualFrame;
+	return players > 0 ? rests / float(players) : UsualFrame;
 }
 
 void tellMove(Body& body, const Shown& shown, const Move& move) {
@@ -876,7 +887,7 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 	own.rotation = turnOfMover(body, move.rotation);
 	auto alone = std::find_if(body.owed.begin(), body.owed.end(), [&shown](const Owed& owed) { return &owed.shown == &shown; });
 	if (alone != body.owed.end()) {
-		tellOne(body, alone->playerid, objectid, shown, own, frameFor(body, alone->playerid));
+		tellOne(body, alone->playerid, objectid, shown, own, restOfFrame(body, alone->playerid));
 		return;
 	}
 	int brusher = move.anew ? s.vehicleDrivers[size_t(body.brushedBy)] : -1;
@@ -893,10 +904,10 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 			Shown copies = ofCopies(shown);
 			JPH::Quat turn = turnNow(copies);
 			Move theirs = copied(body, move, turn);
-			float frame = frameFor(body, standIn.playerid);
+			float behind = restOfFrame(body, standIn.playerid);
 			bool anew = move.anew && (brusher < 0 || brusher == standIn.playerid) && standIn.objectids.size() == 1;
-			if (!anew || !host::tellAnew(standIn.playerid, standIn.objectids.front(), anglesOf(copies, turn), theirs.from, theirs.target, theirs.rotation, theirs.toldSpeed(frame))) {
-				tellOne(body, standIn.playerid, standIn.objectids.front(), copies, theirs, frame);
+			if (!anew || !host::tellAnew(standIn.playerid, standIn.objectids.front(), anglesOf(copies, turn), theirs.from, theirs.target, theirs.rotation, theirs.toldSpeed(behind))) {
+				tellOne(body, standIn.playerid, standIn.objectids.front(), copies, theirs, behind);
 			}
 		}
 		if (standIn.stage == Stage::Stands) {
@@ -911,7 +922,7 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 	bool all = body.owed.empty();
 	if (echo == nullptr && others.but.empty() && all && !body.adrift && (streamed || !host::tellsApart())) {
 		if (streamed) {
-			moveStreamed(body, objectid, own.target, own.toldSpeed(frameOfAll(body)), own.rotation, own.ahead);
+			moveStreamed(body, objectid, own.target, own.toldSpeed(restOfFrames(body)), own.rotation, own.ahead);
 			return;
 		}
 		if (own.ahead > 0.0f) {
@@ -923,7 +934,7 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 		if (turnsFirst(body, objectid, turnNow(shown), own, turned)) {
 			host::turnObject(objectid, turned);
 		}
-		host::moveObject(objectid, own.target, own.rotation, own.toldSpeed(frameOfAll(body)));
+		host::moveObject(objectid, own.target, own.rotation, own.toldSpeed(restOfFrames(body)));
 		if (own.ahead > 0.0f) {
 			host::shiftObject(objectid, own.from + (own.target - own.from) * own.ahead);
 		}
@@ -934,23 +945,23 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 	body.adrift = true;
 	setApart(body);
 	if (!streamed && body.carrierid < 0 && &shown == &body.shown) {
-		host::moveSilently(objectid, own.from, own.target, own.rotation, own.toldSpeed(frameOfAll(body)));
+		host::moveSilently(objectid, own.from, own.target, own.rotation, own.toldSpeed(restOfFrames(body)));
 	}
 	if (moves) {
 		for (int playerid : echo->movers) {
 			if (!has(others.but, playerid)) {
-				tellOne(body, playerid, objectid, shown, own, frameFor(body, playerid));
+				tellOne(body, playerid, objectid, shown, own, restOfFrame(body, playerid));
 			}
 		}
 		return;
 	}
 	if (!streamed && all) {
 		Vector3 turned;
-		tell(others, objectid, own, frameOfAll(body, others.but), turnsFirst(body, objectid, turnNow(shown), own, turned) ? &turned : nullptr);
+		tell(others, objectid, own, restOfFrames(body, others.but), turnsFirst(body, objectid, turnNow(shown), own, turned) ? &turned : nullptr);
 		return;
 	}
 	for (int playerid : hearers) {
-		tellOne(body, playerid, objectid, shown, own, frameFor(body, playerid));
+		tellOne(body, playerid, objectid, shown, own, restOfFrame(body, playerid));
 	}
 }
 

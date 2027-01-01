@@ -184,12 +184,10 @@ constexpr float BlurSpin = LargestTurn / (SpinMoveTime + ClientLag);
 constexpr float RoundSpin = 10.0f;
 
 /**
- * The game moves its objects `HeardAfter` seconds before it reads what it is told, so from the start of a move
- * it takes one to be the rest of a frame behind. For each metre that is, but not for less than `LeastBehind`,
- * it goes `Hurry` faster, and it is told to go slower by that. Nobody knows how long a frame is by less than
- * `FrameSlack` seconds.
+ * The game moves its objects before it reads what it is told, so from the start of a move it takes one to be the
+ * rest of a frame behind. For each metre that is, but not for less than `LeastBehind`, it goes `Hurry` faster, and
+ * it is told to go slower by that. Nobody knows how long a frame is by less than `FrameSlack` seconds.
  */
-constexpr float HeardAfter = 0.001f;
 constexpr float LeastBehind = 0.1f;
 constexpr float Hurry = 0.1f;
 constexpr float FrameSlack = 0.005f;
@@ -1175,9 +1173,8 @@ void rememberShot(int index, const Body& body) {
 
 }
 
-float Move::toldSpeed(float frame) const {
+float Move::toldSpeed(float behind) const {
 	float goes = speed();
-	float behind = frame - HeardAfter;
 	float hurries = 2.0f * Hurry * behind;
 	return goes * behind <= LeastBehind ? goes : (std::sqrt(1.0f + 2.0f * hurries * goes) - 1.0f) / hurries;
 }

@@ -2100,9 +2100,10 @@ const Shown& shownTo(const Body& body, int playerid);
 float mostOff(const Shown& shown);
 
 /**
- * @brief      How long the frames of everyone who sees a body take on average, but for some.
+ * @brief      What is left on average of the frames of everyone who sees a body, but for some, once their games read
+ *             its move.
  */
-float frameOfAll(const Body& body, const std::vector<int>& but = {});
+float restOfFrames(const Body& body, const std::vector<int>& but = {});
 
 /**
  * @brief      What the frames of those who see a body take on average, by which its moves turn it ahead.
@@ -2132,9 +2133,10 @@ struct Move {
 	}
 
 	/**
-	 * What clients whose frames take so many seconds are to be told for them to go at that speed.
+	 * What clients that take it to be so many seconds behind as it begins are to be told for them to go at that
+	 * speed.
 	 */
-	float toldSpeed(float frame) const;
+	float toldSpeed(float behind) const;
 };
 
 /**
