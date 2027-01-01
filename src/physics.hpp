@@ -2037,6 +2037,12 @@ bool hasStandIn(const Body& body);
 bool turnsUnseen(const Body& body, int playerid);
 
 /**
+ * @brief      Who would run into a body as it is made anew, as it stands still for a frame then and is on the fast
+ *             vehicle they drive, or `-1`.
+ */
+int runnerInto(const Body& body);
+
+/**
  * @brief      Whether a move of a body turns what anybody sees of it.
  */
 bool turnsOnItsWay(const Body& body);

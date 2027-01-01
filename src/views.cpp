@@ -1184,6 +1184,15 @@ bool turnsUnseen(const Body& body, int playerid) {
 	return true;
 }
 
+int runnerInto(const Body& body) {
+	const State& s = state();
+	if (s.now >= body.brushedUntil) {
+		return -1;
+	}
+	float pace = s.system->GetBodyInterfaceNoLock().GetLinearVelocity(s.vehicleBodies[size_t(body.brushedBy)]).Length();
+	return pace >= FastVehicle ? s.vehicleDrivers[size_t(body.brushedBy)] : -1;
+}
+
 bool turnsOnItsWay(const Body& body) {
 	return !body.light || hasStandIn(body);
 }

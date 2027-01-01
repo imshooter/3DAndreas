@@ -306,12 +306,13 @@ bool turnAlong(Body& body, JPH::QuatArg turn, float within, Rank rank) {
 	int messages = isGentle(body) ? TurnMessages + StandMessages : TurnMessages;
 	bool waits = false;
 	bool untold = false;
+	int runner = runnerInto(body);
 	for (const Watcher& watcher : state().watchers) {
 		if (turnsUnseen(body, watcher.playerid)) {
 			continue;
 		}
 		bool sees = glm::distance(watcher.position, placeNow(body.shown)) < within;
-		if (sees && (within == FLT_MAX || body.sync == Sync::Script || takeRoom(watcher.playerid, messages, rank))) {
+		if (sees && watcher.playerid != runner && (within == FLT_MAX || body.sync == Sync::Script || takeRoom(watcher.playerid, messages, rank))) {
 			players.push_back(watcher.playerid);
 		} else {
 			waits = waits || sees;

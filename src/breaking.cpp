@@ -85,7 +85,7 @@ void mendBroken() {
 			continue;
 		}
 		bool copied = hasStandIn(*body);
-		if (most == 0 || s.budget < 1.0 || s.now < std::max(broken.at + MendDelay, body->anewFrom) || (copied && broken.copiesMended)) {
+		if (most == 0 || s.budget < 1.0 || s.now < std::max(broken.at + MendDelay, body->anewFrom) || runnerInto(*body) >= 0 || (copied && broken.copiesMended)) {
 			left.push_back(broken);
 			continue;
 		}
