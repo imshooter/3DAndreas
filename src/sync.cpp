@@ -24,6 +24,18 @@ constexpr float Nudge = 0.003f;
 constexpr double BurstTime = 0.25;
 
 /**
+ * A vehicle that runs into a heap has all of it move for half a second, in which what it is about to reach must not
+ * wait. So that takes the moves nobody needed before, of up to `SparedTime` seconds.
+ */
+constexpr double SparedTime = 1.0;
+
+/**
+ * Of too many moves each gets the fewer the more there are, but not those a vehicle is about to reach before they are
+ * too many by themselves. The others are left `LeastShare` of all at least.
+ */
+constexpr double LeastShare = 0.25;
+
+/**
  * A move lasts `Lead` seconds longer than until the next one, so one that comes late finds the object on
  * its way. Short ones keep `LeadShare` of their time for that. What does not hang goes on for `LostLead`
  * seconds if its spin leaves room for that, as what was lost on the way to a player gets there no sooner.
@@ -1025,8 +1037,15 @@ void tellRest(const Body& body, Vector3 position, Vector3 rotation) {
 void earnMoves() {
 	State& s = state();
 	double rate = double(s.settings.maxUpdates);
-	s.budget = std::min(s.budget + rate * std::max(s.now - s.syncedAt, 0.0), rate * BurstTime);
+	double earned = s.budget + rate * std::max(s.now - s.syncedAt, 0.0);
+	s.budget = std::min(earned, rate * BurstTime);
+	s.spared = std::min(s.spared + earned - s.budget, rate * SparedTime);
 	s.syncedAt = s.now;
+}
+
+void payMove(const Body& body) {
+	State& s = state();
+	(rankOf(body) == Rank::First && s.spared >= 1.0 ? s.spared : s.budget) -= 1.0;
 }
 
 void place(Body& body, Vector3 position, Vector3 rotation) {
@@ -1074,7 +1093,7 @@ void moveOn(Body& body, const Plan& plan) {
 		body.echo->words.push_back({ s.now, s.now + plan.seconds, plan.target, plan.turn, plan.off, plan.from, plan.turnedFrom });
 	}
 	++s.updates;
-	s.budget -= 1.0;
+	payMove(body);
 }
 
 bool turnedAs(const Body& body, JPH::QuatArg shown, JPH::QuatArg turn) {
@@ -1310,8 +1329,11 @@ void syncBodies() {
 	double step = 1.0 / double(s.settings.rate);
 	earnMoves();
 	tellNextRest();
-	float load = std::max(float(s.demand / double(s.settings.maxUpdates)), 1.0f);
-	s.demand = 0.0;
+	double most = double(s.settings.maxUpdates);
+	double ofFirst = s.spared < 1.0 ? s.firstDemand : 0.0;
+	float loadOfFirst = std::max(float(ofFirst / most), 1.0f);
+	float load = std::max(float(s.demand / std::max(most - ofFirst, LeastShare * most)), 1.0f);
+	s.demand = s.firstDemand = 0.0;
 	std::vector<Due> due;
 	for (const JPH::BodyID& id : active) {
 		const JPH::Body& real = *bodies.TryGetBody(id);
@@ -1332,7 +1354,7 @@ void syncBodies() {
 		bool moving = motion.velocity.Length() > StillSpeed || motion.spin.Length() * body->reach > StillSpeed || motion.pull.Length() > StillPull || motion.twist.Length() * body->lever > StillPull;
 		float urgency = strayed(*body, motion);
 		if (body->every > 0.0f) {
-			s.demand += 1.0 / double(body->every);
+			(rankOf(*body) == Rank::First ? s.firstDemand : s.demand) += 1.0 / double(body->every);
 		}
 		if (moving || body->every > 0.0f) {
 			float late = float(s.now + 0.5 * step - body->nextAt);
@@ -1353,18 +1375,19 @@ void syncBodies() {
 		return one.first != other.first ? one.first : one.urgency > other.urgency;
 	});
 	double burst = double(s.settings.maxUpdates) * BurstTime;
-	double kept = std::max(std::min(double(keptShare()) * burst, burst - 1.0), 0.0);
+	double kept = std::max(std::min(double(keptShare()) * burst, burst - 1.0) - s.spared, 0.0);
 	for (Due& entry : due) {
-		if (s.budget < (entry.first ? 1.0 : kept + 1.0)) {
+		if ((entry.first ? std::max(s.budget, s.spared) : s.budget - kept) < 1.0) {
 			break;
 		}
 		Body& body = *entry.body;
 		Motion& motion = entry.motion;
 		Plan plan;
+		float spread = entry.first ? loadOfFirst : load;
 		repaint(body, motion);
 		body.frame = frameSeen(body);
 		if (entry.moving) {
-			plan = planMove(body, motion, load);
+			plan = planMove(body, motion, spread);
 		} else {
 			motion.velocity = motion.pull = motion.spin = motion.twist = JPH::Vec3::sZero();
 			plan = staying(placeAfter(motion, 0.0f), motion.turn);
@@ -1374,12 +1397,12 @@ void syncBodies() {
 		bool stays = glm::distance(placeNow(body.shown), plan.target) < Nudge;
 		body.motion = motion;
 		if ((stays || !entry.moving) && off > Nudge && (body.round || turning * gatherTime(off) < off)) {
-			body.every = entry.moving ? gatherTime(off) / load : 0.0f;
+			body.every = entry.moving ? gatherTime(off) / spread : 0.0f;
 			body.halts = false;
 			gather(body, plan.target, plan.turn, off);
 			continue;
 		}
-		body.every = entry.moving ? plan.every / load : 0.0f;
+		body.every = entry.moving ? plan.every / spread : 0.0f;
 		body.nextAt = s.now + plan.every;
 		body.halts = plan.halts;
 		if (stays && !body.shown.gathers && turning <= StillSpeed && turnedAs(body, turnNow(ofCopies(body.shown)), plan.turn)) {

@@ -1025,7 +1025,9 @@ struct State {
 	double now = 0.0;
 	uint64_t updates = 0;
 	double budget = 0.0;
+	double spared = 0.0;
 	double demand = 0.0;
+	double firstDemand = 0.0;
 	double syncedAt = 0.0;
 	double milliseconds = 0.0;
 	int mapBodies = 0;
