@@ -408,6 +408,8 @@ constexpr float WholeHealth = 1000.0f;
  * same however it is turned.
  * Until `firstUntil` a vehicle is about to reach it, so its moves go before those of the others. One whose driver
  * hears late would run into it as it is made anew, which waits for `anewFrom`. With a move it was so at `anewAt`.
+ * Until `brushedUntil` whoever drives the vehicle that touched it, `brushedBy`, or everyone where no player does, may
+ * have a game that moves it too.
  * Its object is not put before its carrier until `orderedFrom`, as that failed.
  * The game of a player may have broken an object without `health`, which is what theirs count down from.
  * It has been about `restPlace`, turned as `restTurn`, for `restedFor` seconds.
@@ -448,6 +450,8 @@ struct Body {
 	double firstUntil = 0.0;
 	double anewFrom = 0.0;
 	double anewAt = 0.0;
+	double brushedUntil = 0.0;
+	int brushedBy = -1;
 	double orderedFrom = 0.0;
 	float frame = ClientFrame;
 	bool halts = false;

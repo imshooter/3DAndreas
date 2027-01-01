@@ -127,10 +127,8 @@ constexpr float CatchUp = 0.12f;
 constexpr float SlowestWait = 0.5f;
 
 /**
- * What a vehicle was about to reach less than `BrushTime` seconds ago it may have touched on the screen of its
- * driver, who gets the object anew every `AnewEvery` seconds.
+ * Who may have touched an object with their vehicle gets it anew every `AnewEvery` seconds.
  */
-constexpr double BrushTime = 0.3;
 constexpr double AnewEvery = 0.1;
 
 /**
@@ -1280,7 +1278,7 @@ void move(Body& body, Shown& shown, Vector3 target, float seconds, JPH::QuatArg 
 	// The game turns an object by the way it had gone a frame before, so not at all in the first one.
 	next.fleeting = isFollowed(body);
 	Move told{ next.from, target, next.rotation, seconds, next.placed ? std::min(body.frame / seconds, 1.0f) : 0.0f, off, next.fleeting, false, next.copies.rotation };
-	if (next.fleeting && &shown == &body.shown && next.sentAt < body.firstUntil + BrushTime && next.sentAt >= body.anewAt + AnewEvery) {
+	if (next.fleeting && &shown == &body.shown && next.sentAt < body.brushedUntil && next.sentAt >= body.anewAt + AnewEvery) {
 		told.anew = true;
 		body.anewAt = next.sentAt;
 	}

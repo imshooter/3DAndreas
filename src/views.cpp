@@ -34,6 +34,11 @@ constexpr double RamTime = 2.0;
 constexpr double LingerTime = 0.3;
 
 /**
+ * For so many seconds after a vehicle touched an object the game of its driver may move that too.
+ */
+constexpr double BrushTime = 0.3;
+
+/**
  * How far a vehicle may go before its driver hears of a move that got lost, for what is held to be out of its way.
  */
 constexpr float LateWay = 1.0f;
@@ -398,6 +403,17 @@ void updateStandIns() {
 		}
 		++at;
 	}
+}
+
+/**
+ * Whether the middle of a body is past the end that a vehicle goes with.
+ */
+bool isAhead(const Body& body, const JPH::BodyID& vehicle) {
+	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
+	JPH::Quat back = bodies.GetRotation(vehicle).Conjugated();
+	JPH::Vec3 from = back * JPH::Vec3(bodies.GetCenterOfMassPosition(body.id) - bodies.GetCenterOfMassPosition(vehicle));
+	JPH::AABox box = bodies.GetShape(vehicle)->GetLocalBounds();
+	return (back * bodies.GetLinearVelocity(vehicle)).GetY() > 0.0f ? from.GetY() > box.mMax.GetY() : from.GetY() < box.mMin.GetY();
 }
 
 float gapTo(const JPH::AABox& box, JPH::Vec3Arg point) {
@@ -863,6 +879,7 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 		tellOne(body, alone->playerid, objectid, shown, own, frameFor(body, alone->playerid));
 		return;
 	}
+	int brusher = move.anew ? s.vehicleDrivers[size_t(body.brushedBy)] : -1;
 	host::Audience others;
 	for (StandIn& standIn : s.standIns) {
 		if (standIn.phys != slotOf(body)) {
@@ -877,7 +894,8 @@ void tellMove(Body& body, const Shown& shown, const Move& move) {
 			JPH::Quat turn = turnNow(copies);
 			Move theirs = copied(body, move, turn);
 			float frame = frameFor(body, standIn.playerid);
-			if (!move.anew || standIn.objectids.size() != 1 || !host::tellAnew(standIn.playerid, standIn.objectids.front(), anglesOf(copies, turn), theirs.from, theirs.target, theirs.rotation, theirs.toldSpeed(frame))) {
+			bool anew = move.anew && (brusher < 0 || brusher == standIn.playerid) && standIn.objectids.size() == 1;
+			if (!anew || !host::tellAnew(standIn.playerid, standIn.objectids.front(), anglesOf(copies, turn), theirs.from, theirs.target, theirs.rotation, theirs.toldSpeed(frame))) {
 				tellOne(body, standIn.playerid, standIn.objectids.front(), copies, theirs, frame);
 			}
 		}
@@ -1182,6 +1200,11 @@ void settleRams() {
 		// What a copy took goes with it, but in a crowd that stays and wears out on the others.
 		if (drives && (!hasStandIn(body) || isAmongMany(body))) {
 			mayBreak(body);
+		}
+		// The body of a vehicle goes ahead of where it is seen, which its tail does not.
+		if (ram.kind == Kind::Tail || (drives && s.vehicleTails[size_t(ram.id)].IsInvalid() && !isAhead(body, s.vehicleBodies[size_t(ram.id)]))) {
+			body.brushedUntil = s.now + BrushTime;
+			body.brushedBy = ram.id;
 		}
 		if (ram.kind == Kind::Tail) {
 			continue;
