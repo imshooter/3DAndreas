@@ -1063,8 +1063,13 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 			body.firstUntil = s.firstUntil = s.now + Meeting;
 		}
 		body.nearUntil = s.now + (isAmongMany(body) ? NearTime : FreeTime);
+		body.reachedAt = s.now + std::max(gapTo(shape->GetLocalBounds(), back * from) - body.reach, 0.0f) / std::max(comes.Length(), PushSpeed);
 		if (late) {
 			body.anewFrom = s.now + NearTime;
+		}
+		// A carrier would only make a wall of it by now.
+		if (body.loose && (s.now < body.looseUntil || (outruns && body.reachedAt < s.now + Pressing + early))) {
+			body.looseUntil = s.now + FreeTime;
 		}
 		if (s.now < body.heldUntil && pace.Length() >= PushSpeed) {
 			body.heldUntil = std::max(body.heldUntil, s.now + FreeTime);
@@ -1075,6 +1080,11 @@ void giveWay(const host::VehicleView& vehicle, Vector3 velocity) {
 				continue;
 			}
 			standAside(body, presses(shape->GetLocalBounds(), back * from, comes, body.reach, early));
+			// Without room for a copy it goes loose, which leaves the room of its carrier to the next one.
+			if (outruns && body.light && !hasStandIn(body)) {
+				letLoose(body);
+				body.looseUntil = s.now + FreeTime;
+			}
 		}
 	}
 }
@@ -1153,6 +1163,12 @@ bool meetsSomeone(const Body& body, float wide) {
 		JPH::Vec3 behind = behindFor(body, playerid);
 		return behind.Length() > Alike && nears(ped, from + behind, comes - behind / Touching, reach, soon);
 	});
+}
+
+float waitOf(const Body& body) {
+	float wait = farOf(body) / FastestFeet;
+	double now = state().now;
+	return body.reachedAt > now ? std::min(wait, float(body.reachedAt - now)) : wait;
 }
 
 void standAside(const Body& body, bool pressing) {

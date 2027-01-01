@@ -444,6 +444,8 @@ struct Body {
 	bool untold = false;
 	bool loose = false;
 	double nearUntil = 0.0;
+	double reachedAt = 0.0;
+	double looseUntil = 0.0;
 	double heldUntil = 0.0;
 	double tameUntil = 0.0;
 	double turnedAt = 0.0;
@@ -1916,7 +1918,12 @@ size_t mostLight();
 float farOf(const Body& body);
 
 /**
- * @brief      Whether something that is held light rests where nobody is near, so that it may go loose.
+ * @brief      In how many seconds somebody may be at a body at the soonest: on foot, or in the vehicle that comes at it.
+ */
+float waitOf(const Body& body);
+
+/**
+ * @brief      Whether nobody is near something that is held light, so that it may go loose.
  */
 bool isSpare(const Body& body);
 

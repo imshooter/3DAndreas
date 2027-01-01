@@ -79,12 +79,13 @@ constexpr float OwedASecond = 60.0f;
 constexpr double TurnEvery = 1.0 / 60.0;
 
 /**
- * How something is held, with how far the nearest player is. What rests held light stays so whoever is near, so that
- * is not looked at.
+ * How something is held, with how far the nearest player is and how soon somebody may be there. What rests held light
+ * stays so whoever is near, so that is not looked at.
  */
 struct Held {
 	int index;
 	float far;
+	float wait;
 	bool near;
 	bool moves;
 };
@@ -111,7 +112,7 @@ bool isMoving(const Body& body) {
 
 Held heldNow(const Body& body) {
 	bool moves = isMoving(body);
-	return { slotOf(body), farOf(body), (moves || body.loose) && meetsSomeone(body), moves };
+	return { slotOf(body), farOf(body), waitOf(body), (moves || body.loose) && meetsSomeone(body), moves };
 }
 
 class Counting : public JPH::CollideShapeBodyCollector {
@@ -270,20 +271,20 @@ bool isAskew(const Body& body, Turned& turned) {
 }
 
 /**
- * Whether there is a carrier for what somebody is near, if it takes that of something which rests farther away.
+ * Whether there is a carrier for what somebody is near, if it takes that of something nobody gets to as soon.
  */
-bool findRoom(const Held& held, CarrierRoom& room, std::vector<Held>::reverse_iterator& farthest, std::vector<Held>::reverse_iterator end) {
+bool findRoom(const Held& held, CarrierRoom& room, std::vector<Held>::reverse_iterator& last, std::vector<Held>::reverse_iterator end) {
 	State& s = state();
 	const Body& body = s.bodies[size_t(held.index)];
 	while (!room.take(body)) {
-		farthest = std::find_if(farthest, end, [&](const Held& other) { return s.bodies[size_t(other.index)].sync == body.sync && isSpare(s.bodies[size_t(other.index)]); });
-		if (farthest == end || farthest->far <= held.far) {
+		last = std::find_if(last, end, [&](const Held& other) { return s.bodies[size_t(other.index)].sync == body.sync && isSpare(s.bodies[size_t(other.index)]); });
+		if (last == end || last->wait <= held.wait) {
 			return false;
 		}
-		Body& spared = s.bodies[size_t(farthest->index)];
+		Body& spared = s.bodies[size_t(last->index)];
 		letLoose(spared);
 		room.giveBack(spared);
-		++farthest;
+		++last;
 	}
 	return true;
 }
@@ -311,7 +312,7 @@ float farOf(const Body& body) {
 }
 
 bool isSpare(const Body& body) {
-	return body.light && isFree(body) && !isMoving(body) && !meetsSomeone(body, Clear);
+	return body.light && isFree(body) && !meetsSomeone(body, Clear);
 }
 
 bool isAmongMany(const Body& body) {
@@ -320,14 +321,14 @@ bool isAmongMany(const Body& body) {
 
 void takeOn(const std::vector<int>& indices, bool shown) {
 	State& s = state();
-	std::vector<std::pair<float, int>> nearest;
-	std::transform(indices.begin(), indices.end(), std::back_inserter(nearest), [&s](int index) { return std::make_pair(farOf(s.bodies[size_t(index)]), index); });
-	std::sort(nearest.begin(), nearest.end());
+	std::vector<std::pair<float, int>> soonest;
+	std::transform(indices.begin(), indices.end(), std::back_inserter(soonest), [&s](int index) { return std::make_pair(waitOf(s.bodies[size_t(index)]), index); });
+	std::sort(soonest.begin(), soonest.end());
 	std::vector<int> turned;
 	std::vector<int> light;
 	std::vector<int> crowd;
 	CarrierRoom room;
-	for (const auto& [far, index] : nearest) {
+	for (const auto& [wait, index] : soonest) {
 		Body& body = s.bodies[size_t(index)];
 		bool alone = !gameMoves(body.shownModel) || hangs(body);
 		if (!alone && (isCrowded(body, Crowded) || isTame(body))) {
@@ -377,23 +378,23 @@ void tendHolds() {
 		}
 	}
 	for (int index : s.looseBodies) {
-		if (isFree(s.bodies[size_t(index)])) {
+		if (isFree(s.bodies[size_t(index)]) && s.now >= s.bodies[size_t(index)].looseUntil) {
 			all.push_back(heldNow(s.bodies[size_t(index)]));
 		}
 	}
-	std::sort(all.begin(), all.end(), [](const Held& a, const Held& b) { return a.far < b.far; });
+	std::sort(all.begin(), all.end(), [](const Held& a, const Held& b) { return a.wait < b.wait; });
 
 	std::vector<int> turned;
 	std::vector<int> light;
 	CarrierRoom room;
-	auto farthest = all.rbegin();
+	auto last = all.rbegin();
 	size_t rests = 0;
 	size_t settled = 0;
 	for (const Held& held : all) {
 		Body& body = s.bodies[size_t(held.index)];
 		bool turns = held.near && held.moves && !isTame(body) && !isCrowded(body, Sparse);
 		if (held.near && body.loose) {
-			if (findRoom(held, room, farthest, all.rend())) {
+			if (findRoom(held, room, last, all.rend())) {
 				(turns ? turned : light).push_back(held.index);
 			}
 		} else if (turns) {

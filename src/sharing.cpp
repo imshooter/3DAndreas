@@ -263,7 +263,7 @@ std::vector<int> freshOnes() {
 }
 
 /**
- * Has the farthest of crowds go loose where there are too many carriers by now.
+ * Has those of crowds that nobody gets to soon go loose where there are too many carriers by now.
  */
 void thinCrowds(const std::vector<Pile>& piles) {
 	State& s = state();
@@ -271,13 +271,13 @@ void thinCrowds(const std::vector<Pile>& piles) {
 	for (const Pile& pile : piles) {
 		for (int index : pile.bodies) {
 			if (pile.crowd && isSpare(s.bodies[size_t(index)])) {
-				spare.emplace_back(farOf(s.bodies[size_t(index)]), index);
+				spare.emplace_back(waitOf(s.bodies[size_t(index)]), index);
 			}
 		}
 	}
 	std::sort(spare.rbegin(), spare.rend());
 	CarrierRoom room;
-	for (const auto& [far, index] : spare) {
+	for (const auto& [wait, index] : spare) {
 		Body& body = s.bodies[size_t(index)];
 		if (room.isShort(body)) {
 			room.giveBack(body);
