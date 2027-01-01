@@ -854,7 +854,8 @@ Plan planMove(Body& body, Motion& motion, float load) {
 		float bends = lasts(std::max(across, tied ? motion.twist.Length() * body.lever : 0.0f));
 		float changes = std::max(lasts(along), PaceShare * speed / std::max(along, 0.001f));
 		every = std::max(std::min({ every, motion.gains, bends, changes }), 2.0f * step);
-		if (motion.struck && tethered) {
+		const bool jolted = motion.struck && tethered;
+		if (jolted) {
 			every = step;
 		}
 		end = every + lead;
@@ -878,7 +879,8 @@ Plan planMove(Body& body, Motion& motion, float load) {
 		if (landing.seconds < meeting.seconds) {
 			meeting = landing;
 		}
-		if (meeting.seconds < lag + end) {
+		// What hangs would be seen to stop short, and back, at each edge that it scrapes or that pushes it.
+		if (meeting.seconds < lag + end && !jolted) {
 			halts = false;
 			meets = true;
 			uint64_t met = meeting.with.IsInvalid() ? 0 : recalledData(meeting.with);
