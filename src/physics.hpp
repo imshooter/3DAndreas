@@ -244,8 +244,8 @@ struct Context {
  * `arm` to the place players' moves are of. `pull` and `twist` are what `velocity` and `spin` gain a second,
  * neither known of what was just `struck`, and `halt` how many seconds a body that brakes takes to
  * stand still. One that what it touches speeds up is taken to go on for as long as it had been, `gains`
- * seconds. One that only falls by its weight `flies`, one that is `held` rolls or slides along a face that looks
- * the way of `under`, and `stays` where it stops unless that is a slope it would roll back on.
+ * seconds. One that only falls by its weight `flies`. What is close `under` it, if anything, looks that way, one that
+ * is `held` rolls or slides along it, and `stays` where it stops unless that is a slope it would roll back on.
  */
 struct Motion {
 	JPH::RVec3 middle = JPH::RVec3::sZero();
@@ -443,6 +443,7 @@ struct Body {
 	double nearUntil = 0.0;
 	double heldUntil = 0.0;
 	double tameUntil = 0.0;
+	double turnedAt = 0.0;
 	double firstUntil = 0.0;
 	double anewFrom = 0.0;
 	double anewAt = 0.0;
@@ -1582,6 +1583,16 @@ void hearDrivers();
 bool isLightFor(int vehicleid, const JPH::BodyID& id);
 
 /**
+ * @brief      How many times as heavy the game counts an object against a ped that `pushes` it, all but the doors.
+ */
+constexpr float PushedMass = 10.0f;
+
+/**
+ * @brief      Whether a ped pushes an object, `way` being the one from the ped to it.
+ */
+bool pushes(const JPH::Body& ped, const JPH::Body& object, JPH::Vec3Arg way);
+
+/**
  * @brief      After a step, tell the drivers who hit something what it left of their speed.
  */
 void settleKnocks();
@@ -1940,9 +1951,16 @@ bool turnAlong(Body& body, JPH::QuatArg turn, float within, Rank rank = Rank::Us
 
 /**
  * @brief      Make something that is held light anew for some players, turned as it is taken to be shown. The
- *             streamer does so for everyone.
+ *             streamer does so for everyone. The game has it go as fast as its carrier for a frame, which would
+ *             hurt who it pushes, so that one stands as it is made.
  */
 void showTurned(const Body& body, const std::vector<int>& players);
+
+/**
+ * @brief      Stop the carrier of a body for some players, and have it go on from where each of them sees it.
+ */
+void halt(const Body& body, const std::vector<int>& players);
+void goOn(const Body& body, const std::vector<int>& players);
 
 /**
  * @brief      Whether there are carriers enough for these too, without a look at which are piles.

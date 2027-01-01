@@ -21,9 +21,11 @@ constexpr int CarrierModel = 19300;
 constexpr double StreamedRetry = 5.0;
 
 /**
- * An object made anew takes as much of a connection as so many of the other messages about one.
+ * An object made anew takes as much of a connection as so many of the other messages about one, and `StandMessages`
+ * more where its carrier stands meanwhile.
  */
 constexpr int TurnMessages = 2;
+constexpr int StandMessages = 3;
 
 /**
  * From how many metres away something that turns shows that it does so behind its place.
@@ -70,17 +72,10 @@ bool turnsAside(const Body& body) {
 }
 
 /**
- * How a body is turned as the clients make it anew: as they show it, or as it is when they did not show it turn.
- */
-JPH::Quat turnAnew(const Body& body) {
-	return body.light ? state().system->GetBodyInterfaceNoLock().GetRotation(body.id) : turnNow(body.shown);
-}
-
-/**
  * Where `point` of the object of a body is as it is shown now, which is not quite where the body is.
  */
 Vector3 shownPoint(const Body& body, JPH::Vec3Arg point) {
-	JPH::Vec3 apart = turnAnew(body) * (point - body.pivot);
+	JPH::Vec3 apart = turnNow(body.shown) * (point - body.pivot);
 	return placeNow(body.shown) + Vector3(apart.GetX(), apart.GetY(), apart.GetZ());
 }
 
@@ -101,10 +96,17 @@ void dropCarrier(Body& body) {
 }
 
 /**
+ * Whether a body may push somebody, so that its carrier stands as it is made anew.
+ */
+bool isGentle(const Body& body) {
+	return state().now < body.tameUntil && !stands(body.shown);
+}
+
+/**
  * How a carrier is turned: as what it holds, or not at all when that is held light.
  */
 Vector3 turnOfCarrier(const Body& body, bool light) {
-	return light ? Vector3(0.0f) : anglesOf(body.shown, turnAnew(body));
+	return light ? Vector3(0.0f) : anglesOf(body.shown, turnNow(body.shown));
 }
 
 /**
@@ -148,7 +150,7 @@ void settle(const Body& body, Vector3 place, Vector3 rotation) {
 void takeAlong(Body& body, bool light) {
 	State& s = state();
 	JPH::Vec3 pivot = placeOfMoves(body);
-	JPH::Quat turn = turnAnew(body);
+	JPH::Quat turn = turnNow(body.shown);
 	Vector3 place = shownPoint(body, pivot);
 	Vector3 rotation = anglesOf(body.shown, turn);
 	JPH::Vec3 apart = light ? turn * -pivot : -pivot;
@@ -185,7 +187,7 @@ bool wantsCarrier(const Body& body) {
 void letGo(Body& body) {
 	rememberViews(body);
 	Vector3 place = shownPoint(body, JPH::Vec3::sZero());
-	Vector3 rotation = anglesOf(body.shown, turnAnew(body));
+	Vector3 rotation = anglesOf(body.shown, turnNow(body.shown));
 	if (body.sync == Sync::Script) {
 		letGoStreamed(body, place, rotation);
 	} else {
@@ -200,8 +202,6 @@ void letGo(Body& body) {
 }
 
 void letLoose(Body& body) {
-	// It goes on turning from how it is shown.
-	body.light = false;
 	letGo(body);
 	body.loose = true;
 	state().looseBodies.push_back(slotOf(body));
@@ -239,11 +239,11 @@ void holdAnew(Body& body, bool light) {
 
 void showAnew(Body& body) {
 	if (body.light) {
-		turnAlong(body, turnAnew(body), FLT_MAX);
+		turnAlong(body, turnNow(body.shown), FLT_MAX);
 	} else if (body.carrierid >= 0) {
 		// Its carrier goes on, so nobody sees it.
 		Vector3 offset(-body.pivot.GetX(), -body.pivot.GetY(), -body.pivot.GetZ());
-		settle(body, shownPoint(body, JPH::Vec3::sZero()), anglesOf(body.shown, turnAnew(body)));
+		settle(body, shownPoint(body, JPH::Vec3::sZero()), anglesOf(body.shown, turnNow(body.shown)));
 		if (body.sync == Sync::Script) {
 			carryStreamed(body, offset, Vector3(0.0f), true);
 		} else {
@@ -259,6 +259,7 @@ void showAnew(Body& body) {
 
 bool turnAlong(Body& body, JPH::QuatArg turn, float within, Rank rank) {
 	std::vector<int> players;
+	int messages = isGentle(body) ? TurnMessages + StandMessages : TurnMessages;
 	bool waits = false;
 	bool untold = false;
 	for (const Watcher& watcher : state().watchers) {
@@ -266,7 +267,7 @@ bool turnAlong(Body& body, JPH::QuatArg turn, float within, Rank rank) {
 			continue;
 		}
 		bool sees = glm::distance(watcher.position, placeNow(body.shown)) < within;
-		if (sees && (within == FLT_MAX || body.sync == Sync::Script || takeRoom(watcher.playerid, TurnMessages, rank))) {
+		if (sees && (within == FLT_MAX || body.sync == Sync::Script || takeRoom(watcher.playerid, messages, rank))) {
 			players.push_back(watcher.playerid);
 		} else {
 			waits = waits || sees;
@@ -280,6 +281,7 @@ bool turnAlong(Body& body, JPH::QuatArg turn, float within, Rank rank) {
 	Shown& shown = body.shown;
 	shown.rotation = anglesOf(shown, turn);
 	shown.heading = shown.turnedFrom = toJolt(shown.rotation);
+	body.turnedAt = state().now;
 	if (body.echo != nullptr) {
 		body.echo->shown.rotation = shown.rotation;
 		body.echo->shown.heading = body.echo->shown.turnedFrom = shown.heading;
@@ -298,11 +300,18 @@ void showTurned(const Body& body, const std::vector<int>& players) {
 	JPH::Vec3 apart = body.shown.heading * -body.pivot;
 	Vector3 offset(apart.GetX(), apart.GetY(), apart.GetZ());
 	Vector3 tilt = toTilt(body.shown.heading);
+	bool gently = isGentle(body);
 	settle(body, placeNow(body.shown) + offset, body.shown.rotation);
+	if (gently) {
+		halt(body, players);
+	}
 	if (body.sync == Sync::Object) {
 		host::turnAttached(body.objectid, offset, tilt, players);
 	} else if (!players.empty()) {
 		carryStreamed(body, offset, tilt, false);
+	}
+	if (gently) {
+		goOn(body, players);
 	}
 }
 

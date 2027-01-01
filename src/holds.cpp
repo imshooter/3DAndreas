@@ -70,6 +70,16 @@ constexpr float TurnedWithin = 100.0f;
 constexpr float TurnsASecond = 600.0f;
 constexpr float OwedASecond = 60.0f;
 
+/**
+ * What a blow turned is shown to turn, not to have turned, and the simulation often takes back most of that in its
+ * next step. So it turns each `TurnEvery` seconds, by a half of what is left or as far as it may be off.
+ */
+constexpr double TurnEvery = 1.0 / 60.0;
+
+/**
+ * How something is held, with how far the nearest player is. What rests held light stays so whoever is near, so that
+ * is not looked at.
+ */
 struct Held {
 	int index;
 	float far;
@@ -85,9 +95,10 @@ struct Turned {
 };
 
 float farOf(const Body& body) {
+	Vector3 place = placeNow(body.shown);
 	float far = FLT_MAX;
 	for (const Watcher& watcher : state().watchers) {
-		far = std::min(far, glm::distance(watcher.position, placeNow(body.shown)));
+		far = std::min(far, glm::distance(watcher.position, place));
 	}
 	return far;
 }
@@ -104,7 +115,7 @@ Held heldNow(const Body& body) {
 	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
 	bool active = bodies.IsActive(body.id);
 	bool moves = active && (bodies.GetLinearVelocity(body.id).Length() > Moves || bodies.GetAngularVelocity(body.id).Length() * body.reach > Moves);
-	return { slotOf(body), farOf(body), meetsSomeone(body), moves };
+	return { slotOf(body), farOf(body), (moves || body.loose) && meetsSomeone(body), moves };
 }
 
 class Counting : public JPH::CollideShapeBodyCollector {
@@ -167,11 +178,43 @@ bool isWorn(const Body& body) {
 	return body.loose && !state().system->GetBodyInterfaceNoLock().IsActive(body.id) && stands(body.shown) && body.shown.sentAt > body.anewAt;
 }
 
+/**
+ * What rests nearest to those on foot. It is held as it is to be before they get there, as a change would be seen
+ * once it moves.
+ */
+void listMet(std::vector<int>& met) {
+	const State& s = state();
+	for (const Watcher& watcher : s.watchers) {
+		uint64_t data = recalledData(s.playerGaits[size_t(watcher.playerid)].nearest);
+		const Body* body = kindOf(data) == Kind::Object ? findBody(indexOf(data)) : nullptr;
+		if (body != nullptr && body->carrierid >= 0 && !body->light && isFree(*body) && !s.system->GetBodyInterfaceNoLock().IsActive(body->id)) {
+			met.push_back(slotOf(*body));
+		}
+	}
+}
+
 void forgetHeld(std::vector<int>& loose) {
 	const std::vector<Body>& bodies = state().bodies;
 	std::sort(loose.begin(), loose.end());
 	loose.erase(std::unique(loose.begin(), loose.end()), loose.end());
 	loose.erase(std::remove_if(loose.begin(), loose.end(), [&bodies](int index) { return !bodies[size_t(index)].used || !bodies[size_t(index)].loose; }), loose.end());
+}
+
+/**
+ * How far off its turn something held light may be shown.
+ */
+float mostAskew(const Body& body) {
+	return std::min(Askew + AskewAway * farOf(body), MostAskew);
+}
+
+/**
+ * Turns only as far as is seen as one movement, or not at all so soon after the last time.
+ */
+bool eases(const Body& body, Turned& turned, float most) {
+	float left = angleBetween(body.shown.heading, turned.turn);
+	float part = std::max(0.5f * left, most) / std::max(left, most);
+	turned.turn = body.shown.heading.SLERP(turned.turn, part);
+	return state().now >= body.turnedAt + TurnEvery;
 }
 
 /**
@@ -185,13 +228,13 @@ bool isAskew(const Body& body, Turned& turned) {
 	float off = angleBetween(body.shown.heading, turned.turn);
 	if (turned.rests || off < 0.5f * Askew) {
 		turned.off = off / RestAskew;
-		return turned.rests && (off > RestAskew || body.untold);
+		return turned.rests && (off > RestAskew || body.untold) && eases(body, turned, mostAskew(body));
 	}
-	float most = std::min(Askew + AskewAway * farOf(body), MostAskew);
+	float most = mostAskew(body);
 	JPH::Vec3 spin = bodies.GetAngularVelocity(body.id);
 	turned.off = off / (0.5f * most);
 	turned.turn = (turnBy(spin, std::min(Ahead * most / std::max(spin.Length(), 0.001f), LongestAhead)) * turned.turn).Normalized();
-	return turned.off > 1.0f;
+	return turned.off > 1.0f && eases(body, turned, most);
 }
 
 /**
@@ -278,9 +321,11 @@ void tendHolds() {
 		}
 		rests += !held.moves;
 	}
+	listMet(turning);
 	for (int index : turning) {
-		if (isTame(s.bodies[size_t(index)]) || isCrowded(s.bodies[size_t(index)], Crowded)) {
-			holdAnew(s.bodies[size_t(index)], true);
+		Body& body = s.bodies[size_t(index)];
+		if (!body.light && (isTame(body) || isCrowded(body, Crowded))) {
+			holdAnew(body, true);
 		}
 	}
 	carry(turned);

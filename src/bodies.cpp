@@ -32,11 +32,9 @@ constexpr float MinimumReach = 0.1f;
 constexpr float MinimumTravel = 0.001f;
 
 /**
- * The mass of a ped in the game, which counts an object as `PushedMass` times as heavy against a ped that
- * pushes it, all but the doors.
+ * The mass of a ped in the game.
  */
 constexpr float PlayerMass = 70.0f;
-constexpr float PushedMass = 10.0f;
 
 /**
  * A ped who goes at an object by less than `LeaningSpeed` metres a second, or by `StandingSpeed` slower than it
@@ -143,6 +141,13 @@ constexpr float ShortestSync = 0.025f;
  */
 constexpr float MeetReach = 3.0f;
 constexpr float MeetGain = 66.0f;
+
+/**
+ * The simulation sees a hit in the step after, when a fast body may be deep in what it hit. Where one is within
+ * `BlowReach` metres of a player, what goes `BlowShare` of its size in a step is led up to what it meets.
+ */
+constexpr float BlowReach = 0.35f;
+constexpr float BlowShare = 0.15f;
 
 /**
  * No game takes less than `ShortestFrame` or more than `LongestFrame` seconds for a frame.
@@ -393,8 +398,8 @@ private:
 				settings.mIsSensor = true;
 				return;
 			}
-			weigh(first, second, manifold.mWorldSpaceNormal, settings.mInvMassScale1, settings.mInvMassScale2, settings.mInvInertiaScale2);
-			weigh(second, first, -manifold.mWorldSpaceNormal, settings.mInvMassScale2, settings.mInvMassScale1, settings.mInvInertiaScale1);
+			weigh(first, second, manifold.mWorldSpaceNormal, manifold.mPenetrationDepth, settings.mInvMassScale1, settings.mInvMassScale2, settings.mInvInertiaScale2, settings.mCombinedRestitution);
+			weigh(second, first, -manifold.mWorldSpaceNormal, manifold.mPenetrationDepth, settings.mInvMassScale2, settings.mInvMassScale1, settings.mInvInertiaScale1, settings.mCombinedRestitution);
 			// What rolls would jam between a rough leg and the ground.
 			if (isRound(first.GetShape()) || isRound(second.GetShape())) {
 				settings.mCombinedFriction = 0.0f;
@@ -421,23 +426,29 @@ private:
 	}
 
 	/**
-	 * Gives a ped and an object the masses of the game, `way` being the one from the ped to the object.
+	 * Gives a ped and an object the masses of the game, `way` being the one from the ped to the object. A gate goes
+	 * as fast as the ped who is in it already: they would get past the middle of what is that thin before it had
+	 * their speed, and push it back from there.
 	 */
-	static void weigh(const JPH::Body& ped, const JPH::Body& object, JPH::Vec3Arg way, float& pedMass, float& mass, float& inertia) {
+	static void weigh(const JPH::Body& ped, const JPH::Body& object, JPH::Vec3Arg way, float depth, float& pedMass, float& mass, float& inertia, float& bounce) {
 		if (kindOf(ped.GetUserData()) != Kind::Player || kindOf(object.GetUserData()) != Kind::Object) {
 			return;
 		}
-		float goes = way.Dot(ped.GetLinearVelocity());
-		bool pushes = goes > std::max(LeaningSpeed, -way.Dot(object.GetLinearVelocity()) - StandingSpeed);
-		if (!pushes) {
+		if (!pushes(ped, object, way)) {
 			pedMass = 0.0f;
 			return;
 		}
 		const Joint* joint = hingeUnder(object.GetID());
-		if (joint == nullptr || !joint->door) {
-			mass = 1.0f / PushedMass;
-			inertia = 1.0f / PushedMass;
+		if (joint != nullptr && joint->door) {
+			return;
 		}
+		if (joint != nullptr && depth > PressedDepth) {
+			pedMass = 0.0f;
+			bounce = 0.0f;
+			return;
+		}
+		mass = 1.0f / PushedMass;
+		inertia = 1.0f / PushedMass;
 	}
 
 	/**
@@ -662,9 +673,34 @@ void countFrames(const host::PlayerView& player) {
 	frames.at = now;
 }
 
+bool isStruckBySome(const JPH::BodyID& id, float elapsed) {
+	const JPH::PhysicsSystem& system = *state().system;
+	JPH::AABox around = system.GetBodyLockInterfaceNoLock().TryGetBody(id)->GetWorldSpaceBounds();
+	around.ExpandBy(JPH::Vec3::sReplicate(BlowReach));
+	JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> found;
+	system.GetBroadPhaseQuery().CollideAABox(around, found, onlyMoving(), {});
+	return std::any_of(found.mHits.begin(), found.mHits.end(), [&](const JPH::BodyID& other) {
+		return system.GetBodyInterfaceNoLock().GetLinearVelocity(other).Length() * elapsed > state().settings.contactDistance;
+	});
+}
+
+/**
+ * Has the simulation look closer at where fast bodies end up in a step.
+ */
+void lookCloser(bool closer) {
+	JPH::PhysicsSystem& system = *state().system;
+	JPH::PhysicsSettings settings = system.GetPhysicsSettings();
+	float share = closer ? BlowShare : JPH::PhysicsSettings().mLinearCastThreshold;
+	if (settings.mLinearCastThreshold != share) {
+		settings.mLinearCastThreshold = share;
+		system.SetPhysicsSettings(settings);
+	}
+}
+
 void updatePlayers(float elapsed) {
 	State& s = state();
 	JPH::BodyInterface& bodies = s.system->GetBodyInterface();
+	bool struck = false;
 	s.watchers.clear();
 	for (const host::PlayerView& player : host::players()) {
 		int playerid = player.id;
@@ -747,6 +783,7 @@ void updatePlayers(float elapsed) {
 		}
 		JPH::Vec3 velocity = since < SyncLead ? JPH::Vec3(pace.x, pace.y, pace.z) : JPH::Vec3::sZero();
 		leanOn(player, id, now, target, velocity);
+		struck = struck || isStruckBySome(id, elapsed);
 		float behind = float((target - now).Length());
 		if (!awake) {
 			if (behind <= PlayerSlack && velocity.Length() <= RestPace) {
@@ -762,6 +799,7 @@ void updatePlayers(float elapsed) {
 		}
 		bodies.SetLinearVelocity(id, velocity);
 	}
+	lookCloser(struck);
 }
 
 void applyAccelerations() {
@@ -994,6 +1032,10 @@ void dispatchEvents() {
 	}
 }
 
+}
+
+bool pushes(const JPH::Body& ped, const JPH::Body& object, JPH::Vec3Arg way) {
+	return way.Dot(ped.GetLinearVelocity()) > std::max(LeaningSpeed, -way.Dot(object.GetLinearVelocity()) - StandingSpeed);
 }
 
 JPH::RVec3 carriedPosition(Vector3 position, Vector3 velocity, double since, float ahead) {

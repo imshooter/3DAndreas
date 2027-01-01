@@ -262,6 +262,13 @@ float frameFor(const Body& body, int playerid) {
 }
 
 /**
+ * What is left of the move that something is shown on.
+ */
+Move restOf(const Shown& shown) {
+	return { placeNow(shown), shown.to, shown.rotation, float(shown.sentAt + shown.duration - state().now), 0.0f };
+}
+
+/**
  * Brings the carried object or the copy of a body to where a player is shown it, on the move it is in.
  */
 void bring(const Body& body, int playerid, int objectid, const Shown& told) {
@@ -272,7 +279,7 @@ void bring(const Body& body, int playerid, int objectid, const Shown& told) {
 	}
 	const Shown shown = objectid == moverOf(body) ? told : ofCopies(told);
 	JPH::Quat turn = turnNow(shown);
-	Move rest{ placeNow(shown), shown.to, shown.rotation, float(shown.sentAt + shown.duration - state().now), 0.0f };
+	Move rest = restOf(shown);
 	if (objectid != moverOf(body)) {
 		rest.turnOfCopies = shown.rotation;
 		rest = copied(body, rest, turn);
@@ -785,13 +792,40 @@ const Shown& shownTo(const Body& body, int playerid) {
 }
 
 /**
- * How far from where a body is a player sees it, who may still be owed its last moves.
+ * How a player sees a body, who may still be owed its last moves.
+ */
+const Shown& seenBy(const Body& body, int playerid) {
+	auto owed = std::find_if(body.owed.begin(), body.owed.end(), [playerid](const Owed& one) { return one.playerid == playerid; });
+	return owed != body.owed.end() ? owed->shown : shownTo(body, playerid);
+}
+
+/**
+ * How far from where a body is a player sees it.
  */
 JPH::Vec3 behindFor(const Body& body, int playerid) {
 	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
-	auto owed = std::find_if(body.owed.begin(), body.owed.end(), [playerid](const Owed& one) { return one.playerid == playerid; });
-	const Shown& shown = owed != body.owed.end() ? owed->shown : shownTo(body, playerid);
-	return JPH::Vec3(toJoltPoint(placeNow(shown)) - bodies.GetPosition(body.id)) - bodies.GetRotation(body.id) * body.pivot;
+	return JPH::Vec3(toJoltPoint(placeNow(seenBy(body, playerid))) - bodies.GetPosition(body.id)) - bodies.GetRotation(body.id) * body.pivot;
+}
+
+void halt(const Body& body, const std::vector<int>& players) {
+	for (int playerid : players) {
+		int seen = idFor(body, moverOf(body), playerid);
+		if (seen >= 0) {
+			host::tellStop({ playerid, {}, true, seenBy(body, playerid).fleeting }, seen);
+		}
+	}
+}
+
+void goOn(const Body& body, const std::vector<int>& players) {
+	for (int playerid : players) {
+		const Shown& shown = seenBy(body, playerid);
+		if (!stands(shown)) {
+			Move rest = restOf(shown);
+			rest.rotation = turnOfMover(body, rest.rotation);
+			rest.fleeting = shown.fleeting;
+			tellOne(body, playerid, moverOf(body), shown, rest, frameFor(body, playerid));
+		}
+	}
 }
 
 float frameSeen(const Body& body) {

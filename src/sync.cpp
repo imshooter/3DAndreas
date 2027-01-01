@@ -674,24 +674,28 @@ Onward goOn(const Body& body, const Motion& motion, const Meeting& meeting) {
 	const State& s = state();
 	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
 	const JPH::BodyLockInterface& found = s.system->GetBodyLockInterfaceNoLock();
-	const JPH::MotionProperties& properties = *found.TryGetBody(body.id)->GetMotionProperties();
+	const JPH::Body& real = *found.TryGetBody(body.id);
+	const JPH::MotionProperties& properties = *real.GetMotionProperties();
 	const JPH::Body& with = *found.TryGetBody(meeting.with);
-	const JPH::MotionProperties* yields = with.IsDynamic() && meeting.into.GetZ() > -Landing ? with.GetMotionProperties() : nullptr;
+	const bool ped = kindOf(with.GetUserData()) == Kind::Player;
+	const bool pushed = ped && pushes(with, real, -meeting.into);
+	const float lighter = pushed ? 1.0f / PushedMass : 1.0f;
+	const JPH::MotionProperties* yields = with.IsDynamic() && meeting.into.GetZ() > -Landing && ped == pushed ? with.GetMotionProperties() : nullptr;
 	JPH::Quat turn = turnAfter(motion, meeting.seconds);
 	Onward onward = { motion.velocity + motion.pull * meeting.seconds, motion.spin + motion.twist * meeting.seconds };
 	Onward other = { with.GetLinearVelocity(), with.GetAngularVelocity() };
 	JPH::Vec3 apart(middleAfter(motion, meeting.seconds) - with.GetCenterOfMassPosition());
 	auto goesThere = [&](JPH::Vec3Arg arm) { return onward.velocity + onward.spin.Cross(arm) - other.velocity - other.spin.Cross(apart + arm); };
 	auto brake = [&](JPH::Vec3Arg arm, JPH::Vec3Arg way, float least, float most) {
-		JPH::Vec3 turns = properties.MultiplyWorldSpaceInverseInertiaByVector(turn, arm.Cross(way));
-		float gives = properties.GetInverseMass() + turns.Cross(arm).Dot(way);
+		JPH::Vec3 turns = lighter * properties.MultiplyWorldSpaceInverseInertiaByVector(turn, arm.Cross(way));
+		float gives = lighter * properties.GetInverseMass() + turns.Cross(arm).Dot(way);
 		JPH::Vec3 turnsOther = JPH::Vec3::sZero();
 		if (yields != nullptr) {
 			turnsOther = yields->MultiplyWorldSpaceInverseInertiaByVector(with.GetRotation(), (apart + arm).Cross(way));
 			gives += yields->GetInverseMass() + turnsOther.Cross(apart + arm).Dot(way);
 		}
 		float push = std::clamp(way.Dot(goesThere(arm)) / gives, least, most);
-		onward.velocity -= way * (push * properties.GetInverseMass());
+		onward.velocity -= way * (push * lighter * properties.GetInverseMass());
 		onward.spin -= turns * push;
 		if (yields != nullptr) {
 			other.velocity += way * (push * yields->GetInverseMass());
@@ -744,6 +748,7 @@ void hold(const Body& body, Motion& motion) {
 	}
 	float sunk = MostSunk - impact.share * (MostSunk + HopHeight);
 	motion.middle += JPH::Vec3(0.0f, 0.0f, std::max(sunk - Sunk, 0.0f));
+	motion.under = impact.into;
 	// What it lies on may go too, as a car does.
 	float speed = impact.into.Dot(motion.velocity - bodies.GetPointVelocity(impact.met, impact.point));
 	JPH::Vec3 turns = impact.into * impact.into.Dot(motion.spin);
@@ -760,7 +765,6 @@ void hold(const Body& body, Motion& motion) {
 		motion.twist = impact.into * impact.into.Dot(motion.twist);
 	}
 	motion.held = true;
-	motion.under = impact.into;
 	motion.stays = !body.round || impact.into.GetZ() < -Level;
 }
 
@@ -892,6 +896,8 @@ Plan planMove(Body& body, Motion& motion, float load) {
 					JPH::Vec3 along = motion.velocity + motion.pull * meeting.seconds;
 					onward = { along - meeting.into * std::max(meeting.into.Dot(along), 0.0f), motion.spin };
 				}
+				// What it bounces off would send it into the ground.
+				onward.velocity -= motion.under * std::max(motion.under.Dot(onward.velocity), 0.0f);
 				into = meeting.into;
 				every = end;
 				past = std::max(Reaction, lag + step - meeting.seconds);
@@ -936,9 +942,19 @@ Plan planMove(Body& body, Motion& motion, float load) {
 	float keeps = halts ? 0.0f : std::max(1.0f - plan.seconds / CatchUp, 0.0f);
 	Vector3 behind = plan.from - shown;
 	plan.halts = halts;
-	// What is ahead of its body must not be shown inside of what that meets.
 	JPH::Vec3 ahead(-keeps * JPH::Vec3(behind.x, behind.y, behind.z));
+	if (exact && meets && !tethered) {
+		// It gets to what it meets at its pace, as one late there would be seen to slow down short of it.
+		JPH::Vec3 goes = motion.velocity + motion.pull * now;
+		float late = std::clamp(-goes.Dot(ahead) / std::max(goes.LengthSq(), 0.001f), 0.0f, CatchUp);
+		float spared = std::clamp(past + late - step - Reaction, 0.0f, std::min(past, late));
+		ahead += goes * late;
+		plan.target -= goneOn(spared);
+		plan.seconds += late - spared;
+	}
+	// What is ahead of its body must not be shown inside of what that meets, nor of what it lies on.
 	ahead -= into * std::max(into.Dot(ahead), 0.0f);
+	ahead -= motion.under * std::max(motion.under.Dot(ahead), 0.0f);
 	plan.target += Vector3(ahead.GetX(), ahead.GetY(), ahead.GetZ());
 	Vector3 way = plan.target - shown;
 	float whole = glm::length(way);
