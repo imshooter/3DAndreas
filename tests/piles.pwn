@@ -6,7 +6,7 @@
  * A pile of crates dropped on somebody is at rest soon after, though a body only sleeps where it would stay: one
  * whose middle is past an edge falls, one on a ramp too steep for it slides, and one on a platform goes along.
  * The pile wakes for who is in it as they walk. Towers of crates stand still instead of swaying ever more, a high
- * one by itself too. While so many fall none is carried, or the game would slow down.
+ * one by itself too. While so many fall only what comes at somebody is carried, or the game would slow down.
  */
 
 #define BASE_X (500.0)
@@ -115,7 +115,8 @@ public @Piles_Start() {
 
 forward @Piles_Fall();
 public @Piles_Fall() {
-    Check(CountCarried() == 0, "nor later on the way down");
+    printf("[piles] %i of %i are carried on the way down", CountCarried(), PILE);
+    Check(CountCarried() < PILE / 10, "later on the way down only those that come at who is below");
     printf("[piles] %i of %i are awake as they fall", CountAwake(), PILE);
     Check(CountAwake() == PILE, "what falls is awake");
 }

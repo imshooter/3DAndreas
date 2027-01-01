@@ -6,7 +6,8 @@
  * How what the game would throw by itself is held. A few crates turn with what carries them. Among many together
  * those that somebody may touch are carried without that, turned as each of them is, and the rest go loose, as
  * the game slows down for hundreds that turn as they are carried. They change over as somebody comes, and one beside
- * them stays carried as it tumbles. One that flies at a crowd stops turning along before it hits any, as the game
+ * them stays carried as it tumbles. That goes for a pile of more than there are carriers too, which who is in it
+ * would wake otherwise. One that flies at a crowd stops turning along before it hits any, as the game
  * would wake those, and so does one that comes at somebody, whom it would hurt.
  */
 
@@ -19,14 +20,19 @@
 #define FEW (4)
 #define TURN (30.0)
 #define BESIDE (SIDE / 2 * SIDE + SIDE / 2)
+#define PILE (450)
+#define GAP (0.9)
+#define REACH (1.3)
 
 static
     Physic:gCrowd[CROWD],
     Physic:gFew[FEW],
+    Physic:gPile[PILE],
     Physic:gFlying,
     Physic:gComing,
     Physic:gLeaving,
     gVisitor,
+    gBuried,
     gChecks,
     gFailures
 ;
@@ -92,6 +98,46 @@ static stock Count(&turning, &light, &Float:off) {
     }
 }
 
+/**
+ * How many of the pile are carried, how many are at the one in it, and how many of those are not carried.
+ */
+static stock CountPile(&carried, &close, &missed) {
+    new
+        Float:x,
+        Float:y,
+        Float:z
+    ;
+
+    carried = close = missed = 0;
+
+    for (new i; i != PILE; ++i) {
+        new const
+            bool:held = IsCarried(gPile[i])
+        ;
+
+        A3D_GetPosition(gPile[i], x, y, z);
+        carried += _:held;
+
+        if (VectorSize(x - BASE_X, y - BASE_Y - 200.0, z - BASE_Z - 1.0) < REACH) {
+            close += 1;
+            missed += _:!held;
+        }
+    }
+}
+
+static stock CheckPile(const when[]) {
+    new
+        carried,
+        close,
+        missed
+    ;
+
+    CountPile(carried, close, missed);
+    printf("[holds] %s %i of a pile of %i are carried, and %i of the %i at who is in it are not", when, carried, PILE, missed, close);
+    Check(close > 0 && missed == 0, "who is in a pile of more than there are carriers has those at hand carried");
+    Check(carried < PILE / 2, "and the rest of it is loose");
+}
+
 forward @Holds_Fall();
 public @Holds_Fall() {
     new
@@ -110,10 +156,12 @@ public @Holds_Fall() {
     printf("[holds] as they fall %i turn as they are carried, %i do not, and %i of the few turn", turning, light, few);
     Check(few == FEW, "a few turn with what carries them");
     Check(turning == 0 && light == 0, "a crowd that falls far from everybody is loose");
+    CheckPile("as it falls");
 }
 
 forward @Holds_Rest();
 public @Holds_Rest() {
+    CheckPile("at rest");
     NPC_SetPos(gVisitor, BASE_X, BASE_Y, BASE_Z + 1.0);
     SetTimer("@Holds_Visit", 700, false);
 }
@@ -172,7 +220,12 @@ public @Holds_Slide() {
 
 public OnNPCSpawn(npcid) {
     NPC_SetInvulnerable(npcid);
-    NPC_SetPos(npcid, BASE_X + 200.0, BASE_Y, BASE_Z + 1.0);
+
+    if (npcid == gBuried) {
+        NPC_SetPos(npcid, BASE_X, BASE_Y + 200.0, BASE_Z + 1.0);
+    } else {
+        NPC_SetPos(npcid, BASE_X + 200.0, BASE_Y, BASE_Z + 1.0);
+    }
 
     return 1;
 }
@@ -190,8 +243,17 @@ public OnGameModeInit() {
         gFew[i] = A3D_CreateObject(1220, BASE_X + 3.0 * float(i), BASE_Y + 100.0, BASE_Z + 4.0, 0.0, 0.0, TURN, 10.0);
     }
 
+    A3D_CreateStaticBox(60.0, 60.0, 1.0, BASE_X, BASE_Y + 200.0, BASE_Z - 0.5);
+
+    for (new i; i != PILE; ++i) {
+        gPile[i] = A3D_CreateObject(1220, BASE_X + (float(i % SIDE) - 4.5) * GAP, BASE_Y + 200.0 + (float(i / SIDE % SIDE) - 4.5) * GAP, BASE_Z + 1.5 + float(i / CROWD), 0.0, 0.0, TURN, 10.0);
+    }
+
     gVisitor = NPC_Create("Visitor");
     NPC_Spawn(gVisitor);
+
+    gBuried = NPC_Create("Buried");
+    NPC_Spawn(gBuried);
 
     SetTimer("@Holds_Fall", 400, false);
     SetTimer("@Holds_Rest", 4000, false);

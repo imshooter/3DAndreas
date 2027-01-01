@@ -6,6 +6,8 @@
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 
 #include <algorithm>
+#include <iterator>
+#include <utility>
 
 namespace physics {
 
@@ -28,9 +30,9 @@ constexpr int Crowded = 40;
 constexpr int Sparse = 25;
 
 /**
- * Each carried one that rests takes a little of the frames too, so only the `MostHeld` nearest to a player are,
- * none of them farther than `TendedWithin` metres. The others that came to rest within `AnewWithin` are made anew
- * as they lie. No more than `MostSettled` are at once.
+ * Each carried one that rests takes a little of the frames too, so only the `MostHeld` nearest to a player are, with
+ * half of the carriers at most, and none of them farther than `TendedWithin` metres. The others that came to rest
+ * within `AnewWithin` are made anew as they lie. No more than `MostSettled` are at once.
  */
 constexpr size_t MostHeld = 120;
 constexpr size_t MostSettled = 12;
@@ -94,15 +96,6 @@ struct Turned {
 	JPH::Quat turn;
 };
 
-float farOf(const Body& body) {
-	Vector3 place = placeNow(body.shown);
-	float far = FLT_MAX;
-	for (const Watcher& watcher : state().watchers) {
-		far = std::min(far, glm::distance(watcher.position, place));
-	}
-	return far;
-}
-
 /**
  * Whether how a body is held may be chosen. What hangs turns about where it does, and what some have a copy of
  * waits until they do not.
@@ -111,10 +104,13 @@ bool isFree(const Body& body) {
 	return gameMoves(body.shownModel) && !hangs(body) && !hasStandIn(body);
 }
 
-Held heldNow(const Body& body) {
+bool isMoving(const Body& body) {
 	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
-	bool active = bodies.IsActive(body.id);
-	bool moves = active && (bodies.GetLinearVelocity(body.id).Length() > Moves || bodies.GetAngularVelocity(body.id).Length() * body.reach > Moves);
+	return bodies.IsActive(body.id) && (bodies.GetLinearVelocity(body.id).Length() > Moves || bodies.GetAngularVelocity(body.id).Length() * body.reach > Moves);
+}
+
+Held heldNow(const Body& body) {
+	bool moves = isMoving(body);
 	return { slotOf(body), farOf(body), (moves || body.loose) && meetsSomeone(body), moves };
 }
 
@@ -165,9 +161,31 @@ bool isTame(Body& body) {
 	return now < body.tameUntil;
 }
 
-bool falls(const Body& body) {
-	const JPH::BodyInterface& bodies = state().system->GetBodyInterfaceNoLock();
-	return freeWay(bodies.GetShape(body.id), bodies.GetWorldTransform(body.id), JPH::Vec3(0.0f, 0.0f, -Falls), QueryFilter(body.world, metBy(body), body.interior, body.id)) >= 1.0f;
+void goLoose(Body& body) {
+	body.loose = true;
+	state().looseBodies.push_back(slotOf(body));
+}
+
+/**
+ * Which bodies stay where they are, by their slots: of these only what lies on something that does.
+ */
+std::vector<bool> stayingOf(std::vector<int> indices) {
+	const State& s = state();
+	const JPH::BodyInterface& bodies = s.system->GetBodyInterfaceNoLock();
+	auto heightOf = [&](int index) { return bodies.GetCenterOfMassPosition(s.bodies[size_t(index)].id).GetZ(); };
+	std::sort(indices.begin(), indices.end(), [&](int a, int b) { return heightOf(a) < heightOf(b); });
+	std::vector<bool> staying(s.bodies.size(), true);
+	for (int index : indices) {
+		staying[size_t(index)] = false;
+	}
+	for (int index : indices) {
+		const Body& body = s.bodies[size_t(index)];
+		JPH::BodyID met;
+		bool lies = freeWay(bodies.GetShape(body.id), bodies.GetWorldTransform(body.id), JPH::Vec3(0.0f, 0.0f, -Falls), QueryFilter(body.world, metBy(body), body.interior, body.id), {}, &met) < 1.0f;
+		uint64_t data = recalledData(met);
+		staying[size_t(index)] = lies && (kindOf(data) != Kind::Object || staying[size_t(indexOf(data))]);
+	}
+	return staying;
 }
 
 /**
@@ -252,6 +270,25 @@ bool isAskew(const Body& body, Turned& turned) {
 }
 
 /**
+ * Whether there is a carrier for what somebody is near, if it takes that of something which rests farther away.
+ */
+bool findRoom(const Held& held, CarrierRoom& room, std::vector<Held>::reverse_iterator& farthest, std::vector<Held>::reverse_iterator end) {
+	State& s = state();
+	const Body& body = s.bodies[size_t(held.index)];
+	while (!room.take(body)) {
+		farthest = std::find_if(farthest, end, [&](const Held& other) { return s.bodies[size_t(other.index)].sync == body.sync && isSpare(s.bodies[size_t(other.index)]); });
+		if (farthest == end || farthest->far <= held.far) {
+			return false;
+		}
+		Body& spared = s.bodies[size_t(farthest->index)];
+		letLoose(spared);
+		room.giveBack(spared);
+		++farthest;
+	}
+	return true;
+}
+
+/**
  * Whether something held light may go loose as it tumbles. Later on it would be seen to turn all at once.
  */
 bool breaksLoose(const Body& body) {
@@ -260,23 +297,58 @@ bool breaksLoose(const Body& body) {
 
 }
 
+size_t mostLight() {
+	return std::min(MostHeld, size_t(state().settings.carriers) / 2);
+}
+
+float farOf(const Body& body) {
+	Vector3 place = placeNow(body.shown);
+	float far = FLT_MAX;
+	for (const Watcher& watcher : state().watchers) {
+		far = std::min(far, glm::distance(watcher.position, place));
+	}
+	return far;
+}
+
+bool isSpare(const Body& body) {
+	return body.light && isFree(body) && !isMoving(body) && !meetsSomeone(body, Clear);
+}
+
 bool isAmongMany(const Body& body) {
 	return isCrowded(body, body.light || body.loose ? Sparse : Crowded);
 }
 
 void takeOn(const std::vector<int>& indices, bool shown) {
 	State& s = state();
+	std::vector<std::pair<float, int>> nearest;
+	std::transform(indices.begin(), indices.end(), std::back_inserter(nearest), [&s](int index) { return std::make_pair(farOf(s.bodies[size_t(index)]), index); });
+	std::sort(nearest.begin(), nearest.end());
 	std::vector<int> turned;
 	std::vector<int> light;
-	for (int index : indices) {
+	std::vector<int> crowd;
+	CarrierRoom room;
+	for (const auto& [far, index] : nearest) {
 		Body& body = s.bodies[size_t(index)];
-		if (!gameMoves(body.shownModel) || hangs(body) || (!isCrowded(body, Crowded) && !isTame(body))) {
+		bool alone = !gameMoves(body.shownModel) || hangs(body);
+		if (!alone && (isCrowded(body, Crowded) || isTame(body))) {
+			crowd.push_back(index);
+		} else if (room.take(body) || alone) {
 			turned.push_back(index);
-		} else if (shown || (falls(body) && !meetsSomeone(body))) {
-			body.loose = true;
-			s.looseBodies.push_back(index);
 		} else {
+			goLoose(body);
+		}
+	}
+	std::vector<bool> staying = stayingOf(shown ? std::vector<int>() : crowd);
+	size_t rests = 0;
+	for (int index : crowd) {
+		Body& body = s.bodies[size_t(index)];
+		bool near = !shown && meetsSomeone(body);
+		bool stays = !shown && !near && staying[size_t(index)] && rests < mostLight() + MostSettled;
+		if ((near || stays) && room.take(body)) {
 			light.push_back(index);
+			rests += stays;
+		} else {
+			goLoose(body);
 		}
 	}
 	carry(turned);
@@ -313,26 +385,28 @@ void tendHolds() {
 
 	std::vector<int> turned;
 	std::vector<int> light;
+	CarrierRoom room;
+	auto farthest = all.rbegin();
 	size_t rests = 0;
 	size_t settled = 0;
 	for (const Held& held : all) {
 		Body& body = s.bodies[size_t(held.index)];
-		if (held.near && held.moves && !isTame(body) && !isCrowded(body, Sparse)) {
-			if (body.loose) {
-				turned.push_back(held.index);
-			} else {
-				holdAnew(body, false);
+		bool turns = held.near && held.moves && !isTame(body) && !isCrowded(body, Sparse);
+		if (held.near && body.loose) {
+			if (findRoom(held, room, farthest, all.rend())) {
+				(turns ? turned : light).push_back(held.index);
 			}
-		} else if (body.loose && held.near) {
-			light.push_back(held.index);
-		} else if (!held.moves && body.loose && settled < MostSettled && rests < MostHeld && held.far < TendedWithin) {
+		} else if (turns) {
+			holdAnew(body, false);
+		} else if (!held.moves && body.loose && settled < MostSettled && rests < mostLight() && held.far < TendedWithin && room.take(body)) {
 			light.push_back(held.index);
 			++settled;
 		} else if (isWorn(body) && settled < MostSettled && held.far < AnewWithin) {
 			showAnew(body);
 			++settled;
-		} else if (!held.moves && body.light && rests > MostHeld + MostSettled && !meetsSomeone(body, Clear)) {
+		} else if (!held.moves && body.light && rests > mostLight() + MostSettled && !meetsSomeone(body, Clear)) {
 			letLoose(body);
+			room.giveBack(body);
 		}
 		rests += !held.moves;
 	}

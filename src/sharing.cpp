@@ -13,7 +13,9 @@
 /**
  * Who gets a carrier while there are fewer than bodies that want one. The game has a carried object throw or
  * break those that are not, so what touches is a pile, in which all are carried or none is. As a pile loses its
- * carriers the clients make those that had none anew too, for what they may have been hit by.
+ * carriers the clients make those that had none anew too, for what they may have been hit by. What is together with
+ * many others is held light or loose, which does no harm to the rest, so a pile with such a crowd is never too
+ * large: those that find no carrier go loose, and who is near gets what there is.
  */
 namespace physics {
 
@@ -52,6 +54,7 @@ struct Pile {
 	int carried = 0;
 	int streamed = 0;
 	bool fresh = false;
+	bool crowd = false;
 	float nearest = std::numeric_limits<float>::max();
 
 	bool whole() const {
@@ -61,7 +64,7 @@ struct Pile {
 
 /**
  * How many more carriers there may be, objects the server has room for, and objects a streamer would show each
- * of the watchers, as if no pile had a carrier.
+ * of the watchers, as if only crowds had carriers.
  */
 struct Room {
 	int carriers;
@@ -77,11 +80,10 @@ bool isServed(const Body& body) {
 }
 
 /**
- * How many carriers there are and are kept.
+ * How many carriers are kept for what is loose.
  */
-int servedCount() {
-	const State& s = state();
-	return int(s.carriedBodies.size() + s.looseBodies.size());
+int keptCount() {
+	return int(std::min(state().looseBodies.size(), mostLight()));
 }
 
 bool isNear(const Watcher& watcher, const Body& body, float distance) {
@@ -162,29 +164,30 @@ std::vector<int> streamedNear(const Pile& pile) {
  */
 Room roomFor(const std::vector<Pile>& piles, int turning) {
 	const State& s = state();
-	int carried = 0;
+	int freed = 0;
 	int global = 0;
 	const Body* streamed = nullptr;
 	std::vector<int> crates(s.watchers.size(), 0);
 	std::vector<int> carriers(s.watchers.size(), 0);
 	for (const Pile& pile : piles) {
-		carried += pile.carried;
 		for (int index : pile.bodies) {
 			const Body& body = s.bodies[size_t(index)];
+			bool carried = body.carrierid >= 0;
+			freed += carried && !pile.crowd;
 			if (body.sync == Sync::Object) {
-				global += body.carrierid >= 0;
+				global += carried && !pile.crowd;
 				continue;
 			}
 			streamed = &body;
 			for (size_t at = 0; at != s.watchers.size(); ++at) {
 				if (isNear(s.watchers[at], body, StreamedWithin)) {
-					++crates[at];
-					carriers[at] += body.carrierid >= 0;
+					crates[at] += carried && pile.crowd ? 2 : 1;
+					carriers[at] += carried && !pile.crowd;
 				}
 			}
 		}
 	}
-	Room room{ s.settings.carriers - (servedCount() - carried) - turning, host::objectRoom() + global - turning, std::vector<int>(s.watchers.size(), 0) };
+	Room room{ s.settings.carriers - int(s.carriedBodies.size()) + freed - turning, host::objectRoom() + global - turning, std::vector<int>(s.watchers.size(), 0) };
 	for (size_t at = 0; streamed != nullptr && at != s.watchers.size(); ++at) {
 		if (crates[at] > 0) {
 			StreamRoom shown = roomOfStreamer(*streamed, s.watchers[at].playerid);
@@ -198,6 +201,9 @@ Room roomFor(const std::vector<Pile>& piles, int turning) {
  * Takes what a pile needs from the room, unless that is too little.
  */
 bool fits(const Pile& pile, Room& room) {
+	if (pile.crowd) {
+		return true;
+	}
 	int size = int(pile.bodies.size());
 	int global = size - pile.streamed;
 	int left = pile.whole() ? RoomToKeep : RoomToGive;
@@ -256,6 +262,30 @@ std::vector<int> freshOnes() {
 	return fresh;
 }
 
+/**
+ * Has the farthest of crowds go loose where there are too many carriers by now.
+ */
+void thinCrowds(const std::vector<Pile>& piles) {
+	State& s = state();
+	std::vector<std::pair<float, int>> spare;
+	for (const Pile& pile : piles) {
+		for (int index : pile.bodies) {
+			if (pile.crowd && isSpare(s.bodies[size_t(index)])) {
+				spare.emplace_back(farOf(s.bodies[size_t(index)]), index);
+			}
+		}
+	}
+	std::sort(spare.rbegin(), spare.rend());
+	CarrierRoom room;
+	for (const auto& [far, index] : spare) {
+		Body& body = s.bodies[size_t(index)];
+		if (room.isShort(body)) {
+			room.giveBack(body);
+			letLoose(body);
+		}
+	}
+}
+
 void sharePiles(const std::vector<int>& fresh) {
 	State& s = state();
 	auto isFresh = [&fresh](int index) { return std::binary_search(fresh.begin(), fresh.end(), index); };
@@ -279,6 +309,7 @@ void sharePiles(const std::vector<int>& fresh) {
 	std::vector<Pile> piles = pilesOf(loose);
 	for (Pile& pile : piles) {
 		pile.fresh = std::all_of(pile.bodies.begin(), pile.bodies.end(), isFresh);
+		pile.crowd = rankOf(pile) != Rank::None && std::any_of(pile.bodies.begin(), pile.bodies.end(), [&s](int index) { return isAmongMany(s.bodies[size_t(index)]); });
 	}
 	Room room = roomFor(piles, int(given.size()));
 	std::sort(piles.begin(), piles.end(), [](const Pile& a, const Pile& b) { return std::make_pair(rankOf(a), a.nearest) < std::make_pair(rankOf(b), b.nearest); });
@@ -294,6 +325,7 @@ void sharePiles(const std::vector<int>& fresh) {
 			}
 		}
 	}
+	thinCrowds(piles);
 	auto told = std::partition(given.begin(), given.end(), isFresh);
 	takeOn({ given.begin(), told }, false);
 	takeOn({ told, given.end() }, true);
@@ -301,11 +333,54 @@ void sharePiles(const std::vector<int>& fresh) {
 
 }
 
+CarrierRoom::CarrierRoom() : carriers_(state().settings.carriers - int(state().carriedBodies.size())), objects_(host::objectRoom() - RoomToKeep) {
+}
+
+bool CarrierRoom::take(const Body& body) {
+	if (leftFor(body) <= 0) {
+		return false;
+	}
+	changeBy(body, -1);
+	return true;
+}
+
+void CarrierRoom::giveBack(const Body& body) {
+	changeBy(body, 1);
+}
+
+bool CarrierRoom::isShort(const Body& body) {
+	return leftFor(body) < 0;
+}
+
+void CarrierRoom::changeBy(const Body& body, int count) {
+	const State& s = state();
+	carriers_ += count;
+	objects_ += body.sync == Sync::Object ? count : 0;
+	for (size_t at = 0; at != streamed_.size(); ++at) {
+		streamed_[at] += body.sync == Sync::Script && isNear(s.watchers[at], body, StreamedWithin) ? count : 0;
+	}
+}
+
+int CarrierRoom::leftFor(const Body& body) {
+	const State& s = state();
+	if (body.sync == Sync::Object) {
+		return std::min(carriers_, objects_);
+	}
+	if (streamed_.empty()) {
+		std::transform(s.watchers.begin(), s.watchers.end(), std::back_inserter(streamed_), [&body](const Watcher& watcher) { return roomOfStreamer(body, watcher.playerid).left - RoomToKeep; });
+	}
+	int left = s.now < s.streamedAfter ? std::min(carriers_, 0) : carriers_;
+	for (size_t at = 0; at != streamed_.size(); ++at) {
+		left = isNear(s.watchers[at], body, StreamedWithin) ? std::min(left, streamed_[at]) : left;
+	}
+	return left;
+}
+
 bool plentyFor(const std::vector<int>& fresh) {
 	State& s = state();
 	int size = int(fresh.size());
 	auto streamed = std::find_if(fresh.begin(), fresh.end(), [&s](int index) { return s.bodies[size_t(index)].sync == Sync::Script; });
-	if (fresh.empty() || s.carriersShort || servedCount() + size > s.settings.carriers || host::objectRoom() - int(s.looseBodies.size()) - RoomToGive < size) {
+	if (fresh.empty() || s.carriersShort || int(s.carriedBodies.size()) + keptCount() + size > s.settings.carriers || host::objectRoom() - keptCount() - RoomToGive < size) {
 		return false;
 	}
 	return streamed == fresh.end() || (s.now >= s.streamedAfter && std::all_of(s.watchers.begin(), s.watchers.end(), [&](const Watcher& watcher) {

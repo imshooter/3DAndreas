@@ -1903,6 +1903,21 @@ void putFirst(Body& body, int playerid);
 bool isAmongMany(const Body& body);
 
 /**
+ * @brief      How many that rest are held light at most. What moves near somebody needs carriers too.
+ */
+size_t mostLight();
+
+/**
+ * @brief      How far the nearest player is from a body, as it is shown.
+ */
+float farOf(const Body& body);
+
+/**
+ * @brief      Whether something that is held light rests where nobody is near, so that it may go loose.
+ */
+bool isSpare(const Body& body);
+
+/**
  * @brief      Have the carrier of a body hold it in the other way, or as the body is turned now, or by another
  *             place of it.
  */
@@ -1990,13 +2005,46 @@ void halt(const Body& body, const std::vector<int>& players);
 void goOn(const Body& body, const std::vector<int>& players);
 
 /**
+ * @brief      How many more carriers there may be by now, with a few objects left for whatever else is shown.
+ */
+class CarrierRoom {
+public:
+	CarrierRoom();
+
+	/**
+	 * @brief      Take the room of one for a body.
+	 *
+	 * @return     Whether there was any.
+	 */
+	bool take(const Body& body);
+
+	/**
+	 * @brief      Have room for one more, as a body lost its own.
+	 */
+	void giveBack(const Body& body);
+
+	/**
+	 * @brief      Whether there are too many where a body is.
+	 */
+	bool isShort(const Body& body);
+
+private:
+	void changeBy(const Body& body, int count);
+	int leftFor(const Body& body);
+
+	int carriers_;
+	int objects_;
+	std::vector<int> streamed_;
+};
+
+/**
  * @brief      Whether there are carriers enough for these too, without a look at which are piles.
  */
 bool plentyFor(const std::vector<int>& fresh);
 
 /**
- * @brief      Give new bodies a carrier, all of a pile or none, and tell the players of them. While there are fewer
- *             carriers than bodies that want one, have them carry what is near a player.
+ * @brief      Give new bodies a carrier, all of a small pile or none, and tell the players of them. While there are
+ *             fewer carriers than bodies that want one, have them carry what is near a player.
  */
 void shareCarriers();
 
