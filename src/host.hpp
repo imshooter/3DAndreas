@@ -176,6 +176,13 @@ void readActors();
 int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDistance, bool told = true);
 
 /**
+ * Take the free ids below the one of an object, for everyone or of those that a player has by `playerid`, with
+ * objects that nobody is told of. What is made before `freeIds` gets a higher one, unless too many were free.
+ */
+std::vector<int> takeIds(int objectid, int playerid = -1);
+void freeIds(const std::vector<int>& taken, int playerid = -1);
+
+/**
  * How many more objects the game of the player who has most of them can show.
  */
 int objectRoom();

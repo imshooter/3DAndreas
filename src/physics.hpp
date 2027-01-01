@@ -408,6 +408,7 @@ constexpr float WholeHealth = 1000.0f;
  * same however it is turned.
  * Until `firstUntil` a vehicle is about to reach it, so its moves go before those of the others. One whose driver
  * hears late would run into it as it is made anew, which waits for `anewFrom`. With a move it was so at `anewAt`.
+ * Its object is not put before its carrier until `orderedFrom`, as that failed.
  * The game of a player may have broken an object without `health`, which is what theirs count down from.
  * It has been about `restPlace`, turned as `restTurn`, for `restedFor` seconds.
  * A static object or zone that `A3D_MoveObject` moves goes from `travelFrom` to `travelTo` and turns
@@ -447,6 +448,7 @@ struct Body {
 	double firstUntil = 0.0;
 	double anewFrom = 0.0;
 	double anewAt = 0.0;
+	double orderedFrom = 0.0;
 	float frame = ClientFrame;
 	bool halts = false;
 	float health = WholeHealth;
@@ -1881,6 +1883,15 @@ bool wantsCarrier(const Body& body);
  * @param      light  Whether they are held light.
  */
 void carry(const std::vector<int>& indices, bool light = false);
+
+/**
+ * @brief      Have the object of a body come before its carrier for a player who stands near.
+ *
+ * The game of a player makes what is held anew with the speed of its carrier, and what has one hurts. The carrier
+ * stands meanwhile, which only helps while it is the later one of the two. A streamer shows it first to who
+ * comes near, so it is made again for them.
+ */
+void putFirst(Body& body, int playerid);
 
 /**
  * @brief      Whether a body is one of so many together that none of them is carried with its turns.

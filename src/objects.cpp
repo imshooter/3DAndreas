@@ -21,6 +21,13 @@ constexpr int CarrierModel = 19300;
 constexpr double StreamedRetry = 5.0;
 
 /**
+ * What a streamer shows is put before its carrier for all who are so many metres from it. Where that failed it is
+ * not tried again for `OrderedRetry` seconds.
+ */
+constexpr float OrderedWithin = 20.0f;
+constexpr double OrderedRetry = 5.0;
+
+/**
  * An object made anew takes as much of a connection as so many of the other messages about one, and `StandMessages`
  * more where its carrier stands meanwhile.
  */
@@ -93,6 +100,14 @@ void dropCarrier(Body& body) {
 		host::destroyObject(carrierid);
 	}
 	body.pivot = JPH::Vec3::sZero();
+}
+
+/**
+ * Whether a player has the object of a body after what carries it, which took a lower id.
+ */
+bool comesLast(const Body& body, int playerid) {
+	int seen = idFor(body, body.objectid, playerid);
+	return seen >= 0 && idFor(body, body.carrierid, playerid) < seen;
 }
 
 /**
@@ -209,6 +224,12 @@ void letLoose(Body& body) {
 
 void carry(const std::vector<int>& indices, bool light) {
 	State& s = state();
+	int last = -1;
+	for (int index : indices) {
+		const Body& body = s.bodies[size_t(index)];
+		last = body.sync == Sync::Object ? std::max(last, body.objectid) : last;
+	}
+	std::vector<int> taken = last >= 0 ? host::takeIds(last) : std::vector<int>();
 	std::vector<int> made;
 	for (int index : indices) {
 		Body& body = s.bodies[size_t(index)];
@@ -217,8 +238,31 @@ void carry(const std::vector<int>& indices, bool light) {
 			made.push_back(index);
 		}
 	}
+	host::freeIds(taken);
 	for (int index : made) {
 		takeAlong(s.bodies[size_t(index)], light);
+	}
+}
+
+void putFirst(Body& body, int playerid) {
+	State& s = state();
+	if (body.sync != Sync::Script || body.carrierid < 0 || s.now < body.orderedFrom || !comesLast(body, playerid)) {
+		return;
+	}
+	bool light = body.light;
+	letGo(body);
+	std::vector<std::pair<int, std::vector<int>>> taken;
+	for (const Watcher& watcher : s.watchers) {
+		if (glm::distance(watcher.position, placeNow(body.shown)) < OrderedWithin) {
+			taken.emplace_back(watcher.playerid, host::takeIds(idFor(body, body.objectid, watcher.playerid), watcher.playerid));
+		}
+	}
+	carry({ slotOf(body) }, light);
+	for (const auto& [watcherid, ids] : taken) {
+		host::freeIds(ids, watcherid);
+	}
+	if (comesLast(body, playerid)) {
+		body.orderedFrom = s.now + OrderedRetry;
 	}
 }
 

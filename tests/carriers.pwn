@@ -6,7 +6,7 @@
  * What the game would move by itself goes where an object that players do not see does, from when it is made.
  * It is where the server says it is, what carries it goes with it, and it stays carried whatever runs into it.
  * A container is only carried while it hangs from its top. No more than `carriers` are carried at once, and
- * what falls does so by `gravity`.
+ * what falls does so by `gravity`. What carries something has a higher id than that, whatever ids are free.
  */
 
 #define BASE_X (500.0)
@@ -143,6 +143,7 @@ static stock CheckRest() {
     ;
 
     Check(IsCarried(gBody[LANE_REST]), "a crate at rest is carried");
+    Check(GetCarrier(gBody[LANE_REST]) > A3D_GetObjectID(gBody[LANE_REST]), "by what comes after it, also with lower ids free");
     printf("[carriers] the crate rests %.4f m from its object and %.4f from what carries it", object, carrier);
     Check(object < 0.001 && carrier < 0.004, "and is where the server says both are");
     A3D_SetPosition(gBody[LANE_REST], LaneX(LANE_REST), BASE_Y + 3.0, BASE_Z + 0.33);
@@ -305,6 +306,14 @@ public OnGameModeInit() {
         gBots[i] = INVALID_PLAYER_ID;
     }
 
+    new
+        holes[3]
+    ;
+
+    for (new i; i != sizeof (holes); ++i) {
+        holes[i] = CreateObject(1220, BASE_X, BASE_Y, 0.0, 0.0, 0.0, 0.0);
+    }
+
     gBody[LANE_REST]   = A3D_CreateObject(1220, LaneX(LANE_REST), BASE_Y, BASE_Z + 0.6, 0.0, 0.0, 30.0);
     gBody[LANE_THROWN] = A3D_CreateSphere(1598, 0.3, LaneX(LANE_THROWN), BASE_Y, BASE_Z + 0.3, 0.5);
     gBody[LANE_SLOW]   = A3D_CreateSphere(1598, 0.3, LaneX(LANE_SLOW), BASE_Y, BASE_Z + 0.3, 0.5);
@@ -312,6 +321,11 @@ public OnGameModeInit() {
     gBody[LANE_BIN]    = A3D_CreateObject(1300, LaneX(LANE_BIN), BASE_Y, BASE_Z + 0.4);
     gBody[LANE_LOAD]   = A3D_CreateObject(3798, LaneX(LANE_LOAD), BASE_Y, BASE_Z + 3.0, 0.0, 0.0, 0.0, 400.0);
     gBody[LANE_GONE]   = A3D_CreateObject(1220, LaneX(LANE_GONE), BASE_Y, BASE_Z + 0.33);
+
+    for (new i; i != sizeof (holes); ++i) {
+        DestroyObject(holes[i]);
+    }
+
     gRope = A3D_CreateRope(gBody[LANE_LOAD], LaneX(LANE_LOAD), BASE_Y, BASE_Z + 3.0 + REACH, .offsetZ = REACH);
 
     for (new i = LANE_CRATE; i <= LANE_BIN; ++i) {

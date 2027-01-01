@@ -193,6 +193,20 @@ void listMet(std::vector<int>& met) {
 	}
 }
 
+/**
+ * Puts what those on foot are nearest to before its carrier, of what a streamer shows.
+ */
+void putMetFirst() {
+	const State& s = state();
+	for (const Watcher& watcher : s.watchers) {
+		uint64_t data = recalledData(s.playerGaits[size_t(watcher.playerid)].nearest);
+		Body* body = kindOf(data) == Kind::Object ? findBody(indexOf(data)) : nullptr;
+		if (body != nullptr && isFree(*body)) {
+			putFirst(*body, watcher.playerid);
+		}
+	}
+}
+
 void forgetHeld(std::vector<int>& loose) {
 	const std::vector<Body>& bodies = state().bodies;
 	std::sort(loose.begin(), loose.end());
@@ -275,6 +289,7 @@ void tendHolds() {
 		return;
 	}
 	s.holdsDue = s.now + HoldEvery;
+	putMetFirst();
 	forgetHeld(s.looseBodies);
 	std::vector<int> turning;
 	std::vector<Held> all;

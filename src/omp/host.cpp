@@ -28,6 +28,7 @@ constexpr int SetObjectPositionRPC = 45;
 constexpr int SetObjectRotationRPC = 46;
 constexpr int MoveObjectRPC = 99;
 constexpr int CreateObjectRPC = 44;
+constexpr int DestroyObjectRPC = 47;
 constexpr int ShowGangZoneRPC = 108;
 constexpr int HideGangZoneRPC = 120;
 constexpr int StopObjectRPC = 122;
@@ -432,6 +433,12 @@ IPlayerObjectData* objectsOf(int playerid) {
 }
 
 /**
+ * No more than `MostTaken` ids are taken at once, each by an object of an empty model.
+ */
+constexpr size_t MostTaken = 64;
+constexpr int TakingModel = 19300;
+
+/**
  * As long as it is there, the server keeps these messages to itself.
  */
 class Silence final : SingleNetworkOutEventHandler {
@@ -668,6 +675,46 @@ int createObject(int modelid, Vector3 position, Vector3 rotation, float drawDist
 	}
 	IObject* object = s.objects->create(modelid, position, rotation, drawDistance);
 	return object == nullptr ? -1 : object->getID();
+}
+
+std::vector<int> takeIds(int objectid, int playerid) {
+	omp::Server& s = omp::server();
+	std::vector<int> taken;
+	IPlayerObjectData* own = playerid >= 0 ? objectsOf(playerid) : nullptr;
+	if (s.objects == nullptr || (playerid >= 0 && own == nullptr)) {
+		return taken;
+	}
+	Silence silence{ CreateObjectRPC };
+	int last = -1;
+	while (last < objectid && taken.size() != MostTaken) {
+		IBaseObject* object = own != nullptr ? static_cast<IBaseObject*>(own->create(TakingModel, Vector3(0.0f), Vector3(0.0f), 0.0f)) : s.objects->create(TakingModel, Vector3(0.0f), Vector3(0.0f), 0.0f);
+		if (object == nullptr) {
+			break;
+		}
+		last = object->getID();
+		taken.push_back(last);
+	}
+	if (last > objectid) {
+		freeIds({ last }, playerid);
+		taken.pop_back();
+	}
+	return taken;
+}
+
+void freeIds(const std::vector<int>& taken, int playerid) {
+	omp::Server& s = omp::server();
+	IPlayerObjectData* own = playerid >= 0 ? objectsOf(playerid) : nullptr;
+	if (s.objects == nullptr || (playerid >= 0 && own == nullptr)) {
+		return;
+	}
+	Silence silence{ DestroyObjectRPC };
+	for (int objectid : taken) {
+		if (own != nullptr) {
+			own->release(objectid);
+		} else {
+			s.objects->release(objectid);
+		}
+	}
 }
 
 int objectRoom() {

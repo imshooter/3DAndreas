@@ -575,6 +575,13 @@ std::vector<int> copyObjects(int, const std::vector<int>&, bool, Vector3) {
 void destroyCopies(int, const std::vector<int>&) {
 }
 
+std::vector<int> takeIds(int, int) {
+	return {};
+}
+
+void freeIds(const std::vector<int>&, int) {
+}
+
 void renewCopies(int, const std::vector<int>&, Vector3, Vector3) {
 }
 
