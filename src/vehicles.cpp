@@ -170,6 +170,14 @@ void resize(const JPH::BodyID& id, const JPH::Shape* shape) {
 }
 
 /**
+ * What lies close together cannot make way for a vehicle that goes on by more than `PartWay` metres at once. It ends up
+ * in the vehicle and then behind its body, where the driver is yet to come. So the simulation takes such a step in
+ * parts, `MostParts` at most.
+ */
+constexpr float PartWay = 0.2f;
+constexpr int MostParts = 6;
+
+/**
  * Has a vehicle that would run into an object within the next step start it against that one, at the
  * speed it really goes. It would be half a metre into it otherwise, and strike it any way but ahead.
  */
@@ -178,6 +186,9 @@ void closeUp(const JPH::BodyID& id, Context around, Vector3 velocity, Vector3 ah
 	JPH::Vec3 way = bodies.GetLinearVelocity(id) * elapsed;
 	JPH::BodyID met;
 	float free = freeWay(bodies.GetShape(id), bodies.GetWorldTransform(id), way, QueryFilter(around.world, CollideObjects, around.interior, id), onlyMoving(), &met);
+	if (free < 1.0f) {
+		state().parts = std::clamp(int(std::ceil(way.Length() / PartWay)), state().parts, MostParts);
+	}
 	if (free < 1.0f && (way - bodies.GetLinearVelocity(met) * elapsed).Dot(way) > free * way.LengthSq()) {
 		bodies.SetPosition(id, bodies.GetPosition(id) + way * free, JPH::EActivation::DontActivate);
 		velocity += ahead * std::clamp(way.Length() / elapsed - glm::length(velocity), 0.0f, RoomPace);

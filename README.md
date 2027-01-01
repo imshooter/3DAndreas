@@ -578,6 +578,10 @@ The scripts in [`tests`](tests) run as the main script, print what they check an
 | [`standing.pwn`](tests/standing.pwn) | What is thrown at somebody who stands still stops at them, light or heavy, and does not end up in them. |
 | [`seams.pwn`](tests/seams.pwn) | Crates and balls go on over the seams of the ground and over a step of two centimetres, and stop at a kerb and a wall. |
 | [`updates.pwn`](tests/updates.pwn) | 500 crates that come to rest together: no second takes more than `max_updates`, and the server has each where it rests. |
+| [`breaking.pwn`](tests/breaking.pwn) | What the game breaks on the screen of a player, by bullets or by a blast, is made anew where it lies, and nothing else is. |
+| [`blows.pwn`](tests/blows.pwn) | A fast box stops at the player it hits, at whatever moment of a step it gets there. |
+| [`herding.pwn`](tests/herding.pwn) | Vehicles with fronts of all kinds keep a ball ahead of them until it rolls off to a side, and never go over it. |
+| [`ploughing.pwn`](tests/ploughing.pwn) | A car at 40 m/s goes through 216 crates, and they make way: no more than two are ever inside the car at once. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: a platform that rises with a crate on it, arrives, turns, stops, and a zone moved over a resting crate. |
 | [`cargo.pwn`](tests/cargo.pwn) | What a script does to vehicles and actors beside physics objects: a load falls when what holds it goes, no car put, turned or driven throws what it touches, and nothing is pressed through the ground or a wall. |
 | [`lively.pwn`](tests/lively.pwn) | The bodies of players, asleep far from physics objects and awake near them: rays meet a bot that walks, and it pushes a box. |

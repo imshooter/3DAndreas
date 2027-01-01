@@ -1021,6 +1021,7 @@ struct State {
 	std::vector<Break> breaks;
 	std::vector<Crossing> crossings;
 	double accumulator = 0.0;
+	int parts = 1;
 	double now = 0.0;
 	uint64_t updates = 0;
 	double budget = 0.0;

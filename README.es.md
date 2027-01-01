@@ -578,6 +578,10 @@ Los scripts de [`tests`](tests) se ejecutan como script principal, imprimen lo q
 | [`standing.pwn`](tests/standing.pwn) | Lo que se lanza contra alguien que está quieto se detiene al tocarlo, sea ligero o pesado, y no acaba dentro de esa persona. |
 | [`seams.pwn`](tests/seams.pwn) | Las cajas y las bolas siguen sobre las juntas del suelo y sobre un escalón de dos centímetros, y se detienen en un bordillo y en una pared. |
 | [`updates.pwn`](tests/updates.pwn) | 500 cajas que se detienen juntas: ningún segundo pasa de `max_updates`, y el servidor tiene cada una donde reposa. |
+| [`breaking.pwn`](tests/breaking.pwn) | Lo que el juego rompe en la pantalla de un jugador, con balas o con una explosión, se crea de nuevo donde está, y nada más. |
+| [`blows.pwn`](tests/blows.pwn) | Una caja rápida se detiene en el jugador al que golpea, sea cual sea el momento del paso en que llega. |
+| [`herding.pwn`](tests/herding.pwn) | Vehículos con frentes de todo tipo llevan una pelota por delante hasta que se va hacia un lado, y nunca le pasan por encima. |
+| [`ploughing.pwn`](tests/ploughing.pwn) | Un coche a 40 m/s atraviesa 216 cajas, y estas le abren paso: nunca hay más de dos dentro del coche a la vez. |
 | [`moving.pwn`](tests/moving.pwn) | `A3D_MoveObject`: una plataforma que sube con una caja encima, llega, gira y se detiene, y una zona movida sobre una caja en reposo. |
 | [`cargo.pwn`](tests/cargo.pwn) | Lo que un script hace con vehículos y actores junto a objetos físicos: una carga cae cuando se va lo que la sostiene, ningún vehículo colocado, girado o conducido lanza lo que toca, y nada se hunde a presión en el suelo ni en una pared. |
 | [`lively.pwn`](tests/lively.pwn) | Los cuerpos de los jugadores, dormidos lejos de los objetos físicos y despiertos cerca de ellos: los rayos encuentran a un bot que camina, y este empuja una caja. |

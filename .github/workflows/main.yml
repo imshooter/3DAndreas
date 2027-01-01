@@ -240,7 +240,7 @@ jobs:
           chmod +x "$server/omp-server"
 
           failed=0
-          for name in issues extras finite limits joints moving wake cargo lively water interiors discs through rest restmodel putdown modelplace visual vehiclesearch vehiclefit actorsearch walknodes walks ground spin shots closing full barriers carriers holds piles standing seams updates breaking blows herding; do
+          for name in issues extras finite limits joints moving wake cargo lively water interiors discs through rest restmodel putdown modelplace visual vehiclesearch vehiclefit actorsearch walknodes walks ground spin shots closing full barriers carriers holds piles standing seams updates breaking blows herding ploughing; do
             "$pawncc" "$PWD/tests/$name.pwn" -iinclude "-i$includes" '-;+' '-(+' -d2 "-o$server/gamemodes/$name.amx" > "logs/$name-build.txt" 2>&1
             if [ ! -f "$server/gamemodes/$name.amx" ]; then
               echo "COMPILE FAILED: $name"

@@ -1480,6 +1480,7 @@ void step(double elapsed) {
 	updatePlayers(delta);
 	moveCarriers();
 	shareCarriers();
+	s.parts = 1;
 	updateVehicles(delta);
 	updateActors(delta);
 	if (s.lookOut) {
@@ -1491,7 +1492,7 @@ void step(double elapsed) {
 	applyTravel(delta);
 	updateJoints();
 	auto advance = [&s, delta, steps]() {
-		s.system->Update(delta, steps, s.temp.get(), s.jobs.get());
+		s.system->Update(delta, std::max(steps, s.parts), s.temp.get(), s.jobs.get());
 		s.unsorted = 0;
 		s.detours = 0;
 		sortRested();
