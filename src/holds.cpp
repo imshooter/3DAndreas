@@ -13,7 +13,11 @@ namespace physics {
 
 namespace {
 
+/**
+ * How often it is looked at how all are held, and while none moves and no player is within `AnewWithin` metres.
+ */
 constexpr double HoldEvery = 0.1;
+constexpr double FarHoldEvery = 0.5;
 
 /**
  * For so many seconds after something could have hurt somebody it is still held so that it does not.
@@ -356,6 +360,11 @@ void takeOn(const std::vector<int>& indices, bool shown) {
 	carry(light, true);
 }
 
+void tendSoon() {
+	State& s = state();
+	s.holdsDue = std::min(s.holdsDue, s.now + HoldEvery);
+}
+
 void tendHolds() {
 	State& s = state();
 	if (s.now < s.holdsDue) {
@@ -381,6 +390,11 @@ void tendHolds() {
 		if (isFree(s.bodies[size_t(index)]) && s.now >= s.bodies[size_t(index)].looseUntil) {
 			all.push_back(heldNow(s.bodies[size_t(index)]));
 		}
+	}
+	bool quiet = turning.empty() && std::none_of(all.begin(), all.end(), [](const Held& held) { return held.moves || held.near || held.far < AnewWithin; });
+	if (quiet && std::none_of(s.carriedBodies.begin(), s.carriedBodies.end(), [&s](int index) { return farOf(s.bodies[size_t(index)]) < AnewWithin; })) {
+		all.clear();
+		s.holdsDue = s.now + FarHoldEvery;
 	}
 	std::sort(all.begin(), all.end(), [](const Held& a, const Held& b) { return a.wait < b.wait; });
 
@@ -426,10 +440,16 @@ void turnHeld() {
 	State& s = state();
 	std::vector<Turned> askew;
 	std::vector<int> tumbling;
+	s.askew = false;
 	for (int index : s.carriedBodies) {
 		const Body& body = s.bodies[size_t(index)];
+		if (!body.light) {
+			continue;
+		}
 		Turned turned;
-		if (!body.light || !isAskew(body, turned)) {
+		bool turns = isAskew(body, turned);
+		s.askew = s.askew || turned.off > 1.0f || body.untold;
+		if (!turns) {
 			continue;
 		}
 		if (!turned.rests && breaksLoose(body)) {

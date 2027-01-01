@@ -391,6 +391,9 @@ bool plentyFor(const std::vector<int>& fresh) {
 void shareCarriers() {
 	State& s = state();
 	std::vector<int> fresh = freshOnes();
+	if (!fresh.empty()) {
+		tendSoon();
+	}
 	bool due = s.now >= s.carriersDue && !s.watchers.empty();
 	if (due) {
 		s.carriersDue = s.now + ShareEvery;

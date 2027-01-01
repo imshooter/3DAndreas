@@ -1506,7 +1506,9 @@ void step(double elapsed) {
 			advance();
 		}
 		breakJoints();
-		turnHeld();
+		if (s.askew || s.lookOut) {
+			turnHeld();
+		}
 		mendBroken();
 		finishRests();
 		tellOwed();

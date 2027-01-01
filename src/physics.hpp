@@ -899,7 +899,8 @@ struct State {
 	std::vector<int> struckDoors;
 	/**
 	 * The body each global object shows or carries, the bodies that have a carrier and those that go loose, when
-	 * how they are held is looked at again, whether some that want a carrier have none and when that is
+	 * how they are held is looked at again, whether one held light is yet to be turned,
+	 * whether some that want a carrier have none and when that is
 	 * looked at again, also of those a streamer shows, the bodies that want one
 	 * since the last step, of whose objects no player was told, those that went to another world or interior,
 	 * whose carrier follows their object there, and the objects of bodies whose other one something else
@@ -909,6 +910,7 @@ struct State {
 	std::vector<int> carriedBodies;
 	std::vector<int> looseBodies;
 	double holdsDue = 0.0;
+	bool askew = false;
 	bool carriersShort = false;
 	double carriersDue = 0.0;
 	double streamedAfter = 0.0;
@@ -1986,6 +1988,11 @@ void takeOn(const std::vector<int>& indices, bool shown);
  * may be touched in a pile is held light, and the rest is loose.
  */
 void tendHolds();
+
+/**
+ * @brief      Look at that again soon, as something began to move.
+ */
+void tendSoon();
 
 /**
  * @brief      Turn what is held light as the bodies are by now.
