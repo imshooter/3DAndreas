@@ -200,7 +200,7 @@ public OnGameModeInit() {
 
     SetTimer("@Piles_Start", 50, false);
     SetTimer("@Piles_Fall", 700, false);
-    SetTimer("@Piles_End", 9000, false);
+    SetTimer("@Piles_End", 15000, false);
 
     return 1;
 }

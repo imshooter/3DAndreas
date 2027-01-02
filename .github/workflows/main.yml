@@ -253,8 +253,8 @@ jobs:
           {
               "announce": false,
               "enable_query": false,
-              "max_bots": 4,
-              "max_players": 8,
+              "max_bots": 16,
+              "max_players": 16,
               "name": "3DAndreas test",
               "network": { "bind": "127.0.0.1", "port": 7777 },
               "pawn": { "legacy_plugins": [], "main_scripts": ["$name"], "side_scripts": [] },
