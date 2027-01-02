@@ -277,7 +277,7 @@ O README daquela branch conta como foi medido e o que segurou o Rapier.
 ## Instalação
 
 > [!WARNING]
-> `x86` e `x64` se referem ao seu **servidor**, não ao seu Windows ou Linux. O SA-MP e o servidor da página de releases do open.mp são `x86`, mesmo em um sistema de 64 bits. Baixe um zip `x64` só se você usa o servidor de 64 bits do open.mp.
+> `x86` e `x64` se referem ao seu **servidor**, não ao seu Windows ou Linux. O SA-MP e o servidor da página de releases do open.mp são `x86`, mesmo em um sistema de 64 bits. O novo open.mp 1.7.1 também não saiu em `x64`, e o componente de um zip `x64` não carrega em um servidor `x86`. Baixe um desses só se você usa um servidor de 64 bits do open.mp.
 >
 > Com o arquivo errado, o servidor abre sem o componente e o gamemode não roda. O log mostra `Function not registered:` e o nome de uma função `A3D_` no open.mp, ou `Run time error 19` no SA-MP, e mais acima:
 > - open.mp no Windows: `Failed to load component: %1 não é um aplicativo Win32 válido.`
@@ -461,7 +461,7 @@ O mesmo vale para duas chaves da seção `network` do `config.json`. Elas são b
 | `acks_limit` | `3000` | É assim que o open.mp reconhece um cliente falso tentando inundar o servidor. Quem passa disso é desconectado e fica com o IP banido por um minuto. | cerca de 100 |
 | `minimum_send_bits_per_second` | `96000.0` | É o que o servidor envia mesmo quando a conexão não dá conta. Com um valor baixo ninguém é sobrecarregado, e ele sobe sozinho para quem aguenta mais. | 16 KB por segundo |
 
-Com trinta objetos ao mesmo tempo, o movimento continua fluido nesses padrões, até para quem acabou de entrar. Só tem motivo para aumentar um servidor que move centenas deles perto do mesmo jogador, como em um evento em que um prédio desaba, e a página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR#centenas-de-objetos-ao-mesmo-tempo) diz para quanto e o que isso custa.
+Com trinta objetos ao mesmo tempo, o movimento continua fluido nesses padrões, até para quem acabou de entrar. Só tem motivo para aumentar a segunda chave um servidor que move centenas deles perto do mesmo jogador, como em um evento em que um prédio desaba, e a página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR#centenas-de-objetos-ao-mesmo-tempo) diz para quanto e o que isso custa.
 
 No SA-MP as chaves do componente vão no `scriptfiles/3dandreas/config.cfg`, uma por linha, como `threads 2`. A página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR) da wiki explica quando mudar cada uma.
 

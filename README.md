@@ -277,7 +277,7 @@ The README of that branch tells how it was measured and what held Rapier back.
 ## Installation
 
 > [!WARNING]
-> `x86` and `x64` refer to your **server**, not to your Windows or Linux. SA-MP and the server on the releases page of open.mp are `x86`, even on a 64 bit system. Download an `x64` zip only if you run the 64 bit server of open.mp.
+> `x86` and `x64` refer to your **server**, not to your Windows or Linux. SA-MP and the server on the releases page of open.mp are `x86`, even on a 64 bit system. The new open.mp 1.7.1 did not come out in `x64` either, and the component of an `x64` zip does not load on an `x86` server. Download one of those only if you run a 64 bit server of open.mp.
 >
 > With the wrong file the server opens without the component and your gamemode does not run. The log says `Function not registered:` and the name of an `A3D_` function on open.mp or `Run time error 19` on SA-MP, and above it:
 > - open.mp on Windows: `Failed to load component: %1 is not a valid Win32 application.`
@@ -461,7 +461,7 @@ The same goes for two keys in the `network` section of the `config.json`. They a
 | `acks_limit` | `3000` | It is how open.mp tells a fake client that floods the server. Who goes past it is disconnected and has their IP banned for a minute. | about 100 |
 | `minimum_send_bits_per_second` | `96000.0` | It is what the server sends even when a connection cannot keep up. With a low value nobody is flooded, and it goes up by itself for who can take more. | 16 KB a second |
 
-With thirty objects at once the movement is still smooth on these defaults, even for who just joined. Only a server that moves hundreds of them next to the same player, as in an event where a building comes down, has a reason to raise them, and [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration#hundreds-of-objects-at-once) tells to what and what it costs.
+With thirty objects at once the movement is still smooth on these defaults, even for who just joined. Only a server that moves hundreds of them next to the same player, as in an event where a building comes down, has a reason to raise the second one, and [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration#hundreds-of-objects-at-once) tells to what and what it costs.
 
 On SA-MP the keys of the component go in `scriptfiles/3dandreas/config.cfg`, one to a line, as `threads 2`. The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
 
