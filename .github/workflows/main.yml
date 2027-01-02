@@ -216,10 +216,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          curl -sSL -o omp.tar.gz https://github.com/openmultiplayer/open.mp/releases/download/v1.6.7.3218/open.mp-linux-x86.tar.gz
+          curl -sSL -o omp.tar.gz https://github.com/openmultiplayer/open.mp/releases/download/v1.7.1.3263/open.mp-linux-x86.tar.gz
           mkdir omp
           tar -xzf omp.tar.gz -C omp
-          curl -sSL -o pawnc.tar.gz https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-linux.tar.gz
+          curl -sSL -o pawnc.tar.gz https://github.com/openmultiplayer/compiler/releases/download/v3.10.12/pawnc-3.10.12-linux.tar.gz
           mkdir pawnc
           tar -xzf pawnc.tar.gz -C pawnc
           url=$(curl -sSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/${{ github.repository }}/releases/latest" | grep -o '"browser_download_url": *"[^"]*linux-x86.zip"' | grep -o 'https://[^"]*' | head -1)
