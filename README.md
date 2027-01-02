@@ -15,6 +15,10 @@ An open.mp component, and a plugin of SA-MP 0.3.7, that brings physics, map quer
 
 A bot playing pool against a player on a table 3DAndreas works out, and physics objects moved by 3DAndreas, both recorded in the game on an open.mp server. Each picture opens its video on YouTube.
 
+![A car at full speed goes through a fallen tower of 260 crates](docs/films/ram.gif)
+
+A car at full speed goes into a fallen tower of 260 crates, with 0.9.4 on the left, 0.9.5 on the right and the FPS of the player on the screen.
+
 ## Features
 
 <table>
@@ -241,24 +245,24 @@ A walk from All Saints to County General goes from the door of one hospital to t
 
 ## Cost on the server
 
-Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAndreas 0.9.4 with its default settings, on one computer. The time is what [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats) reports on the thread of the server, as a share of one core, and the bots walk among the objects:
+Each scenario of [`tests/stress.pwn`](tests/stress.pwn) ran for a minute on 3DAndreas 0.9.5 with its default settings, on one computer. The time is what [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats) reports on the thread of the server, as a share of one core, and the bots walk among the objects:
 
 | Scenario | Share of one core | Updates sent |
 | --- | --- | --- |
-| A pool table, a shot every six seconds | 0.55% | 26 a second |
-| Eight pool tables, a shot on each every six seconds | 1.27% | 258 a second |
-| Waves of 100 objects thrown every ten seconds, 50 bots | 0.67% | 224 a second |
-| 500 boxes in an arena, 50 kicked every two seconds | 1.82% | 577 a second |
-| The same with 50 bots walking among them | 2.99% | 958 a second |
-| The 500 boxes left alone | 0.06% | none |
+| A pool table, a shot every six seconds | 0.59% | 35 a second |
+| Eight pool tables, a shot on each every six seconds | 1.30% | 253 a second |
+| Waves of 100 objects thrown every ten seconds, 50 bots | 0.92% | 465 a second |
+| 500 boxes in an arena, 50 kicked every two seconds | 2.36% | 894 a second |
+| The same with 50 bots walking among them | 4.25% | 1,684 a second |
+| The 500 boxes left alone | 0.10% | none |
 
 ![The cost follows what moves](docs/bench/motion.svg)
 
-Boxes left alone cost 0.06% of one core or less, whether there are 100 or 2,000 of them. The plugin of SA-MP reads what the server holds through its natives: with 1,000 parked vehicles and 200 actors [`tests/servers.pwn`](tests/servers.pwn) took 8.8 ms a second there, against 6.3 ms on open.mp. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
+Boxes left alone cost about 0.1% of one core or less, whether there are 100 or 2,000 of them, and 500 of them about 0.2% while a player is near. The plugin of SA-MP reads what the server holds through its natives: with 1,000 parked vehicles and 200 actors [`tests/servers.pwn`](tests/servers.pwn) took 8.8 ms a second there, against 6.3 ms on open.mp. What costs is what moves, and 50 bots walking among 2,000 boxes keep more of them moving than 50 kicks every two seconds.
 
 ![Players never get more than max_updates](docs/bench/updates.svg)
 
-The server runs a tick every 5 ms. In every run one tick in a thousand took 6 to 9 ms, and the longest gap stayed between 7 and 9 ms. Memory follows the map, not the objects: 2,000 boxes add about 10 MB to a server of 172 MB.
+The server runs a tick every 5 ms. In every run one tick in a thousand took 6 or 7 ms, and the longest gap stayed between 7 and 13 ms. Memory follows the map, not the objects: 2,000 boxes add about 10 MB to a server of 172 MB.
 
 The numbers change by about a fifth from one session to another on the same computer, so compare runs made one after the other. The [Performance](https://github.com/imshooter/3DAndreas/wiki/Performance) page of the wiki has the time of each query.
 

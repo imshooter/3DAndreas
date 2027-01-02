@@ -15,6 +15,10 @@ Un componente de open.mp, y un plugin de SA-MP 0.3.7, que lleva física, consult
 
 A la izquierda, un bot juega al billar contra un jugador en una mesa que calcula 3DAndreas. A la derecha, objetos con física movidos por 3DAndreas. Ambos se grabaron en el juego, en un servidor open.mp. Cada imagen abre su video en YouTube.
 
+![Un coche a toda velocidad atraviesa una torre caída de 260 cajas](docs/films/ram.gif)
+
+Un coche entra a toda velocidad en una torre caída de 260 cajas, con la 0.9.4 a la izquierda, la 0.9.5 a la derecha y los FPS del jugador en pantalla.
+
 ## Funciones
 
 <table>
@@ -241,24 +245,24 @@ Una ruta a pie de All Saints a County General va desde la puerta de un hospital 
 
 ## Costo en el servidor
 
-Cada escenario de [`tests/stress.pwn`](tests/stress.pwn) se ejecutó durante un minuto con 3DAndreas 0.9.4 y su configuración por defecto, en un mismo ordenador. El tiempo es el que [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats-es) informa en el hilo del servidor, como porcentaje de un núcleo, y los bots caminan entre los objetos:
+Cada escenario de [`tests/stress.pwn`](tests/stress.pwn) se ejecutó durante un minuto con 3DAndreas 0.9.5 y su configuración por defecto, en un mismo ordenador. El tiempo es el que [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats-es) informa en el hilo del servidor, como porcentaje de un núcleo, y los bots caminan entre los objetos:
 
 | Escenario | Porcentaje de un núcleo | Actualizaciones enviadas |
 | --- | --- | --- |
-| Una mesa de billar, una tirada cada seis segundos | 0,55% | 26 por segundo |
-| Ocho mesas de billar, una tirada en cada una cada seis segundos | 1,27% | 258 por segundo |
-| Oleadas de 100 objetos lanzados cada diez segundos, 50 bots | 0,67% | 224 por segundo |
-| 500 cajas en una arena, 50 pateadas cada dos segundos | 1,82% | 577 por segundo |
-| Lo mismo con 50 bots caminando entre ellas | 2,99% | 958 por segundo |
-| Las 500 cajas en reposo | 0,06% | ninguna |
+| Una mesa de billar, una tirada cada seis segundos | 0,59% | 35 por segundo |
+| Ocho mesas de billar, una tirada en cada una cada seis segundos | 1,30% | 253 por segundo |
+| Oleadas de 100 objetos lanzados cada diez segundos, 50 bots | 0,92% | 465 por segundo |
+| 500 cajas en una arena, 50 pateadas cada dos segundos | 2,36% | 894 por segundo |
+| Lo mismo con 50 bots caminando entre ellas | 4,25% | 1.684 por segundo |
+| Las 500 cajas en reposo | 0,10% | ninguna |
 
 ![El costo sigue a lo que se mueve](docs/bench/motion.svg)
 
-Las cajas en reposo cuestan el 0,06% de un núcleo o menos, sean 100 o 2.000. El plugin de SA-MP lee lo que guarda el servidor a través de sus natives: con 1.000 vehículos estacionados y 200 actores, [`tests/servers.pwn`](tests/servers.pwn) tardó 8,8 ms por segundo allí, frente a 6,3 ms en open.mp. Lo que cuesta es lo que se mueve: 50 bots caminando entre 2.000 cajas mantienen más cajas en movimiento que 50 patadas cada dos segundos.
+Las cajas en reposo cuestan cerca del 0,1% de un núcleo o menos, sean 100 o 2.000, y 500 de ellas cerca del 0,2% mientras hay un jugador cerca. El plugin de SA-MP lee lo que guarda el servidor a través de sus natives: con 1.000 vehículos estacionados y 200 actores, [`tests/servers.pwn`](tests/servers.pwn) tardó 8,8 ms por segundo allí, frente a 6,3 ms en open.mp. Lo que cuesta es lo que se mueve: 50 bots caminando entre 2.000 cajas mantienen más cajas en movimiento que 50 patadas cada dos segundos.
 
 ![Los jugadores nunca reciben más de max_updates](docs/bench/updates.svg)
 
-El servidor ejecuta un tick cada 5 ms. En todas las ejecuciones, uno de cada mil ticks tardó de 6 a 9 ms, y el mayor intervalo quedó entre 7 y 9 ms. La memoria depende del mapa, no de los objetos: 2.000 cajas añaden unos 10 MB a un servidor de 172 MB.
+El servidor ejecuta un tick cada 5 ms. En todas las ejecuciones, uno de cada mil ticks tardó 6 o 7 ms, y el mayor intervalo quedó entre 7 y 13 ms. La memoria depende del mapa, no de los objetos: 2.000 cajas añaden unos 10 MB a un servidor de 172 MB.
 
 Los números varían cerca de una quinta parte de una sesión a otra en el mismo ordenador, así que compara ejecuciones hechas una tras otra. La página [Rendimiento](https://github.com/imshooter/3DAndreas/wiki/Performance-es) de la wiki tiene el tiempo de cada consulta.
 

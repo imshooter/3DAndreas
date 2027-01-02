@@ -15,6 +15,10 @@ Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consulta
 
 À esquerda, um bot joga sinuca contra um jogador numa mesa calculada pelo 3DAndreas. À direita, objetos com física movidos pelo 3DAndreas. Os dois foram gravados no jogo, num servidor open.mp. Cada imagem abre o vídeo no YouTube.
 
+![Um carro em alta velocidade atravessa uma torre caída de 260 caixotes](docs/films/ram.gif)
+
+Um carro em alta velocidade entra em uma torre caída de 260 caixotes, com a 0.9.4 à esquerda, a 0.9.5 à direita e o FPS do jogador na tela.
+
 ## Recursos
 
 <table>
@@ -241,24 +245,24 @@ Uma rota a pé do All Saints ao County General vai da porta de um hospital até 
 
 ## Custo no servidor
 
-Cada cenário do [`tests/stress.pwn`](tests/stress.pwn) rodou por um minuto no 3DAndreas 0.9.4 com as configurações padrão, num mesmo computador. O tempo é o que a [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats-pt-BR) informa na thread do servidor, como fatia de um núcleo, e os bots andam entre os objetos:
+Cada cenário do [`tests/stress.pwn`](tests/stress.pwn) rodou por um minuto no 3DAndreas 0.9.5 com as configurações padrão, num mesmo computador. O tempo é o que a [A3D_GetStats](https://github.com/imshooter/3DAndreas/wiki/A3D_GetStats-pt-BR) informa na thread do servidor, como fatia de um núcleo, e os bots andam entre os objetos:
 
 | Cenário | Fatia de um núcleo | Atualizações enviadas |
 | --- | --- | --- |
-| Uma mesa de sinuca, uma tacada a cada seis segundos | 0,55% | 26 por segundo |
-| Oito mesas de sinuca, uma tacada em cada uma a cada seis segundos | 1,27% | 258 por segundo |
-| Ondas de 100 objetos arremessados a cada dez segundos, 50 bots | 0,67% | 224 por segundo |
-| 500 caixas numa arena, 50 chutadas a cada dois segundos | 1,82% | 577 por segundo |
-| O mesmo com 50 bots andando entre elas | 2,99% | 958 por segundo |
-| As 500 caixas paradas | 0,06% | nenhuma |
+| Uma mesa de sinuca, uma tacada a cada seis segundos | 0,59% | 35 por segundo |
+| Oito mesas de sinuca, uma tacada em cada uma a cada seis segundos | 1,30% | 253 por segundo |
+| Ondas de 100 objetos arremessados a cada dez segundos, 50 bots | 0,92% | 465 por segundo |
+| 500 caixas numa arena, 50 chutadas a cada dois segundos | 2,36% | 894 por segundo |
+| O mesmo com 50 bots andando entre elas | 4,25% | 1.684 por segundo |
+| As 500 caixas paradas | 0,10% | nenhuma |
 
 ![O custo acompanha o que se move](docs/bench/motion.svg)
 
-Caixas paradas custam 0,06% de um núcleo ou menos, sejam 100 ou 2.000. O plugin do SA-MP lê o que o servidor guarda pelas natives dele: com 1.000 veículos estacionados e 200 atores, o [`tests/servers.pwn`](tests/servers.pwn) levou 8,8 ms por segundo lá, contra 6,3 ms no open.mp. O que custa é o que se move: 50 bots andando entre 2.000 caixas mantêm mais caixas em movimento do que 50 chutes a cada dois segundos.
+Caixas paradas custam cerca de 0,1% de um núcleo ou menos, sejam 100 ou 2.000, e 500 delas custam cerca de 0,2% enquanto há um jogador por perto. O plugin do SA-MP lê o que o servidor guarda pelas natives dele: com 1.000 veículos estacionados e 200 atores, o [`tests/servers.pwn`](tests/servers.pwn) levou 8,8 ms por segundo lá, contra 6,3 ms no open.mp. O que custa é o que se move: 50 bots andando entre 2.000 caixas mantêm mais caixas em movimento do que 50 chutes a cada dois segundos.
 
 ![Os jogadores nunca recebem mais que max_updates](docs/bench/updates.svg)
 
-O servidor roda um tick a cada 5 ms. Em todas as execuções, um tick em cada mil levou de 6 a 9 ms, e o maior intervalo ficou entre 7 e 9 ms. A memória acompanha o mapa, não os objetos: 2.000 caixas somam uns 10 MB a um servidor de 172 MB.
+O servidor roda um tick a cada 5 ms. Em todas as execuções, um tick em cada mil levou 6 ou 7 ms, e o maior intervalo ficou entre 7 e 13 ms. A memória acompanha o mapa, não os objetos: 2.000 caixas somam uns 10 MB a um servidor de 172 MB.
 
 Os números mudam cerca de um quinto de uma sessão para outra no mesmo computador, então compare execuções feitas uma depois da outra. A página [Desempenho](https://github.com/imshooter/3DAndreas/wiki/Performance-pt-BR) da wiki tem o tempo de cada consulta.
 

@@ -1,5 +1,5 @@
 {
-    "machine": "One computer, open.mp 1.6.7, ColAndreas 1.5, MapAndreas 1.2.1, 3DAndreas 0.9.4 for the physics, 0.9.3 for the two servers, and 0.8.6 for the queries, the accuracy and the start",
+    "machine": "One computer, open.mp 1.6.7, ColAndreas 1.5, MapAndreas 1.2.1, 3DAndreas 0.9.5 for the physics, 0.9.3 for the two servers, and 0.8.6 for the queries, the accuracy and the start",
     "queries": {
         "title": "Time of one query",
         "subtitle": "Microseconds per call over the whole map, median of three runs of tests/versus.pwn. Shorter is faster.",
@@ -125,33 +125,33 @@
                 "name": "50 kicked every two seconds",
                 "label": "Kicked",
                 "values": [
-                    1.164,
-                    1.413,
-                    1.823,
-                    2.437,
-                    3.608
+                    1.417,
+                    1.736,
+                    2.363,
+                    3.019,
+                    4.158
                 ]
             },
             {
                 "name": "50 bots walking among them",
                 "label": "Bots walking",
                 "values": [
-                    1.139,
-                    1.624,
-                    2.556,
-                    4.525,
-                    11.763
+                    1.193,
+                    1.755,
+                    3.142,
+                    6.619,
+                    13.673
                 ]
             },
             {
                 "name": "left alone",
                 "label": "At rest",
                 "values": [
-                    0.05,
-                    0.056,
-                    0.055,
                     0.057,
-                    0.052
+                    0.067,
+                    0.099,
+                    0.111,
+                    0.103
                 ]
             }
         ]
@@ -172,27 +172,27 @@
                 "name": "50 kicked every two seconds",
                 "label": "Kicked",
                 "values": [
-                    394,
-                    503,
-                    577,
-                    556,
-                    446
+                    687,
+                    814,
+                    894,
+                    984,
+                    675
                 ]
             },
             {
                 "name": "50 bots walking among them",
                 "label": "Bots walking",
                 "values": [
-                    90,
-                    252,
-                    594,
-                    987,
-                    999
+                    127,
+                    379,
+                    866,
+                    2535,
+                    3000
                 ]
             }
         ],
-        "limit": 1000,
-        "limit_label": "max_updates, 1,000 a second"
+        "limit": 3000,
+        "limit_label": "max_updates, 3,000 a second"
     },
     "rapier": {
         "title": "Rapier against Jolt in 3DAndreas",
