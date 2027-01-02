@@ -452,9 +452,17 @@ Every setting is optional. These are the defaults:
 | `extra_bodies` | How many objects with collision fit besides those of the map of the game, from `1000` to `1000000`: the objects of the scripts, the players, the vehicles and the actors. Past the limit, new ones have no collision and the log warns once. |
 | `update_walk_mesh` | Whether the navigation mesh updates when a script creates, moves or destroys a static object, or removes an object of the map. It covers virtual world `0` and what is in every world, outside interiors. Each change is ready in about a second, in the background. The limits are those of the game, steps of up to half a metre and slopes of up to 60°, and narrower gaps and smaller floors count than in the mesh of the map. When the server starts, 5,000 objects take half a minute with 2 `threads` and some 50 MB more memory, and 37,000 take three minutes and 130 MB. |
 
-With the defaults of open.mp about a hundred objects can fall at once near a player. For more, raise two keys in the `network` section of its `config.json`: `minimum_send_bits_per_second` to `1000000.0`, which is how fast the server sends to somebody who just joined, and `acks_limit` to `12000`, as each move takes two acknowledgements. Neither of them sends anything more by itself.
+With the defaults of open.mp about a hundred objects can fall at once near a player. For hundreds of them, raise the first two keys below in the `network` section of its `config.json`, **always both**:
 
-On SA-MP the same keys go in `scriptfiles/3dandreas/config.cfg`, one to a line, as `threads 2`. The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
+| Key | Default | Recommended | If lower | If higher |
+| --- | --- | --- | --- | --- |
+| `acks_limit` | `3000` | `12000` | Each player gets fewer moves. Who goes past the limit is disconnected and has their IP banned for a minute, and half a second without connection next to hundreds of objects can be enough for that. | The limit protects the server from fake clients that flood it, and they can send more before they are dropped. |
+| `minimum_send_bits_per_second` | `96000.0` | `1000000.0` | Objects start to move late and in long steps, above all for who just joined. | The server sends at least this much while there is something to send, even if the connection cannot take it. With less than 2 Mbit/s part of it is lost, and the rest of the game gets late for that player, by 0.3 seconds at 1 Mbit/s and by more than 2 at 0.5 Mbit/s. |
+| `max_updates` | `3000` | `3000` | It takes less bandwidth and CPU, but objects stray further from their place and move in longer steps. | It takes more bandwidth, which at `3000` is already up to 200 KB a second for each player next to a large pile. `acks_limit` has to go up with it, to four times as much. |
+
+Raising `minimum_send_bits_per_second` alone makes that ban much easier to happen. The server never bans `127.0.0.1`, so a test on your own computer does not show it. If many of your players have slow connections, use `500000.0`, which at 1 Mbit/s is about the same as the default.
+
+On SA-MP the keys of the component go in `scriptfiles/3dandreas/config.cfg`, one to a line, as `threads 2`. The [Configuration](https://github.com/imshooter/3DAndreas/wiki/Configuration) page of the wiki tells when to change each one.
 
 ## Model settings
 

@@ -452,9 +452,17 @@ Todos los ajustes son opcionales. Estos son los valores por defecto:
 | `extra_bodies` | Cuántos objetos con colisión caben además de los del mapa del juego, de `1000` a `1000000`: los objetos de los scripts, los jugadores, los vehículos y los actores. Pasado el límite, los nuevos se quedan sin colisión y el log avisa una vez. |
 | `update_walk_mesh` | Si la malla de navegación se actualiza cuando un script crea, mueve o destruye un objeto estático, o quita un objeto del mapa. Vale para el mundo virtual `0` y para lo que está en todos los mundos, fuera de los interiores. Cada cambio está listo en cerca de un segundo, en segundo plano. Los límites son los del juego, escalones de hasta medio metro y cuestas de hasta 60°, y se aceptan huecos más estrechos y suelos más pequeños que en la malla del mapa. Al iniciar el servidor, 5.000 objetos tardan medio minuto con 2 `threads` y ocupan unos 50 MB más de memoria, y 37.000 tardan tres minutos y ocupan 130 MB. |
 
-Con los valores por defecto de open.mp pueden caer a la vez unos cien objetos cerca de un jugador. Para más, sube dos claves de la sección `network` de su `config.json`: `minimum_send_bits_per_second` a `1000000.0`, que es la velocidad con la que el servidor envía a quien acaba de entrar, y `acks_limit` a `12000`, porque cada movimiento lleva dos confirmaciones. Ninguna de las dos hace por sí sola que se envíe más.
+Con los valores por defecto de open.mp pueden caer a la vez unos cien objetos cerca de un jugador. Para cientos de ellos, sube las dos primeras claves de esta tabla en la sección `network` de su `config.json`, **siempre las dos juntas**:
 
-En SA-MP las mismas claves van en `scriptfiles/3dandreas/config.cfg`, una por línea, como `threads 2`. La página [Configuración](https://github.com/imshooter/3DAndreas/wiki/Configuration-es) de la wiki explica cuándo cambiar cada uno.
+| Clave | Por defecto | Recomendado | Si es menor | Si es mayor |
+| --- | --- | --- | --- | --- |
+| `acks_limit` | `3000` | `12000` | Cada jugador recibe menos movimientos. Quien pasa el límite queda desconectado y con la IP bloqueada durante un minuto, y medio segundo de corte en la conexión junto a cientos de objetos ya puede bastar para eso. | El límite protege al servidor de los clientes falsos que intentan inundarlo, y estos pueden enviar más antes de que los eche. |
+| `minimum_send_bits_per_second` | `96000.0` | `1000000.0` | Los objetos tardan en empezar a moverse y avanzan en pasos largos, sobre todo para quien acaba de entrar. | El servidor envía al menos esto mientras haya algo que enviar, aunque la conexión no lo admita. Con menos de 2 Mbit/s se pierde una parte, y el resto del juego se retrasa para ese jugador: 0,3 segundos con 1 Mbit/s y más de 2 con 0,5 Mbit/s. |
+| `max_updates` | `3000` | `3000` | Usa menos ancho de banda y procesador, pero los objetos se alejan más de su sitio y avanzan en pasos más largos. | Usa más ancho de banda, que con `3000` ya llega a 200 KB por segundo para cada jugador que está junto a una pila grande. `acks_limit` tiene que subir también, a cuatro veces este valor. |
+
+Subir solo `minimum_send_bits_per_second` hace que ese bloqueo sea mucho más fácil. El servidor nunca bloquea `127.0.0.1`, así que una prueba en tu propio ordenador no lo muestra. Si muchos de tus jugadores tienen una conexión lenta, usa `500000.0`, que con 1 Mbit/s va casi igual que el valor por defecto.
+
+En SA-MP las claves del componente van en `scriptfiles/3dandreas/config.cfg`, una por línea, como `threads 2`. La página [Configuración](https://github.com/imshooter/3DAndreas/wiki/Configuration-es) de la wiki explica cuándo cambiar cada uno.
 
 ## Ajustes de modelos
 
