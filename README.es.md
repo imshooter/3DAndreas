@@ -15,9 +15,9 @@ Un componente de open.mp, y un plugin de SA-MP 0.3.7, que lleva física, consult
 
 A la izquierda, un bot juega al billar contra un jugador en una mesa que calcula 3DAndreas. A la derecha, objetos con física movidos por 3DAndreas. Ambos se grabaron en el juego, en un servidor open.mp. Cada imagen abre su video en YouTube.
 
-![Un coche a toda velocidad atraviesa una torre caída de 260 cajas](docs/films/ram.gif)
+![Un coche a toda velocidad atraviesa una torre caída de 260 cajas](docs/films/ram.webp)
 
-Un coche entra a toda velocidad en una torre caída de 260 cajas, con la 0.9.4 a la izquierda, la 0.9.5 a la derecha y los FPS del jugador en pantalla.
+Un coche entra a toda velocidad en una torre caída de 260 cajas, con la 0.9.4 a la izquierda, la 0.9.5 a la derecha y los FPS del jugador en pantalla. Cada lado se mueve al ritmo que tenía su juego, hasta 60 imágenes por segundo.
 
 ## Funciones
 

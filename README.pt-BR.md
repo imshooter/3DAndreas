@@ -15,9 +15,9 @@ Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consulta
 
 À esquerda, um bot joga sinuca contra um jogador numa mesa calculada pelo 3DAndreas. À direita, objetos com física movidos pelo 3DAndreas. Os dois foram gravados no jogo, num servidor open.mp. Cada imagem abre o vídeo no YouTube.
 
-![Um carro em alta velocidade atravessa uma torre caída de 260 caixotes](docs/films/ram.gif)
+![Um carro em alta velocidade atravessa uma torre caída de 260 caixotes](docs/films/ram.webp)
 
-Um carro em alta velocidade entra em uma torre caída de 260 caixotes, com a 0.9.4 à esquerda, a 0.9.5 à direita e o FPS do jogador na tela.
+Um carro em alta velocidade entra em uma torre caída de 260 caixotes, com a 0.9.4 à esquerda, a 0.9.5 à direita e o FPS do jogador na tela. Cada lado se move no ritmo que o jogo tinha, até 60 imagens por segundo.
 
 ## Recursos
 

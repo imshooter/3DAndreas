@@ -15,9 +15,9 @@ An open.mp component, and a plugin of SA-MP 0.3.7, that brings physics, map quer
 
 A bot playing pool against a player on a table 3DAndreas works out, and physics objects moved by 3DAndreas, both recorded in the game on an open.mp server. Each picture opens its video on YouTube.
 
-![A car at full speed goes through a fallen tower of 260 crates](docs/films/ram.gif)
+![A car at full speed goes through a fallen tower of 260 crates](docs/films/ram.webp)
 
-A car at full speed goes into a fallen tower of 260 crates, with 0.9.4 on the left, 0.9.5 on the right and the FPS of the player on the screen.
+A car at full speed goes into a fallen tower of 260 crates, with 0.9.4 on the left, 0.9.5 on the right and the FPS of the player on the screen. Each side moves at the pace its game had, up to 60 pictures a second.
 
 ## Features
 
