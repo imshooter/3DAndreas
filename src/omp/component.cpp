@@ -176,7 +176,7 @@ public:
 	 * The networks are there only once every component is loaded.
 	 */
 	void onReady() override {
-		omp::watchDrunkLevels(true);
+		omp::watchNetworks(true);
 	}
 
 	void onAmxLoad(IPawnScript& script) override {
@@ -271,7 +271,7 @@ public:
 		omp::Server& s = omp::server();
 		if (s.core != nullptr) {
 			s.core->getEventDispatcher().removeEventHandler(this);
-			omp::watchDrunkLevels(false);
+			omp::watchNetworks(false);
 			s.players->getPlayerConnectDispatcher().removeEventHandler(this);
 			s.players->getPlayerShotDispatcher().removeEventHandler(this);
 		}

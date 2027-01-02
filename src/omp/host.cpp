@@ -154,6 +154,48 @@ private:
 
 DrunkLevels drunkLevels;
 
+/**
+ * Counts what every player is sent to acknowledge, which are all RPCs of the server and of its scripts.
+ */
+class Asked final : NetworkOutEventHandler {
+public:
+	void watch(bool watches) {
+		for (INetwork* network : omp::server().core->getNetworks()) {
+			if (watches) {
+				network->getOutEventDispatcher().addEventHandler(this, EventPriority_Lowest);
+			} else {
+				network->getOutEventDispatcher().removeEventHandler(this);
+			}
+		}
+	}
+
+	unsigned by(int playerid) const {
+		return everyone_ + each_[size_t(playerid)];
+	}
+
+	bool onSendRPC(IPlayer* player, int, NetworkBitStream&) override {
+		++of(player);
+		return true;
+	}
+
+	/**
+	 * Takes back one that was counted and is not sent after all.
+	 */
+	void forget(const IPlayer* player) {
+		--of(player);
+	}
+
+private:
+	std::array<unsigned, PLAYER_POOL_SIZE> each_{};
+	unsigned everyone_ = 0;
+
+	unsigned& of(const IPlayer* player) {
+		return player != nullptr ? each_[size_t(player->getID())] : everyone_;
+	}
+};
+
+Asked asked;
+
 void fill(IPlayer& player, PlayerView& view) {
 	view.id = player.getID();
 	view.state = pedState(player.getState());
@@ -463,7 +505,11 @@ public:
 	}
 
 	bool onSend(IPlayer* player, NetworkBitStream&) override {
-		return player != nullptr && but_.test(size_t(player->getID()));
+		bool hears = player != nullptr && but_.test(size_t(player->getID()));
+		if (!hears) {
+			asked.forget(player);
+		}
+		return hears;
 	}
 
 private:
@@ -591,7 +637,7 @@ Queue queueOf(int playerid) {
 	}
 	NetworkStats stats = network->getStatistics(player);
 	int* acks = s.core->getConfig().getInt("network.acks_limit");
-	return { int(stats.messageSendBuffer), int(stats.messageResends), float(stats.bitsPerSecond), float(acks != nullptr ? *acks : UsualAcks) };
+	return { int(stats.messageSendBuffer), int(stats.messagesOnResendQueue), asked.by(playerid), int(stats.messageResends), float(stats.bitsPerSecond), float(acks != nullptr ? *acks : UsualAcks) };
 }
 
 bool hasVehicles() {
@@ -1003,8 +1049,9 @@ bool customModelFile(int modelid, std::string& path) {
 
 namespace physics::omp {
 
-void watchDrunkLevels(bool watches) {
+void watchNetworks(bool watches) {
 	host::drunkLevels.watch(watches);
+	host::asked.watch(watches);
 }
 
 void forgetDrunkLevel(int playerid) {

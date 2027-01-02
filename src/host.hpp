@@ -125,10 +125,13 @@ float ping(int playerid);
 
 /**
  * What waits to be sent to a player: how many messages, how many bits a second their connection is given, and how
- * many messages a second the server lets them acknowledge. `resends` counts those that got lost and were sent again.
+ * many messages a second the server lets them acknowledge. `asked` counts all that they were sent to acknowledge, by
+ * anyone, `away` of those they have not yet, and `resends` counts those that got lost and were sent again.
  */
 struct Queue {
 	int waiting = 0;
+	int away = 0;
+	unsigned asked = 0;
 	int resends = 0;
 	float bits = 0.0f;
 	float acks = 0.0f;

@@ -618,15 +618,19 @@ enum class Rank : uint8_t { First, Usual, Last };
 
 /**
  * @brief      How many messages the connection of a player still takes, as it was measured `at` a time, of how many
- *             when it is `full`, how many the server still lets them acknowledge, and how many moves a second they
- *             can be told. `resends` counts what got lost, the last time `resentAt`.
+ *             when it is `full`, how many the server still lets them acknowledge, how many of those may still be on
+ *             their way at once, and how many moves a second they can be told. `taken` were granted since then, of
+ *             what they are `asked` to acknowledge by all. `resends` counts what got lost, the last time `resentAt`.
  */
 struct Line {
 	double at = -1.0;
 	float room = 0.0f;
 	float full = 0.0f;
 	float acks = 0.0f;
+	float away = 0.0f;
+	float taken = 0.0f;
 	float moves = 0.0f;
+	unsigned asked = 0;
 	int resends = 0;
 	double resentAt = -1.0;
 };
