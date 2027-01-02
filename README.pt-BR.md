@@ -291,7 +291,7 @@ O README daquela branch conta como foi medido e o que segurou o Rapier.
 3. No SA-MP 0.3.7, extraia no lugar dele o zip `samp-windows-x86` ou `samp-linux-x86`, que contém `plugins/3DAndreas.dll` ou `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` e a mesma `scriptfiles/3dandreas`, e adicione `3DAndreas.dll` ou `3DAndreas.so` à linha `plugins` do `server.cfg`.
 4. Adicione `#include <3DAndreas>` aos scripts que o usam, depois do `streamer.inc` quando um script mostra objetos com física usando objetos do streamer.
 
-Testado com o open.mp 1.6.7 no Windows, Ubuntu 20.04, Debian 12 e Ubuntu 24.04, e com o SA-MP 0.3.7-R2 no Windows. As versões para Linux precisam da glibc 2.30 ou mais nova, e trazem a própria biblioteca de C++.
+Testado com o open.mp 1.7.1 no Windows, Ubuntu 20.04, Debian 12 e Ubuntu 24.04, e com o SA-MP 0.3.7-R2 no Windows. As versões para Linux precisam da glibc 2.30 ou mais nova, e trazem a própria biblioteca de C++.
 
 ### No SA-MP
 

@@ -291,7 +291,7 @@ README той ветки рассказывает, как проводились
 3. В SA-MP 0.3.7 распакуйте вместо него архив `samp-windows-x86` или `samp-linux-x86`: в нём `plugins/3DAndreas.dll` или `plugins/3DAndreas.so`, `pawno/include/3DAndreas.inc` и та же папка `scriptfiles/3dandreas`. Добавьте `3DAndreas.dll` или `3DAndreas.so` в строку `plugins` файла `server.cfg`.
 4. Добавьте `#include <3DAndreas>` в скрипты, которые его используют, — после `streamer.inc`, если скрипт показывает физические объекты через объекты стримера.
 
-Проверено с open.mp 1.6.7 на Windows, Ubuntu 20.04, Debian 12 и Ubuntu 24.04, а также с SA-MP 0.3.7-R2 на Windows. Сборкам для Linux нужна glibc 2.30 или новее, а свою библиотеку C++ они несут с собой.
+Проверено с open.mp 1.7.1 на Windows, Ubuntu 20.04, Debian 12 и Ubuntu 24.04, а также с SA-MP 0.3.7-R2 на Windows. Сборкам для Linux нужна glibc 2.30 или новее, а свою библиотеку C++ они несут с собой.
 
 ### В SA-MP
 
