@@ -17,7 +17,7 @@ Um componente do open.mp, e um plugin do SA-MP 0.3.7, que leva física, consulta
 
 ![Um carro em alta velocidade atravessa uma torre caída de 260 caixotes](docs/films/ram.webp)
 
-Um carro em alta velocidade entra em uma torre caída de 260 caixotes, com a 0.9.4 à esquerda, a 0.9.5 à direita e o FPS do jogador na tela. Cada lado se move no ritmo que o jogo tinha, até 60 imagens por segundo.
+Um carro em alta velocidade entra em uma torre caída de 260 caixotes, com a 0.9.4 à esquerda, a 0.9.5 à direita e o FPS do jogador na tela. Cada lado se move no ritmo que o jogo tinha, até 60 imagens por segundo. É um teste de estresse, com as configurações padrão, muito além do que se move em um jogo normal.
 
 ## Recursos
 
@@ -452,15 +452,16 @@ Todas as configurações são opcionais. Estes são os valores padrão:
 | `extra_bodies` | Quantos objetos com colisão cabem além dos que já fazem parte do mapa do jogo, de `1000` a `1000000`: os objetos dos scripts, os jogadores, os veículos e os atores. Passando do limite, os novos ficam sem colisão e o log avisa uma vez. |
 | `update_walk_mesh` | Se a malha de navegação se atualiza quando um script cria, move ou destrói um objeto estático, ou remove um objeto do mapa. Vale para o mundo virtual `0` e para o que está em todos os mundos, fora dos interiores. Cada mudança fica pronta em cerca de um segundo, em segundo plano. Os limites são os do jogo, degraus de até meio metro e ladeiras de até 60°, e são aceitos vãos mais estreitos e pisos menores que na malha do mapa. Quando o servidor inicia, 5.000 objetos levam meio minuto com 2 `threads` e ocupam uns 50 MB a mais de memória, e 37.000 levam três minutos e ocupam 130 MB. |
 
-Com os padrões do open.mp, uns cem objetos podem cair ao mesmo tempo perto de um jogador. Para centenas deles, estes são os valores recomendados, o primeiro em `3dandreas` e os outros dois na seção `network` do mesmo `config.json`. Valores menores também funcionam, se você aceitar o que se perde com eles:
+**Deixe os limites de envio como estão.** Durante o jogo, poucos objetos se movem ao mesmo tempo perto de um jogador: uma bola, um caixote que alguém empurra, os cones que um carro derruba. O `max_updates` é um teto, não um gasto, e dez objetos assim usam cerca de um décimo dele. Aumentar esse valor não deixa nada mais fluido.
 
-| Chave | Padrão | Recomendado | O que você perde com menos | O que você paga por mais |
-| --- | --- | --- | --- | --- |
-| `max_updates` | `3000` | `3000` | **Fluidez.** Quando 300 caixotes caem perto de um jogador, cada um recebe um novo movimento a cada 0,07 segundo. Com `1000` é a cada 0,2 e com `500` a cada meio segundo, então eles andam em passos mais longos e param no ar mais vezes. Em troca, `1000` usa menos da metade da banda. | Banda: 225 KB por segundo para esse jogador com `3000`, e 350 com `6000`. |
-| `acks_limit` | `3000` | `12000` | **Segurança, não fluidez.** O servidor desconecta quem confirma mais mensagens que isso em um segundo e bane o IP por um minuto. 100 caixotes caindo usam cerca de 1.200, 300 usam 3.000 e 600 usam 4.500. Se a conexão falha por um instante, elas chegam todas juntas e o número sobe. Até uns cem objetos ao mesmo tempo, `3000` basta. | O limite protege o servidor de clientes falsos que tentam inundá-lo, e eles conseguem enviar mais antes de serem derrubados. |
-| `minimum_send_bits_per_second` | `96000.0` | `1000000.0` | **Os primeiros segundos de quem acabou de entrar.** Os mesmos 300 caixotes passam 22% do tempo parados no ar, esperando o próximo movimento, em vez de 2%. | O servidor envia pelo menos isso enquanto houver o que enviar, mesmo que a conexão não aguente. Com menos de 2 Mbit/s uma parte se perde, e o resto do jogo atrasa para esse jogador, 0,3 segundo com 1 Mbit/s. |
+O mesmo vale para duas chaves da seção `network` do `config.json`. Elas são baixas por um motivo:
 
-Aumente as duas chaves de `network` juntas, porque só com o `minimum_send_bits_per_second` esse banimento fica bem mais fácil de acontecer. O servidor nunca bane `127.0.0.1`, então um teste no seu próprio computador não mostra o problema. Se muitos dos seus jogadores têm conexão lenta, use `500000.0`, que com 1 Mbit/s fica quase igual ao padrão.
+| Chave | Padrão | Por que é baixa | Dez objetos em movimento usam |
+| --- | --- | --- | --- |
+| `acks_limit` | `3000` | É assim que o open.mp reconhece um cliente falso tentando inundar o servidor. Quem passa disso é desconectado e fica com o IP banido por um minuto. | cerca de 100 |
+| `minimum_send_bits_per_second` | `96000.0` | É o que o servidor envia mesmo quando a conexão não dá conta. Com um valor baixo ninguém é sobrecarregado, e ele sobe sozinho para quem aguenta mais. | 16 KB por segundo |
+
+Com trinta objetos ao mesmo tempo, o movimento continua fluido nesses padrões, até para quem acabou de entrar. Só tem motivo para aumentar um servidor que move centenas deles perto do mesmo jogador, como em um evento em que um prédio desaba, e a página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR#centenas-de-objetos-ao-mesmo-tempo) diz para quanto e o que isso custa.
 
 No SA-MP as chaves do componente vão no `scriptfiles/3dandreas/config.cfg`, uma por linha, como `threads 2`. A página [Configuração](https://github.com/imshooter/3DAndreas/wiki/Configuration-pt-BR) da wiki explica quando mudar cada uma.
 
